@@ -29,5 +29,8 @@
  { "text": "no but that is not what I wanted. I wanted to go one by one.", "want": "I", "why": "the pronoun I" },
  { "text": "she asked for it. I'll send it tonight.", "want": "I'll", "why": "a contraction of I" },
  { "text": "we changed the endpoint. API keys are in the keychain.", "want": "API", "why": "capitals throughout" },
- { "text": "the model is cached. CI has no business downloading it.", "want": "CI", "why": "capitals throughout" }
+ { "text": "the model is cached. CI has no business downloading it.", "want": "CI", "why": "capitals throughout" },
+ { "text": "is there a? Blocker on the release or can we ship", "want": "blocker", "why": "a lone letter before ?" },
+ { "text": "we found a. Problem in the build this morning", "want": "problem", "why": "a lone lowercase letter" },
+ { "text": "we need to order. 25 more chairs for the event", "want": "25", "why": "a number after the mark" }
 ]

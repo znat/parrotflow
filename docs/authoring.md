@@ -575,14 +575,17 @@ nothing at all.
 That is `You should see a parrot. At the top right of your screen.`: the
 period after `parrot` is read as a pause, not a sentence end.
 
-- **Which boundaries.** A sentence mark followed by a capital: `word. Capital`
-  and `word? Capital`. A mark inside a run of marks (an ellipsis), a mark after
-  a single letter (`J. Smith`) or after anything but a letter or a digit, and a
-  word in `lists.abbreviations` are not boundaries. A doubled full stop `..` is
-  read as one. `word. lowercase` and a capital with no mark in front of it are
-  not read.
+- **Which boundaries.** A sentence mark followed by a capital or a number:
+  `word. Capital`, `word? Capital`, `word? 25`. These are not boundaries: a
+  mark inside a run of marks (an ellipsis); a full stop after a lone capital
+  (`J. Smith`) or after a letter that follows a full stop (`e.g.`, `U.S.`); a
+  mark after a lone digit or after anything but a letter or a digit; a mark
+  before a list number (`2.`, `2)`); a word in `lists.abbreviations`. A lone
+  lowercase letter (`a.`, `à.`) and any lone letter before `?` (`can I?`) are
+  boundaries. A doubled full stop `..` is read as one. `word. lowercase` and a
+  capital with no mark in front of it are not read.
 - **`at`** is the character offset of the mark in `text`, and **`word_at`**
-  that of the capital after it, in the units of `tokens` and `parse`. For a
+  that of the capital or number after it, in the units of `tokens` and `parse`. For a
   doubled full stop `at` is its first stop.
 - **`mark`** is the mark written there.
 - **`means`** holds, per reading, the log-probability of the text after the

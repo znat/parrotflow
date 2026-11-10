@@ -614,7 +614,7 @@ the config. It has three rules, one per shape:
   says it is a name. No pause is read.
 - **`word. Capital` and `word? Capital`**: the readings decide. When the
   joined reading wins, the mark goes and the next word is re-cased by the
-  capitals rule.
+  capitals rule. A number after the mark is read the same way.
 
 ### The readings
 

@@ -142,6 +142,19 @@ cases:
     input: "on a regardé la page. Avec le tableau des résultats en bas"
     lang: fr
     expect: "on a regardé la page avec le tableau des résultats en bas"
+  # A lone letter before `?` and a number after the mark are read too. A
+  # capital alone before a full stop is an initial, and a list number is not a
+  # word: neither is read.
+  - probe: join
+    input: "is there a? Blocker on the release or can we ship it"
+    expect: "is there a blocker on the release or can we ship it"
+  - probe: join
+    input: "we need to order. 25 more chairs for the event next week"
+    expect: "we need to order 25 more chairs for the event next week"
+  - probe: join
+    input: "if that fails we go with plan B. Then we ship it on Friday"
+  - probe: join
+    input: "the steps are simple. 2. Open the settings and pick a model"
   # From scripts/check-french-boundary.sh: what a won French join writes.
   - probe: join
     input: "Je me demande si on ne devrait pas ? Attendre la prochaine version."

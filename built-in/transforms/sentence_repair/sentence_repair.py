@@ -23,8 +23,8 @@ speaker did not end a sentence. Three shapes, three rules:
                                     (`attaches_across`): the best of the
                                     others wins.
 
-`word? Capital` is a join like `word. Capital`. A doubled full stop `..` is
-written as one, as the decoder meant.
+`word? Capital` is a join like `word. Capital`, and so is a number after the
+mark. A doubled full stop `..` is written as one, as the decoder meant.
 
 A capital stays when any of these holds: the parse tags it PROPN; it is in a
 named entity; it hangs off a capitalised PROPN at most two words away as
@@ -195,10 +195,11 @@ def lowered(word: Word, rule: str) -> Edit:
 def periods(text: str, abbreviations: set[str]) -> list[Edit]:
     """`word. lowercase`: the period, or a doubled one, goes.
 
-    The guards are `SentenceJoin.boundaries`'s: a mark in a run of three or more, a mark after
-    a single letter or digit (J. smith, e.g. the) or after anything but a
-    letter or a digit, and an abbreviation keep their period. So does a
-    period before a line break.
+    A mark in a run of three or more, a mark after a single letter or digit
+    (J. smith, e.g. the) or after anything but a letter or a digit, and an
+    abbreviation keep their period. So does a period before a line break.
+    `SentenceJoin.boundaries` reads a lone lowercase letter (a. Capital);
+    this rule still refuses it.
     """
     edits = []
     for found in re.finditer(r"(?<![.\w])(\w+)(\.{1,2})(?!\.)([ \t]+)(?=\w)", text):
@@ -235,7 +236,7 @@ def joins(text: str, readings: Readings, words: list[Word], facts: Facts) -> lis
         if max(boundary["at"], boundary["word_at"]) >= len(at) - 1:
             return None
         mark, word = at[boundary["at"]], at[boundary["word_at"]]
-        if text[mark] != boundary["mark"] or not text[word].isupper():
+        if text[mark] != boundary["mark"] or not (text[word].isupper() or text[word].isnumeric()):
             return None
         if word not in starts or "\n" in text[mark:word]:
             continue
@@ -246,7 +247,7 @@ def joins(text: str, readings: Readings, words: list[Word], facts: Facts) -> lis
         while start > 0 and text[start - 1].isspace():
             start -= 1
         edits.append(Edit(start, end, "", "join"))
-        if not kept(starts[word], words, {**facts, "joined": True}):
+        if text[word].isupper() and not kept(starts[word], words, {**facts, "joined": True}):
             edits.append(lowered(words[starts[word]], "recased"))
     return edits
 

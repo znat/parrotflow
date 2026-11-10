@@ -6,7 +6,7 @@ struct ReadingsField: Encodable, Sendable {
         /// Character offset of the mark in the envelope's `text`.
         let at: Int
         let mark: String
-        /// Character offset of the capital after it.
+        /// Character offset of the capital or digit after it.
         let wordAt: Int
         /// Per-token mean log-probability of each reading, by `SentenceReadings` key.
         let means: [String: Double]
@@ -27,8 +27,9 @@ struct ReadingsField: Encodable, Sendable {
 
     enum CodingKeys: String, CodingKey, CaseIterable { case language, boundaries, missing }
 
-    /// Every boundary where a sentence mark is followed by a capital, read
-    /// after the doubled-stop collapse, one padded batch per boundary.
+    /// Every boundary where a sentence mark is followed by a capital or a
+    /// digit, read after the doubled-stop collapse, one padded batch per
+    /// boundary. `word. lowercase` is `sentence_repair`'s periods rule.
     ///
     /// Never loads the model.
     @available(macOS 14, *)
@@ -44,7 +45,10 @@ struct ReadingsField: Encodable, Sendable {
         let marks = config.transcription.marks(for: language)
         let found = SentenceJoin.boundaries(
             in: collapsed, scanning: SentenceJoin.scanned(marks), refusing: config.abbreviations
-        ).filter { collapsed[$0.next.lowerBound].isUppercase }
+        ).filter {
+            let first = collapsed[$0.next.lowerBound]
+            return first.isUppercase || first.isNumber
+        }
         guard !found.isEmpty else {
             return ReadingsField(language: language, boundaries: [], missing: nil)
         }

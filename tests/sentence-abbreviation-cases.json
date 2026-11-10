@@ -48,5 +48,40 @@
   "text": "regarde la page 4, cf. le tableau des correspondances",
   "word": "le",
   "why": "cf. in French"
+ },
+ {
+  "text": "we read J. R. R. Tolkien at school",
+  "word": "R",
+  "why": "J. initial"
+ },
+ {
+  "text": "we read J. R. R. Tolkien at school",
+  "word": "Tolkien",
+  "why": "R. initial"
+ },
+ {
+  "text": "she served in the U.S. Army for ten years",
+  "word": "Army",
+  "why": "U.S."
+ },
+ {
+  "text": "if that fails we go with plan B. Then we ship it",
+  "word": "Then",
+  "why": "a lone capital"
+ },
+ {
+  "text": "use a short name, e.g. The folder name works",
+  "word": "The",
+  "why": "e.g."
+ },
+ {
+  "text": "the meeting starts at nine a.m. Then we review",
+  "word": "Then",
+  "why": "a.m."
+ },
+ {
+  "text": "the steps are simple. 2. Open the settings",
+  "word": "2",
+  "why": "a list number"
  }
 ]
