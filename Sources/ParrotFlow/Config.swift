@@ -3601,7 +3601,7 @@ struct Config: Decodable, Equatable {
     /// Whether anything will read the sentence model: `context_spelling`,
     /// or a transform that asks for the readings.
     ///
-    /// One predicate, because several places warm the 320 MB model and a
+    /// One predicate, because several places warm the 935 MB model and a
     /// warm that disagrees with the config fetches weights nothing will read.
     var readsSentenceModel: Bool {
         transcription.contextSpelling.enabled || readsReadings

@@ -12,9 +12,9 @@ import MLXLMCommon
 /// directory so a half-written cache never loads, and a file list rather than a
 /// whole-repository mirror.
 ///
-/// The file list is per model and it is not the whole repository.
-/// `model.safetensors.index.json` is absent from these repositories — the
-/// weights are one file — and listing it would fail the download on `unlisted`.
+/// The file list is per model and it is not the whole repository. Each model's
+/// weights are one file, so no list names `model.safetensors.index.json`, and
+/// listing a file a repository lacks fails the download on `unlisted`.
 struct MLXModelCache: Sendable {
 
     /// The Hugging Face repository, `owner/name`.

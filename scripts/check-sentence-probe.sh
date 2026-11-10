@@ -18,7 +18,7 @@
 # One loaded process for all 60, through `--sentence-probe --bench`. A process
 # per case would pay the 1.3s model load sixty times.
 #
-# Not in `make test`: it needs the 320 MB model, which CI has no business
+# Not in `make test`: it needs the 935 MB model, which CI has no business
 # downloading. Run it by hand after touching SentenceReadings.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -704,7 +704,7 @@ $PF --sentence-probe --bench <cases.json> --out <out.json> # a whole file, one l
 A pause in the middle of a sentence makes the transcriber write a period or a
 question mark. The probe builds three readings of the boundary — the mark on
 the left half, the comma, and no mark at all — and scores each with
-`mlx-community/Qwen3-0.6B-Base-4bit`. The score is the log-probability of the
+Qwen3-1.7B Base, 4-bit (`bluevisor/Qwen3-1.7B-Base-4bit-mlx`). The score is the log-probability of the
 continuation divided by its token count. The highest wins, and there is no
 threshold.
 

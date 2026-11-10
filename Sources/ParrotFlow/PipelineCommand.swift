@@ -201,7 +201,7 @@ enum PipelineCommand {
                         found.append("parser — \(error.localizedDescription)")
                     }
                 }
-                // Only for a pipeline that reads them. It is 320 MB, and a
+                // Only for a pipeline that reads them. It is 935 MB, and a
                 // fixture that does not has nothing to read them with.
                 if pipeline.stages.contains(.contextSpelling) || config.readsReadings {
                     do { try await SentenceReadings.shared.prepare() } catch {

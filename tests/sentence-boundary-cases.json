@@ -6,9 +6,9 @@
   "right": "Another features. If there is more than two fixes then there is",
   "winner": ",",
   "mean": {
-   ",": -4.5424,
-   ".": -4.7232,
-   "join": -4.8348
+   ",": -4.5237,
+   ".": -4.5605,
+   "join": -4.8166
   }
  },
  {
@@ -18,9 +18,9 @@
   "right": "We had a discussion about whether they make a different Vercel's rules",
   "winner": ".",
   "mean": {
-   ",": -4.7733,
-   ".": -4.699,
-   "join": -5.1087
+   ",": -4.9512,
+   ".": -4.8517,
+   "join": -5.2843
   }
  },
  {
@@ -28,11 +28,11 @@
   "mark": ".",
   "left": "though is that I didn't actually have the the bar fully filled",
   "right": "It just there's a little space between the end and the where",
-  "winner": ",",
+  "winner": ".",
   "mean": {
-   ",": -3.4374,
-   ".": -3.4649,
-   "join": -3.6519
+   ",": -3.0106,
+   ".": -3.0051,
+   "join": -3.0382
   }
  },
  {
@@ -42,9 +42,9 @@
   "right": "It's the same score. Right? For example, in sentences with only one",
   "winner": ",",
   "mean": {
-   ",": -3.8399,
-   ".": -3.9648,
-   "join": -4.1239
+   ",": -3.9011,
+   ".": -4.0463,
+   "join": -4.109
   }
  },
  {
@@ -54,9 +54,9 @@
   "right": "So for example, if the first word was resolved. Then it is",
   "winner": ".",
   "mean": {
-   ",": -3.3248,
-   ".": -3.2496,
-   "join": -3.6689
+   ",": -3.7941,
+   ".": -3.7584,
+   "join": -4.1114
   }
  },
  {
@@ -66,9 +66,9 @@
   "right": "It's not necessarily it's not necessary.I would just implement a pipeline runner",
   "winner": ".",
   "mean": {
-   ",": -4.4803,
-   ".": -4.2846,
-   "join": -4.8066
+   ",": -5.2074,
+   ".": -5.1692,
+   "join": -5.3925
   }
  },
  {
@@ -78,9 +78,9 @@
   "right": "Blazing fast. local Transcription. Model.",
   "winner": ".",
   "mean": {
-   ",": -6.4425,
-   ".": -5.8092,
-   "join": -7.0589
+   ",": -6.0292,
+   ".": -5.8401,
+   "join": -7.0876
   }
  },
  {
@@ -90,9 +90,9 @@
   "right": "And of course, the focus is there. When the hood appears. Show",
   "winner": ".",
   "mean": {
-   ",": -4.8708,
-   ".": -4.7668,
-   "join": -5.3261
+   ",": -4.3513,
+   ".": -4.2728,
+   "join": -4.8486
   }
  },
  {
@@ -102,9 +102,9 @@
   "right": "I was with Peter, not with Peter, with James. And uh we",
   "winner": ".",
   "mean": {
-   ",": -4.7378,
-   ".": -4.6674,
-   "join": -4.8519
+   ",": -4.6449,
+   ".": -4.4749,
+   "join": -4.8726
   }
  },
  {
@@ -112,11 +112,11 @@
   "mark": ".",
   "left": "recognize. For example, in my case it would be French and English",
   "right": "And then all the prompts would be localized. So instead of trying",
-  "winner": ",",
+  "winner": ".",
   "mean": {
-   ",": -3.5624,
-   ".": -3.6951,
-   "join": -3.7934
+   ",": -3.9961,
+   ".": -3.9883,
+   "join": -4.2575
   }
  },
  {
@@ -124,11 +124,11 @@
   "mark": ".",
   "left": "want. I want a tail. So I want a C L command",
   "right": "So it would be like a Swift script or a Python one.",
-  "winner": ".",
+  "winner": ",",
   "mean": {
-   ",": -3.8735,
-   ".": -3.7349,
-   "join": -4.1465
+   ",": -3.6727,
+   ".": -3.7273,
+   "join": -3.9937
   }
  },
  {
@@ -136,23 +136,23 @@
   "mark": ".",
   "left": "also I want a panel showing up when the appis laucnching",
   "right": "It seems like when you open the app, the only visible effect",
-  "winner": ".",
+  "winner": ",",
   "mean": {
-   ",": -3.4459,
-   ".": -3.2952,
-   "join": -3.6826
+   ",": -3.5228,
+   ".": -3.6323,
+   "join": -3.9151
   }
  },
  {
   "set": "en_real.json",
   "mark": ".",
-  "left": "of the seven terms with none — that puts 23 rows back",
+  "left": "of the seven terms with none \u2014 that puts 23 rows back",
   "right": "Do not ship MFCC + DTW; it was chosen to be cheap,",
   "winner": ".",
   "mean": {
-   ",": -5.6053,
-   ".": -5.3177,
-   "join": -6.0445
+   ",": -5.8809,
+   ".": -5.694,
+   "join": -6.2693
   }
  },
  {
@@ -160,11 +160,11 @@
   "mark": ".",
   "left": "and the one sentence definition. At the beginning it could be mind",
   "right": "It could be mind from slack. With a good prompt in the",
-  "winner": ".",
+  "winner": ",",
   "mean": {
-   ",": -4.5113,
-   ".": -4.4676,
-   "join": -4.9026
+   ",": -4.6779,
+   ".": -4.695,
+   "join": -5.1922
   }
  },
  {
@@ -174,9 +174,9 @@
   "right": "So the HUD we see while dictating.Can you make a few suggestions?We",
   "winner": ",",
   "mean": {
-   ",": -5.5819,
-   ".": -5.6519,
-   "join": -5.8956
+   ",": -5.2491,
+   ".": -5.5584,
+   "join": -5.618
   }
  },
  {
@@ -184,11 +184,11 @@
   "mark": ".",
   "left": "But there can be a replacement",
   "right": "Why can't we count it?",
-  "winner": ",",
+  "winner": ".",
   "mean": {
-   ",": -4.5357,
-   ".": -4.5907,
-   "join": -4.9913
+   ",": -3.9681,
+   ".": -3.8685,
+   "join": -4.6703
   }
  },
  {
@@ -198,9 +198,9 @@
   "right": "Then I dictated something, asked to fix grammar. And nothing happened.",
   "winner": ".",
   "mean": {
-   ",": -4.4033,
-   ".": -4.3052,
-   "join": -4.8071
+   ",": -4.3443,
+   ".": -4.1578,
+   "join": -4.954
   }
  },
  {
@@ -210,9 +210,9 @@
   "right": "Make it a system pipeline stage similarly to numbers replacements or fuzzy.",
   "winner": ".",
   "mean": {
-   ",": -7.0792,
-   ".": -7.013,
-   "join": -7.5715
+   ",": -7.1175,
+   ".": -6.9376,
+   "join": -7.7463
   }
  },
  {
@@ -220,11 +220,11 @@
   "mark": ".",
   "left": "use a reject transform and add simple date transformation for the script",
   "right": "For the pipeline you want to add the grammar check only on",
-  "winner": ".",
+  "winner": ",",
   "mean": {
-   ",": -4.3696,
-   ".": -4.332,
-   "join": -4.7515
+   ",": -4.5822,
+   ".": -4.6256,
+   "join": -4.9072
   }
  },
  {
@@ -232,11 +232,11 @@
   "mark": ".",
   "left": "Then mention Ollama setup. So if the model is there, fine",
   "right": "If Ollama is there but not the model, just say you're download",
-  "winner": ".",
+  "winner": ",",
   "mean": {
-   ",": -2.8632,
-   ".": -2.8385,
-   "join": -3.1508
+   ",": -2.6518,
+   ".": -2.7655,
+   "join": -3.0495
   }
  },
  {
@@ -246,9 +246,9 @@
   "right": "The vocabulary is slower",
   "winner": "join",
   "mean": {
-   ",": -6.5327,
-   ".": -7.2669,
-   "join": -4.5571
+   ",": -7.0709,
+   ".": -7.4695,
+   "join": -4.4266
   }
  },
  {
@@ -258,9 +258,9 @@
   "right": "In your the scratch pad",
   "winner": "join",
   "mean": {
-   ",": -6.8226,
-   ".": -7.1884,
-   "join": -6.4815
+   ",": -6.5821,
+   ".": -7.0814,
+   "join": -6.4598
   }
  },
  {
@@ -270,9 +270,9 @@
   "right": "Your voice and your work",
   "winner": "join",
   "mean": {
-   ",": -5.3496,
-   ".": -5.549,
-   "join": -4.8613
+   ",": -4.6385,
+   ".": -4.7776,
+   "join": -2.9358
   }
  },
  {
@@ -282,9 +282,9 @@
   "right": "Interface for commercial models",
   "winner": "join",
   "mean": {
-   ",": -7.9847,
-   ".": -9.042,
-   "join": -6.3771
+   ",": -9.0346,
+   ".": -9.4165,
+   "join": -7.0839
   }
  },
  {
@@ -294,9 +294,9 @@
   "right": "Another in a subsequent one",
   "winner": "join",
   "mean": {
-   ",": -7.0436,
-   ".": -7.8443,
-   "join": -6.427
+   ",": -6.7198,
+   ".": -7.7683,
+   "join": -6.6813
   }
  },
  {
@@ -306,9 +306,9 @@
   "right": "Should also vanish immediatly and stop decaying",
   "winner": "join",
   "mean": {
-   ",": -5.1434,
-   ".": -5.7522,
-   "join": -4.6921
+   ",": -5.1693,
+   ".": -5.3779,
+   "join": -5.0096
   }
  },
  {
@@ -318,9 +318,9 @@
   "right": "After, or what was on the screen",
   "winner": "join",
   "mean": {
-   ",": -4.0757,
-   ".": -4.927,
-   "join": -3.4596
+   ",": -3.9083,
+   ".": -4.9739,
+   "join": -3.2174
   }
  },
  {
@@ -330,9 +330,9 @@
   "right": "Parakeet was immediately available",
   "winner": "join",
   "mean": {
-   ",": -6.6327,
-   ".": -6.4023,
-   "join": -5.9606
+   ",": -6.9167,
+   ".": -7.1306,
+   "join": -5.9643
   }
  },
  {
@@ -342,9 +342,9 @@
   "right": "Heard by the decoder and what the decoder found similar",
   "winner": "join",
   "mean": {
-   ",": -4.9563,
-   ".": -5.7212,
-   "join": -4.1484
+   ",": -5.4176,
+   ".": -5.8774,
+   "join": -4.8399
   }
  },
  {
@@ -354,9 +354,9 @@
   "right": "Done it plenty of times now",
   "winner": "join",
   "mean": {
-   ",": -4.3004,
-   ".": -4.7469,
-   "join": -3.5804
+   ",": -4.406,
+   ".": -5.128,
+   "join": -3.8802
   }
  },
  {
@@ -366,9 +366,9 @@
   "right": "And also write a section about what's gonna be installed succinctly",
   "winner": ",",
   "mean": {
-   ",": -4.5424,
-   ".": -4.7987,
-   "join": -4.9485
+   ",": -5.2845,
+   ".": -5.4412,
+   "join": -5.8006
   }
  },
  {
@@ -378,9 +378,9 @@
   "right": "Prompt after focus advances",
   "winner": "join",
   "mean": {
-   ",": -8.2565,
-   ".": -9.3067,
-   "join": -8.0804
+   ",": -8.2999,
+   ".": -9.8336,
+   "join": -8.0115
   }
  },
  {
@@ -390,9 +390,9 @@
   "right": "Vacation and have visited Versailles Castle while the app was being deployed",
   "winner": "join",
   "mean": {
-   ",": -6.1118,
-   ".": -6.4798,
-   "join": -5.2982
+   ",": -6.6172,
+   ".": -6.737,
+   "join": -5.8046
   }
  },
  {
@@ -402,9 +402,9 @@
   "right": "Object programming, interface and implementation classes on top",
   "winner": "join",
   "mean": {
-   ",": -6.0146,
-   ".": -6.7599,
-   "join": -5.713
+   ",": -5.8105,
+   ".": -6.7403,
+   "join": -5.2703
   }
  },
  {
@@ -414,9 +414,9 @@
   "right": "Use in practice a negative example",
   "winner": "join",
   "mean": {
-   ",": -6.1502,
-   ".": -7.1025,
-   "join": -5.6097
+   ",": -5.6473,
+   ".": -6.8248,
+   "join": -4.9489
   }
  },
  {
@@ -426,9 +426,9 @@
   "right": "Example so that I understand visually",
   "winner": "join",
   "mean": {
-   ",": -6.1552,
-   ".": -6.9377,
-   "join": -4.7663
+   ",": -6.1926,
+   ".": -7.2195,
+   "join": -4.3509
   }
  },
  {
@@ -438,9 +438,9 @@
   "right": "It looks like one of them",
   "winner": "join",
   "mean": {
-   ",": -4.1409,
-   ".": -4.384,
-   "join": -3.7565
+   ",": -3.891,
+   ".": -4.1087,
+   "join": -3.4768
   }
  },
  {
@@ -450,9 +450,9 @@
   "right": "Type menu more visible because it seems like it's very small compared",
   "winner": "join",
   "mean": {
-   ",": -5.1884,
-   ".": -5.3842,
-   "join": -4.183
+   ",": -5.5777,
+   ".": -5.7446,
+   "join": -4.2666
   }
  },
  {
@@ -460,11 +460,11 @@
   "mark": ".",
   "left": "Okay, the same happened but there was another still window.",
   "right": "From a maybe a previous process still open",
-  "winner": "join",
+  "winner": ",",
   "mean": {
-   ",": -6.0344,
-   ".": -6.4879,
-   "join": -5.8647
+   ",": -6.226,
+   ".": -6.8049,
+   "join": -6.3744
   }
  },
  {
@@ -474,9 +474,9 @@
   "right": "Until Greptile is happy",
   "winner": "join",
   "mean": {
-   ",": -3.2308,
-   ".": -4.3363,
-   "join": -2.7409
+   ",": -3.6583,
+   ".": -4.2931,
+   "join": -3.5558
   }
  },
  {
@@ -486,9 +486,9 @@
   "right": "We have a markdown format generated with a script from the thermal",
   "winner": "?",
   "mean": {
-   ",": -5.0898,
-   "?": -5.0011,
-   "join": -5.4792
+   ",": -5.4945,
+   "?": -5.2606,
+   "join": -6.1292
   }
  },
  {
@@ -496,11 +496,11 @@
   "mark": "?",
   "left": "What is enabled for?Can we just enable them by default",
   "right": "What would it change?Also is there a better place to put router",
-  "winner": ",",
+  "winner": "?",
   "mean": {
-   ",": -3.9177,
-   "?": -3.9834,
-   "join": -4.1526
+   ",": -4.1025,
+   "?": -3.8503,
+   "join": -4.4801
   }
  },
  {
@@ -510,9 +510,9 @@
   "right": "Give me the main steps that the Claude onboarding procedure will do.",
   "winner": "?",
   "mean": {
-   ",": -3.294,
-   "?": -3.2426,
-   "join": -3.6342
+   ",": -3.5108,
+   "?": -3.3623,
+   "join": -3.9159
   }
  },
  {
@@ -522,9 +522,9 @@
   "right": "And I don't understand where the 25000 pairs come from so you",
   "winner": "?",
   "mean": {
-   ",": -3.1406,
-   "?": -3.0329,
-   "join": -3.2182
+   ",": -3.1189,
+   "?": -2.9153,
+   "join": -3.1683
   }
  },
  {
@@ -534,9 +534,9 @@
   "right": "How many times did the prompt run?",
   "winner": "?",
   "mean": {
-   ",": -4.2509,
-   "?": -4.1002,
-   "join": -4.9657
+   ",": -4.0749,
+   "?": -3.6113,
+   "join": -4.9086
   }
  },
  {
@@ -546,9 +546,9 @@
   "right": "How many PRs would we have to ship?",
   "winner": "?",
   "mean": {
-   ",": -4.2028,
-   "?": -4.0261,
-   "join": -4.6543
+   ",": -3.8388,
+   "?": -3.5187,
+   "join": -4.3029
   }
  },
  {
@@ -558,9 +558,9 @@
   "right": "And btw how do accoustic similarity is measured.",
   "winner": ",",
   "mean": {
-   ",": -5.9919,
-   "?": -6.2055,
-   "join": -6.3905
+   ",": -5.6231,
+   "?": -5.6978,
+   "join": -5.99
   }
  },
  {
@@ -570,9 +570,9 @@
   "right": "I thought all the experiments we made were in f favor of",
   "winner": ",",
   "mean": {
-   ",": -6.2287,
-   "?": -6.3328,
-   "join": -6.5318
+   ",": -5.6223,
+   "?": -5.6805,
+   "join": -6.4614
   }
  },
  {
@@ -582,9 +582,9 @@
   "right": "We could have groups. Use the AI to identify the first name",
   "winner": "?",
   "mean": {
-   ",": -4.9373,
-   "?": -4.7363,
-   "join": -5.4272
+   ",": -5.1229,
+   "?": -4.7782,
+   "join": -5.3634
   }
  },
  {
@@ -594,9 +594,9 @@
   "right": "Again a Python transform, I suppose, but for example if I dictate",
   "winner": "?",
   "mean": {
-   ",": -5.2356,
-   "?": -4.9798,
-   "join": -5.6493
+   ",": -5.8852,
+   "?": -5.8199,
+   "join": -6.5466
   }
  },
  {
@@ -606,9 +606,9 @@
   "right": "In the config example",
   "winner": "join",
   "mean": {
-   ",": -6.5446,
-   "?": -6.7433,
-   "join": -5.504
+   ",": -5.9848,
+   "?": -6.1281,
+   "join": -4.6799
   }
  },
  {
@@ -616,11 +616,11 @@
   "mark": "?",
   "left": "Are you testing against that?",
   "right": "Same plant we use in GPT Luna that does pretty much everything",
-  "winner": "join",
+  "winner": "?",
   "mean": {
-   ",": -5.9797,
-   "?": -6.1438,
-   "join": -5.9056
+   ",": -5.856,
+   "?": -5.6993,
+   "join": -5.7148
   }
  },
  {
@@ -628,11 +628,11 @@
   "mark": "?",
   "left": "But what is a rule?",
   "right": "If it's not a substitution",
-  "winner": ",",
+  "winner": "?",
   "mean": {
-   ",": -3.7699,
-   "?": -4.0366,
-   "join": -4.1886
+   ",": -3.7431,
+   "?": -3.7292,
+   "join": -4.0846
   }
  },
  {
@@ -642,9 +642,9 @@
   "right": "Have several words in a sentence",
   "winner": "join",
   "mean": {
-   ",": -4.6872,
-   "?": -5.1829,
-   "join": -3.5982
+   ",": -4.8693,
+   "?": -4.7843,
+   "join": -3.497
   }
  },
  {
@@ -654,9 +654,9 @@
   "right": "Transforms into transforms, wouldn't it be easier",
   "winner": "join",
   "mean": {
-   ",": -4.3884,
-   "?": -4.7321,
-   "join": -3.7069
+   ",": -4.5344,
+   "?": -4.383,
+   "join": -3.5659
   }
  },
  {
@@ -666,9 +666,9 @@
   "right": "Vocab judge in the config",
   "winner": "?",
   "mean": {
-   ",": -7.0322,
-   "?": -6.7963,
-   "join": -7.2856
+   ",": -7.9635,
+   "?": -7.1249,
+   "join": -7.9661
   }
  },
  {
@@ -678,9 +678,9 @@
   "right": "Are in the same transcription",
   "winner": "join",
   "mean": {
-   ",": -5.7768,
-   "?": -6.9,
-   "join": -3.7899
+   ",": -5.4497,
+   "?": -7.0668,
+   "join": -3.8845
   }
  },
  {
@@ -690,9 +690,9 @@
   "right": "Menu with the buttons, hotkeys won't work",
   "winner": "join",
   "mean": {
-   ",": -4.7084,
-   "?": -5.444,
-   "join": -4.1
+   ",": -4.5745,
+   "?": -5.2093,
+   "join": -4.1834
   }
  },
  {
@@ -702,9 +702,9 @@
   "right": "Don't make sense as a new sentence",
   "winner": "join",
   "mean": {
-   ",": -4.7908,
-   "?": -5.395,
-   "join": -3.7754
+   ",": -4.2957,
+   "?": -4.7008,
+   "join": -3.3837
   }
  },
  {
@@ -714,9 +714,9 @@
   "right": "It give better results",
   "winner": "join",
   "mean": {
-   ",": -5.9299,
-   "?": -6.9357,
-   "join": -3.8142
+   ",": -5.4664,
+   "?": -7.0884,
+   "join": -3.8455
   }
  },
  {
@@ -879,7 +879,7 @@
   "set": "fr_lowercase.json",
   "mark": ".",
   "left": "En fait, ce qui m'a retenu, c'est l'estimation de la longueur.",
-  "right": "maximal d'une section avant qu'on la résume.",
+  "right": "maximal d'une section avant qu'on la r\u00e9sume.",
   "winner": "join",
   "mean": {
    ",": -5.0225,
@@ -939,8 +939,8 @@
  {
   "set": "fr_lowercase.json",
   "mark": ".",
-  "left": "Mais au-delà de.",
-  "right": "du fait que ce soit le même verbe, le même type de...",
+  "left": "Mais au-del\u00e0 de.",
+  "right": "du fait que ce soit le m\u00eame verbe, le m\u00eame type de...",
   "winner": "join",
   "mean": {
    ",": -4.3897,
@@ -952,8 +952,8 @@
  {
   "set": "fr_lowercase.json",
   "mark": ".",
-  "left": "il y a vraiment des écoles décidés d'être décidés dans le proponence.",
-  "right": "prend une place plus proéminente sur l'écran et s'adresse directement à l'utilisateur.",
+  "left": "il y a vraiment des \u00e9coles d\u00e9cid\u00e9s d'\u00eatre d\u00e9cid\u00e9s dans le proponence.",
+  "right": "prend une place plus pro\u00e9minente sur l'\u00e9cran et s'adresse directement \u00e0 l'utilisateur.",
   "winner": ".",
   "mean": {
    ",": -3.4833,
@@ -965,8 +965,8 @@
  {
   "set": "fr_lowercase.json",
   "mark": ".",
-  "left": "Alors plutôt que de plutôt que Déterminer une règle dure.",
-  "right": "où on attend exactement le type grammatical et pas un autre. Ce",
+  "left": "Alors plut\u00f4t que de plut\u00f4t que D\u00e9terminer une r\u00e8gle dure.",
+  "right": "o\u00f9 on attend exactement le type grammatical et pas un autre. Ce",
   "winner": ".",
   "mean": {
    ",": -4.6174,

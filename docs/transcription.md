@@ -620,7 +620,7 @@ the config. It has three rules, one per shape:
 
 Every `word. Capital` or `word? Capital` boundary in an English or French
 transcript is read three ways, and each reading is scored with a small causal
-language model (`mlx-community/Qwen3-0.6B-Base-4bit`, 320 MB):
+language model (Qwen3-1.7B Base, 4-bit, 935 MB):
 
 ```
 ". At the top right"     the period is real

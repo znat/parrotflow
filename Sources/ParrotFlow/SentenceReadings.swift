@@ -36,13 +36,14 @@ import MLXLMCommon
 /// changes, 40 are right and 2 destroy a correct capital. A margin threshold
 /// does not buy those two back — 13 of the 40 repairs sit below their margin.
 ///
-/// `mlx-community/Qwen3-0.6B-Base-4bit`, not the DWQ checkpoint: despite the
-/// name that one is a quant of the *instruct* model and repairs 76%.
+/// Qwen3-1.7B Base, 4-bit. A base model, not an instruct one: an instruct
+/// quant of the 0.6B repaired 76% of cuts. A boundary costs about 100 ms
+/// median, 2.5x the 0.6B, and the model peaks at 1.3 GB of MLX memory.
 ///
-/// The three readings go into one padded batch, which reads the weights once:
-/// 50 ms against 70 ms for three separate passes. A shared KV cache for the
-/// prefix is slower still — one forward costs 23 ms whatever the length at
-/// 0.6B, so caching the prefix adds a fourth pass and saves nothing.
+/// The three readings go into one padded batch, which reads the weights once.
+/// At 0.6B that was 50 ms against 70 ms for three separate passes, and a
+/// shared KV cache for the prefix was slower still: one forward cost 23 ms
+/// whatever the length, so caching the prefix added a fourth pass.
 @available(macOS 14, *)
 actor SentenceReadings {
 
@@ -50,30 +51,28 @@ actor SentenceReadings {
 
     /// The row the setup screen draws for it.
     static let download = ModelDownload(
-        id: "sentence-readings", name: "Qwen3 0.6B Base", megabytes: 320, peak: 320,
+        id: "sentence-readings", name: "Qwen3 1.7B Base", megabytes: 935, peak: 935,
         group: .language, blocking: false,
         costOfFailure: "a sentence a pause cut in two is left as it arrived"
     )
 
-    /// `model.safetensors.index.json` is absent from this repository — the
-    /// weights are one file — and listing it would fail the fetch.
+    /// mlx-community has no 4-bit 1.7B Base. This repository is
+    /// `mlx_lm.convert -q --q-bits 4` of `Qwen/Qwen3-1.7B-Base`; its
+    /// `model.safetensors` is sha256 3b299043…f0448d. Its `tokenizer.json`
+    /// alone gives the ids of the 0.6B's tokenizer files on 8718 sequences.
     static let cache = MLXModelCache(
-        repository: "mlx-community/Qwen3-0.6B-Base-4bit",
-        revision: "f493c65c2f0ff5a5fe37cc435cf8e2f1b6e72cf7",
+        repository: "bluevisor/Qwen3-1.7B-Base-4bit-mlx",
+        revision: "d12621072e81eb70d6ba1f01583141785c74fa6a",
         files: [
             "config.json",
             "model.safetensors",
             "tokenizer.json",
             "tokenizer_config.json",
-            "special_tokens_map.json",
-            "added_tokens.json",
-            "vocab.json",
-            "merges.txt",
         ],
         directory: AppVariant.supportDirectory
-            .appendingPathComponent("models/qwen3-0.6b-base-4bit", isDirectory: true),
+            .appendingPathComponent("models/qwen3-1.7b-base-4bit", isDirectory: true),
         lockURL: AppVariant.supportDirectory
-            .appendingPathComponent("models/qwen3-0.6b-base.lock"),
+            .appendingPathComponent("models/qwen3-1.7b-base.lock"),
         label: "sentence readings",
         downloadID: download.id
     )
@@ -177,8 +176,8 @@ actor SentenceReadings {
 
     /// True once the weights are in memory.
     ///
-    /// The stage asks before it runs. A dictation must never wait on a 320 MB
-    /// download and a 1.3 s load: the boundaries of that one dictation are left
+    /// The stage asks before it runs. A dictation must never wait on a 935 MB
+    /// download and a 2 s load: the boundaries of that one dictation are left
     /// alone and the warm starts instead.
     var isLoaded: Bool { loaded != nil }
 
@@ -186,7 +185,7 @@ actor SentenceReadings {
     /// is the failure this exists for: another process is fetching, and the
     /// next dictation would otherwise never look again. Not a latch — but not
     /// every dictation either, because a damaged cache makes the load re-fetch
-    /// 320 MB.
+    /// 935 MB.
     private var retryAfter: Date?
     private static let backoff: TimeInterval = 300
 
@@ -257,7 +256,7 @@ actor SentenceReadings {
         progress: (@Sendable (String) -> Void)?
     ) async throws -> ModelContext {
         try await cache.ensure(progress: progress)
-        // 1.3s of load after the download, with the boundary stage standing
+        // 1.9s of load after the download, with the boundary stage standing
         // aside throughout. Reported, so the wait has a name.
         ModelDownloads.report(download.id, .loading)
         let context = try await loadModel(from: cache.directory, using: FolderTokenizer())

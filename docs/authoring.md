@@ -558,7 +558,7 @@ tags.
 `readings: true` beside `returns: json` adds the scores a sentence boundary
 is decided by. The `sentence_repair` transform reads them. Each boundary is
 read three ways by
-`Qwen3-0.6B-Base`: with the mark the transcriber wrote, with a comma, and with
+`Qwen3-1.7B-Base`: with the mark the transcriber wrote, with a comma, and with
 nothing at all.
 
 ```json
@@ -601,7 +601,7 @@ be read, and then **`missing`** says why: the language is not English or
 French, the model is not in memory yet, or a boundary could not be read. Never
 partial. The log says the same, and the transcript goes through either way.
 
-Nothing here waits for the model. It is a 320 MB model, fetched and loaded in
+Nothing here waits for the model. It is a 935 MB model, fetched and loaded in
 the background when a transform asks for the readings or `context_spelling` is
 on. The readings are of the text the step is handed, after the steps above it.
 `built-in/transforms/sentence_repair/sentence_repair.py` reads them, with the

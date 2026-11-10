@@ -282,7 +282,7 @@ two.
 
 Each rule that needs the parse or the readings is skipped when the envelope
 has none, and `sentence_repair.declined` says which. Nothing waits for a
-model: the 320 MB sentence model is fetched in the background when a transform
+model: the 935 MB sentence model is fetched in the background when a transform
 asks for `readings: true`, and until it is in memory the joins are skipped and
 the text goes through. It publishes `sentence_repair.count` (joins),
 `periods` and `capitals`. Score it with

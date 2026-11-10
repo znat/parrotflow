@@ -2483,9 +2483,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Every model the app will use, fetched at launch rather than on the
-    /// dictation that first wants one. About 1.48 GB on a default install:
+    /// dictation that first wants one. About 2.1 GB on a default install:
     /// Parakeet 461 MB, parrotflow-syrinx 283 MB, the word vectors 335 MB, the
-    /// boundary readings 320 MB, the sound model 81 MB.
+    /// boundary readings 935 MB, the sound model 81 MB.
     ///
     /// Each of these used to arrive on first use, and each of them therefore
     /// had a window where the thing it powers was switched on and silently
@@ -2564,7 +2564,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let ownsRow = !config.readsSlots
                 Task.detached(priority: .background) { await SyrinxParser.shared.warm(ownsRow: ownsRow) }
             }
-            // The boundary readings. 320 MB and a 1.3s load, and a dictation
+            // The boundary readings. 935 MB and a 2s load, and a dictation
             // never waits for either: without this the first few dictations of
             // a launch keep the periods a pause put in. Not fetched at all when
             // nothing will read them — nothing else does.

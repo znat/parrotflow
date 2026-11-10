@@ -639,7 +639,7 @@ actor Transcriber {
             Task { await WordVectors.shared.warm() }
         }
 
-        // 320 MB and a 1.3s load, and a dictation never waits for either.
+        // 935 MB and a 2s load, and a dictation never waits for either.
         // Fetched only where something reads it.
         if config.readsSentenceModel {
             Task { await SentenceReadings.shared.warm() }
