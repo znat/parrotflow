@@ -770,6 +770,24 @@ tests/sentence-boundary-cases.json; it needs the model, so it is not in
 `--sentence-model` fetches the Qwen base model the readings are scored with.
 The vocabulary slot gate has its own model and its own command, `--slot-model`.
 
+## The term judge
+
+```sh
+$PF --judge-check <adapter-dir> <rows.jsonl> [--windows <cases.json>] [--out <rows.json>]
+$PF --sentence-probe --bench <cases.json> --judge-adapter <adapter-dir>
+$PF --context-spelling-test <cases.json> --judge-adapter <adapter-dir>
+```
+
+The term judge is a LoRA adapter on the sentence model. It answers
+`Change "<span>" to "<term>"?` with P(" yes") against P(" no"). The adapter is
+on only while a question is scored. `--judge-check` scores each row's `prompt`,
+compares it with the row's `p_yes` from the pilot's `eval.py`, and with
+`--windows` fails if any boundary reading changes once the adapter is loaded.
+`--judge-adapter` loads the adapter before the other two commands run, so
+their output can be compared with a run that never loaded it.
+`scripts/check-judge.sh <adapter-dir>` runs the check; it needs the model and
+the adapter, so it is not in `make test`.
+
 ## What the word after a removed mark becomes
 
 ```sh
@@ -1290,6 +1308,7 @@ scripts/check-slot-tokenizer.sh    # the slot tokenizer against HuggingFace's ow
 scripts/check-parser-tokenizer.sh  # the parser tokenizer against HuggingFace's own
 scripts/check-parser-parity.sh     # the parse against the Python reference (needs the model)
 scripts/check-sentence-probe.sh    # the three readings of a boundary (needs the model)
+scripts/check-judge.sh             # the term judge against Python (needs the model and adapter)
 scripts/check-sentence-window.sh   # the window a boundary is read over, against hand-written cases
 scripts/check-slot-gate.sh         # where a name proposal is routed (needs the model)
 scripts/check-slot-gap.sh          # what the slot says about a rewrite (needs both models)

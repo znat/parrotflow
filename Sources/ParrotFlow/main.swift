@@ -326,6 +326,23 @@ if let at = arguments.firstIndex(of: "--slot-probe") {
     exit(SlotProbeCommand.run(left: arguments[at + 1], right: arguments[at + 2]))
 }
 
+let judgeAdapter = arguments.firstIndex(of: "--judge-adapter").flatMap {
+    arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
+}
+
+if let at = arguments.firstIndex(of: "--judge-check") {
+    guard arguments.indices.contains(at + 2) else {
+        print("usage: ParrotFlow --judge-check <adapter-dir> <rows.jsonl>"
+              + " [--windows <cases.json>] [--out <rows.json>]")
+        exit(2)
+    }
+    let option = { (flag: String) in
+        arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+    }
+    exit(JudgeCheckCommand.run(adapter: arguments[at + 1], rows: arguments[at + 2],
+                               windows: option("--windows"), out: option("--out")))
+}
+
 if let at = arguments.firstIndex(of: "--sentence-probe") {
     guard #available(macOS 14, *) else {
         print("✗ the sentence probe needs macOS 14 or later")
@@ -335,6 +352,7 @@ if let at = arguments.firstIndex(of: "--sentence-probe") {
         let out = arguments.firstIndex(of: "--out").flatMap {
             arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
         }
+        guard JudgeCheckCommand.preload(judgeAdapter) else { exit(1) }
         exit(SentenceProbeCommand.bench(
             cases: arguments[bench + 1], out: out, vectors: arguments.contains("--vectors")
         ))
@@ -383,6 +401,7 @@ if let at = arguments.firstIndex(of: "--context-spelling-test") {
     }
     let reference = arguments.firstIndex(of: "--reference")
         .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+    guard JudgeCheckCommand.preload(judgeAdapter) else { exit(1) }
     exit(ContextSpellingCommand.run(cases: arguments[at + 1], reference: reference))
 }
 

@@ -181,6 +181,9 @@ actor SentenceReadings {
     /// alone and the warm starts instead.
     var isLoaded: Bool { loaded != nil }
 
+    /// Loaded into the model and switched off. See `SentenceReadings+Judge.swift`.
+    var judge: Judge?
+
     /// When a failed load may be tried again. A held `flock` on the model cache
     /// is the failure this exists for: another process is fetching, and the
     /// next dictation would otherwise never look again. Not a latch — but not
@@ -222,7 +225,7 @@ actor SentenceReadings {
         _ = try await context(progress: progress)
     }
 
-    private func context(
+    func context(
         progress: (@Sendable (String) -> Void)? = nil
     ) async throws -> ModelContext {
         if let loaded { return loaded }
