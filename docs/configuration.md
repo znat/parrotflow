@@ -77,7 +77,7 @@ existing file or
 [built-in/config.example.yaml](../built-in/config.example.yaml).
 
 ```yaml
-version: 5              # which upgrade the file was written for; see below
+version: 6              # which upgrade the file was written for; see below
 
 hotkey:
   key: right_command    # a bare modifier, or a character key + modifiers
@@ -137,11 +137,11 @@ logging:
 ## `version` and the upgrade at launch
 
 ```yaml
-version: 5
+version: 6
 ```
 
 `version:` says which upgrade the file was written for. A file without it is
-version 0. This build writes version 5, and `built-in/config.example.yaml`
+version 0. This build writes version 6, and `built-in/config.example.yaml`
 starts with it.
 
 **At launch, before it reads the config,** the app applies every upgrade above
@@ -154,7 +154,7 @@ stay. Then it:
    `-2`, then `-3`;
 3. writes the new file, with the new `version:` line;
 4. writes the diff to the log and shows one notice: `config.yaml upgraded to
-   version 5: … The old file is config.yaml.bak-v4-2026-11-09`.
+   version 6: … The old file is config.yaml.bak-v5-2026-11-09`.
 
 An empty `config.yaml` is upgraded too.
 
@@ -165,7 +165,7 @@ still pending.
 
 **A newer file is left alone.** A `version:` higher than the app knows is read
 as it is and never rewritten. The notice then reads `config.yaml was not
-upgraded — config.yaml is version 6, and this app knows up to 5. Read as it
+upgraded — config.yaml is version 7, and this app knows up to 6. Read as it
 is`.
 
 **See the change first.** `--upgrade-config` prints the version change, what
@@ -184,6 +184,7 @@ after the same backup. See [cli.md](cli.md#--upgrade-config).
 | 3 | `claude:` becomes `voice:`. Its `folders:` become `agents.claude`, and `codex: true` becomes `agents.codex`, holding the old `codex_folder`. `codex:`, `codex_folder:` and the comments above them go. Every other key moves across as it is. A file with both `claude:` and `voice:`, or with `folders` or `codex` in a one-line `{…}`, is not upgraded: rename it by hand. See [`voice`](#voice). |
 | 4 | The voice is off by default and the config says so. A file with no `voice:` section gets the example's one, with `enabled: false`, in place of the commented `# voice:` block the example used to carry, or at the end. A `voice:` section without `enabled:` was on, so it gets `enabled: true`. See [`voice`](#voice). |
 | 5 | The voice lines the example shipped in version 4 are replaced, where they are unchanged. `local_voice: alba` and `# speech: openrouter-tts` become `local_voices:` with six PocketTTS voices, and commented `speech:` and `speech_voices:` lines. The commented `openrouter-tts` model becomes `remote-voice`, with Gemini 3.8 Flash-Lite. Nothing else changes: a `local_voice` you kept still goes first. See [`voice`](#voice). |
+| 6 | The `model_names` transform writes AI model names with their version and size: "Quinn 3.52 billion" becomes `Qwen 3.5 2B`. A pipeline that runs a number stage (`dates_en`, `numbers_en`, `dates_fr` or `numbers_fr`) gets `- transform: model_names` above the first one, with the example's comment, unless the list already has it. A commented `# - transform: model_names` line counts: it stays as it is. The transform is added to `transforms:` if it is missing, above `dates_en`, or at the end. A pipeline with no number stage is not changed, since you chose no digits. |
 
 ## Where things live
 

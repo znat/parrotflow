@@ -1,5 +1,5 @@
 # Invented. Flow style, the way the schema's error message writes it.
-version: 5
+version: 6
 
 transcription:
   pipeline: [{transform: sentence_repair}, {transform: fillers}]

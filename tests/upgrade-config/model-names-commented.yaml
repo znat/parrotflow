@@ -1,0 +1,17 @@
+# Invented. model_names commented out is the person's choice: the line stays.
+# The definition still comes, so uncommenting works.
+version: 5
+transcription:
+  pipeline:
+    - transform: sentence_repair
+    # - transform: model_names
+    - transform: dates_en
+
+transforms:
+  - name: sentence_repair
+    description: repair sentence boundaries a pause cut
+    command: built-in/sentence_repair/sentence_repair.py
+
+  - name: dates_en
+    description: dictated dates and clock times as digits
+    command: built-in/dates/en.py

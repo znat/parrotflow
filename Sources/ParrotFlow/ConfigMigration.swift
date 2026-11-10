@@ -29,7 +29,7 @@ enum ConfigMigration {
     }
 
     static let steps: [Step] = [sentenceRepairTransform, scriptsDeclareNeeds, voiceSection, voiceWritten,
-                               voiceChoices]
+                               voiceChoices, modelNames]
 
     static var current: Int { steps.last?.version ?? 0 }
 
@@ -793,6 +793,103 @@ enum ConfigMigration {
         },
         holds: { _ in true }
     )
+
+    // MARK: - 6: the model_names transform
+
+    static let numberStages = ["dates_en", "numbers_en", "dates_fr", "numbers_fr"]
+
+    /// A pipeline with a number stage gets `model_names` above the first one,
+    /// and its definition. A `# - transform: model_names` line is the
+    /// person's choice and stays. A pipeline without a number stage asked for
+    /// no digits, and is left alone.
+    static let modelNames = Step(
+        version: 6,
+        summary: "model_names writes AI model names with their version and size, above the number stages",
+        apply: { lines in
+            guard let at = pipelineLine(in: lines), let listed = listingModelNames(in: lines, pipeline: at)
+            else { return lines }
+            return definingModelNames(in: listed)
+        },
+        holds: { config in
+            let numbered = Pipeline.resolved(config: config).steps.contains {
+                $0.stage == .transform && numberStages.contains($0.transform ?? "")
+            }
+            return !numbered || config.transform(named: "model_names") != nil
+        },
+        byHand: "Add the `model_names` definition from built-in/config.example.yaml under `transforms:`"
+    )
+
+    static let modelNamesStep = [
+        "# AI model names with their version and size: \"Quinn 3.52 billion\" ->",
+        "# Qwen 3.5 2B. Above the number stages, which merge a version and a size",
+        "# said together.",
+        "- transform: model_names",
+    ]
+
+    static let modelNamesDefinition = [
+        "# \"Gemma two nine B\" -> Gemma 2 9B, \"GPT OS 120B\" -> gpt-oss 120b. Reads",
+        "# only the numbers right after a model name in the script's list, and",
+        "# leaves them alone when no known version or size fits.",
+        "- name: model_names",
+        "  description: AI model names with their version and size",
+        "  command: built-in/model_names/model_names.py",
+        "  tests: { path: built-in/model_names/cases.yaml }",
+    ]
+
+    /// The lines with `model_names` listed, or nil when the pipeline has no
+    /// number stage.
+    static func listingModelNames(in lines: [String], pipeline at: Int) -> [String]? {
+        let numbered = #"(?:^|[\s{,-])(?:transform|prompt):\s*["']?(?:"#
+            + numberStages.joined(separator: "|") + #")["']?\s*(?:[,}#]|$)"#
+        let listed = #"(?:transform|prompt):\s*["']?model_names["']?\s*(?:[,}#]|$)"#
+        var out = lines
+        if lines[at].contains("[") {
+            guard let number = lines[at].range(of: numbered, options: .regularExpression),
+                  let open = lines[at][...number.lowerBound].lastIndex(of: "{") else { return nil }
+            if lines[at].range(of: listed, options: .regularExpression) == nil {
+                out[at].insert(contentsOf: "{transform: model_names}, ", at: open)
+            }
+            return out
+        }
+        guard let first = items(under: at, in: lines).first(where: { item in
+            lines[item].contains { $0.range(of: numbered, options: .regularExpression) != nil }
+        }) else { return nil }
+        if body(of: at, in: lines).contains(where: { lines[$0].range(of: listed, options: .regularExpression) != nil }) {
+            return out
+        }
+        let pad = String(repeating: " ", count: indent(lines[first.lowerBound]))
+        out.insert(contentsOf: modelNamesStep.map { pad + $0 }, at: paragraph(above: first.lowerBound, in: lines))
+        return out
+    }
+
+    /// Above the `dates_en` definition when there is one, else at the end of
+    /// `transforms:`.
+    static func definingModelNames(in lines: [String]) -> [String] {
+        guard let at = keyLine("transforms", depth: 0, in: lines, within: lines.indices) else {
+            return appending(["transforms:"] + modelNamesDefinition.map { "  " + $0 }, to: lines)
+        }
+        let span = body(of: at, in: lines)
+        let named = #"(?:^|[\s{,-])name:\s*["']?model_names["']?\s*(?:[,}#]|$)"#
+        if span.contains(where: { lines[$0].range(of: named, options: [.regularExpression, .caseInsensitive]) != nil }) {
+            return lines
+        }
+        var out = lines
+        guard let depth = span.first(where: { isContent(lines[$0]) }).map({ indent(lines[$0]) }) else {
+            guard lines[at].wholeMatch(of: #/^transforms:\s*(\[\s*\])?\s*(#.*)?$/#) != nil else { return lines }
+            out[at] = "transforms:"
+            out.insert(contentsOf: modelNamesDefinition.map { "  " + $0 }, at: at + 1)
+            return out
+        }
+        let pad = String(repeating: " ", count: depth)
+        let items = definitions(under: at, in: lines)
+        if let dates = items.first(where: { keyValue("name", in: $0, of: lines)?.value == "dates_en" }) {
+            out.insert(contentsOf: modelNamesDefinition.map { pad + $0 } + [""],
+                       at: paragraph(above: dates.lowerBound, in: lines))
+        } else {
+            out.insert(contentsOf: [""] + modelNamesDefinition.map { pad + $0 }, at: span.upperBound)
+        }
+        return out
+    }
 
     // MARK: - Diff
 

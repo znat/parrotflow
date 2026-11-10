@@ -244,16 +244,14 @@ Check: `"$PF" --replace "on se voit le trois mars à dix heures, ça coûte ving
 
 ## Shipped transforms
 
-In the default config: `fillers`, `fillers_fr`, `dates_en`, `numbers_en`,
-`money_en`, `disfluency` as steps; `grammar` (a prompt, chip `G`) and
-`slack_mentions` (a script, chip `S`) on the pill; `github_refs` and `trace`
-defined but not in the pipeline.
+In the default config: `fillers`, `fillers_fr`, `model_names`, `dates_en`,
+`numbers_en`, `money_en`, `disfluency` as steps; `grammar` (a prompt, chip
+`G`) and `slack_mentions` (a script, chip `S`) on the pill; `github_refs` and
+`trace` defined but not in the pipeline.
 
 - `github_refs`: "PR one two three" becomes a link. See below.
-- `model_names`: "Quinn 3.52 billion" becomes `Qwen 3.5 2B`. It ships but is
-  not in the default config. To turn it on, define it and add
-  `- transform: model_names` above `dates_en`:
-  `{ name: model_names, description: AI model names with their version and size, command: built-in/model_names/model_names.py }`.
+- `model_names`: "Quinn 3.52 billion" becomes `Qwen 3.5 2B`. It runs above
+  `dates_en`.
   Its families, with their known versions and sizes, are `FAMILIES` in
   `built-in/transforms/model_names/model_names.py`. A model it does not know is
   left as heard. To add one, copy `transforms/built-in/model_names/` to

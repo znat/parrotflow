@@ -1,5 +1,5 @@
 # Invented config, written before version 1.
-version: 5
+version: 6
 
 hotkey:
   key: right_option

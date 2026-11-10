@@ -1,4 +1,4 @@
-version: 5
+version: 6
 
 transforms:
   # Sentence marks a pause wrote, taken out again. Reads the parse and the

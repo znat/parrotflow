@@ -1,2 +1,2 @@
-version: 5
+version: 6
 voice: {enabled: true, progress: false}  # enabled by default
