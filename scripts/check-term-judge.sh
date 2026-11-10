@@ -12,10 +12,15 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="$ROOT/.build/release/ParrotFlow"
 ROWS="${1:-$ROOT/tests/term-judge-prompts.jsonl}"
 [ -x "$BIN" ] || { echo "build first: swift build -c release"; exit 1; }
+# The binary loads a config before it reads any flag, and that refreshes the
+# config's built-in transforms: never let it reach the user's own config.
+WORK="$(mktemp -d -t parrotflow-term-judge)"
+trap 'rm -rf "$WORK"' EXIT
+export PARROTFLOW_CONFIG_DIR="$WORK/config"
 
 first="$("$BIN" --term-judge "$ROWS" --prompts 2>/dev/null)" || { echo "✗ the prompts did not build"; exit 1; }
 second="$("$BIN" --term-judge "$ROWS" --prompts 2>/dev/null)"
 [ "$first" = "$second" ] || { echo "✗ two runs built different prompts"; exit 1; }
 echo "✓ two runs built the same $(printf '%s\n' "$first" | wc -l | tr -d ' ') prompts"
 
-exec "$BIN" --term-judge "$ROWS" 2>/dev/null
+"$BIN" --term-judge "$ROWS" 2>/dev/null
