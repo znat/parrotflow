@@ -99,7 +99,7 @@ CHECKS := replacements pipeline pipeline-config wake split dates keyed \
 ## A shipped transform keeps its case set in its own folder and scores it with
 ## a script beside it, not with scripts/check-<name>.sh.
 SCORERS := built-in/transforms/dates/score.py built-in/transforms/numbers/score.py \
-           built-in/transforms/money/score.py
+           built-in/transforms/money/score.py built-in/transforms/model_names/score.py
 
 test:
 	@swift build -c release

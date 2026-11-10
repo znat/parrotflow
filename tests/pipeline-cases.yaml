@@ -895,6 +895,13 @@ cases:
   - { name: "too short to detect: vingt euros", pipeline: money, input: vingt euros, expect: "€20" }
   - { name: "too short to detect: cinq euros cinquante", pipeline: money, input: cinq euros cinquante, expect: "cinq euros 50" }
 
+  # The order. `numbers_en` alone writes "Granite 3.38 billion" and "Qwen 308
+  # B": a version and a size said together merge. `model_names` reads the words
+  # before it, and numbers then leaves the digits alone.
+  - { name: "model names runs before numbers", pipeline: model-names, input: we compared Granite three point three eight billion today, expect: we compared Granite 3.3 8B today }
+  - { name: "model names reads past the hundred", pipeline: model-names, input: load Qwen three hundred eight B first, expect: load Qwen 3 8B first }
+  - { name: "a number after no model name is numbers' job", pipeline: model-names, input: we need three point five days, expect: we need 3.5 days }
+
   # The guard counts no words, because `numbers` shortens the text first.
   # "vingt et un euros chacun" is four words said and three once numbers wrote
   # "21"; a count taken here turned the guard off and money_en wrote "€21".

@@ -199,6 +199,26 @@ All three rewrite transcripts that were already correct, so run
 language is a copy of one file per folder; see the "Adding a language" note in
 each `engine.py`.
 
+**AI model names go above all three.** `model_names` writes a model's version
+and size the way the lab does: "Quinn 3.52 billion" → `Qwen 3.5 2B`, "Gemma two
+nine B" → `Gemma 2 9B`, "Gemini deux virgule cinq" → `Gemini 2.5`. It must run
+above `dates_en`: `numbers_en` turns "three point three eight billion" into
+`3.38 billion`, and the split is gone. It ships but is not in the default
+config. To turn it on, add `- transform: model_names` above `dates_en` and:
+
+```yaml
+transforms:
+  - name: model_names
+    description: AI model names with their version and size
+    command: built-in/model_names/model_names.py
+```
+
+It reads only the numbers right after a name in `FAMILIES`, in
+`built-in/transforms/model_names/model_names.py`, so "3.5 days" stays as it is.
+A misheard name ("Quinn") becomes the model's only in front of a version or
+size the list knows, so "Quinn" the person stays Quinn.
+`built-in/transforms/model_names/score.py` scores it.
+
 ## What ships unwired
 
 The app copies `built-in/transforms/` into
