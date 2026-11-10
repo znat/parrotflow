@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import MLX
 import MLXLLM
@@ -18,6 +19,8 @@ extension SentenceReadings: JudgeScoring {
         case notLoaded
         case notOneToken(String)
         case emptyPrompt
+        case otherBase(String)
+        case checksum(String)
 
         var errorDescription: String? {
             switch self {
@@ -27,13 +30,89 @@ extension SentenceReadings: JudgeScoring {
                 return "term judge: \"\(word)\" is not one token in this tokenizer"
             case .emptyPrompt:
                 return "term judge: the prompt is empty"
+            case .otherBase(let named):
+                return "term judge: the adapter was trained on \(named), but the sentence model is "
+                    + "\(SentenceReadings.cache.repository)@\(SentenceReadings.cache.revision)"
+            case .checksum(let file):
+                return "term judge: \(file) does not match its sha256"
             }
         }
+    }
+
+    /// Trained on exactly `cache`'s repository and revision.
+    static let judgeCache = MLXModelCache(
+        repository: "znaat/parrotflow-term-judge",
+        revision: "ef04c0379b37db81d883dcfc7ad3b744fe64b907",
+        files: judgeSums.keys.sorted(),
+        directory: AppVariant.supportDirectory
+            .appendingPathComponent("models/term-judge", isDirectory: true),
+        lockURL: AppVariant.supportDirectory.appendingPathComponent("models/term-judge.lock"),
+        label: "term judge",
+        downloadID: "term-judge"
+    )
+
+    static let judgeSums = [
+        "adapter_config.json": "3427bc9856514dbad1569480062fcb2a4936e0d000b00d15bc114b76942c42b0",
+        "adapters.safetensors": "31f7d2e1c2c1854910f67f4b951266ec2b5b308465d9b3efc860a75b2331cfbc",
+    ]
+
+    /// The downloaded adapter, fetched on first use and fetched once more if
+    /// the copy on disk fails `verifyJudge`.
+    static func judgeDirectory() async throws -> URL {
+        let directory = judgeCache.directory
+        try await judgeCache.ensure()
+        if (try? verifyJudge(at: directory)) == nil {
+            try? FileManager.default.removeItem(at: directory)
+            try await judgeCache.ensure()
+            try verifyJudge(at: directory)
+        }
+        return directory
+    }
+
+    /// Checks a folder against the published adapter: its base, then the
+    /// sha256 of each file.
+    static func verifyJudge(at directory: URL) throws {
+        try checkJudgeBase(at: directory)
+        for (file, sum) in judgeSums.sorted(by: { $0.key < $1.key }) {
+            let data = try Data(
+                contentsOf: directory.appendingPathComponent(file), options: .mappedIfSafe
+            )
+            let got = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            guard got == sum else { throw JudgeFailure.checksum(file) }
+        }
+    }
+
+    /// The adapter's `base_model` and `base_revision` must name `cache`.
+    static func checkJudgeBase(at directory: URL) throws {
+        struct Named: Decodable {
+            let model: String?
+            let revision: String?
+
+            enum CodingKeys: String, CodingKey {
+                case model = "base_model"
+                case revision = "base_revision"
+            }
+        }
+        let named = try JSONDecoder().decode(
+            Named.self,
+            from: Data(contentsOf: directory.appendingPathComponent("adapter_config.json"))
+        )
+        guard named.model == cache.repository, named.revision == cache.revision else {
+            throw JudgeFailure.otherBase(
+                "\(named.model ?? "no base_model")@\(named.revision ?? "no base_revision")"
+            )
+        }
+    }
+
+    /// Loads the downloaded adapter.
+    func loadJudge() async throws {
+        try await loadJudge(from: Self.judgeDirectory())
     }
 
     /// Loads `adapter_config.json` and `adapters.safetensors` from `directory`,
     /// as mlx-lm writes them, in place of any adapter loaded before.
     func loadJudge(from directory: URL) async throws {
+        try Self.checkJudgeBase(at: directory)
         let file = try LoRAContainer.from(directory: directory)
         // mlx-swift-lm's QLoRALinear adds the LoRA output without casting it
         // back to bf16 as mlx-lm does, so fp32 weights would run every layer

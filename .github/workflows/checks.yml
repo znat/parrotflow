@@ -452,3 +452,8 @@ jobs:
       # scripts scored, and its verdicts against a fake scorer. No model.
       - name: The term judge's prompt and verdicts
         run: scripts/check-term-judge.sh
+
+      # The adapter the app downloads must name the base it loads, and its
+      # bytes must match the pinned sha256. Folders written by the script.
+      - name: The term judge adapter's base and checksum
+        run: scripts/check-judge-adapter.sh

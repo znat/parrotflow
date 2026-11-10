@@ -773,20 +773,34 @@ The vocabulary slot gate has its own model and its own command, `--slot-model`.
 ## The term judge
 
 ```sh
-$PF --judge-check <adapter-dir> <rows.jsonl> [--windows <cases.json>] [--out <rows.json>]
+$PF --judge-model [<adapter-dir>]                    # no model
+$PF --judge-check <rows.jsonl> [--judge-adapter <adapter-dir>] [--windows <cases.json>] [--out <rows.json>]
 $PF --sentence-probe --bench <cases.json> --judge-adapter <adapter-dir>
 $PF --context-spelling-test <cases.json> --judge-adapter <adapter-dir>
 ```
 
 The term judge is a LoRA adapter on the sentence model. It answers
 `Change "<span>" to "<term>"?` with P(" yes") against P(" no"). The adapter is
-on only while a question is scored. `--judge-check` scores each row's `prompt`,
-compares it with the row's `p_yes` from the pilot's `eval.py`, and with
-`--windows` fails if any boundary reading changes once the adapter is loaded.
+on only while a question is scored.
+
+The app downloads the adapter itself, from
+`znaat/parrotflow-term-judge` at a pinned commit, the first time the judge
+loads. It is 20 MB, in `models/term-judge` beside the sentence model. Its
+`adapter_config.json` must name the base the app loads, in `base_model` and
+`base_revision`, and both files must match their pinned sha256. A copy that
+fails is fetched once more. `--judge-model` fetches and checks it; with a
+folder, it checks that folder as if it were the download.
+
+`--judge-check` scores each row's `prompt` with the downloaded adapter, or the
+one `--judge-adapter` names. It compares each score with the row's `p_yes`
+from the pilot's `eval.py`, and with `--windows` fails if any boundary reading
+changes once the adapter is loaded. An adapter folder must name the same base.
 `--judge-adapter` loads the adapter before the other two commands run, so
 their output can be compared with a run that never loaded it.
-`scripts/check-judge.sh <adapter-dir>` runs the check; it needs the model and
-the adapter, so it is not in `make test`.
+`scripts/check-judge.sh [rows.jsonl] [--judge-adapter <dir>]` runs the check;
+it needs the model, so it is not in `make test`.
+`scripts/check-judge-adapter.sh` checks the base and sha256 refusals with no
+model.
 
 ## What the word after a removed mark becomes
 

@@ -330,16 +330,20 @@ let judgeAdapter = arguments.firstIndex(of: "--judge-adapter").flatMap {
     arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
 }
 
+if let at = arguments.firstIndex(of: "--judge-model") {
+    exit(JudgeCheckCommand.model(arguments.indices.contains(at + 1) ? arguments[at + 1] : nil))
+}
+
 if let at = arguments.firstIndex(of: "--judge-check") {
-    guard arguments.indices.contains(at + 2) else {
-        print("usage: ParrotFlow --judge-check <adapter-dir> <rows.jsonl>"
+    guard arguments.indices.contains(at + 1) else {
+        print("usage: ParrotFlow --judge-check <rows.jsonl> [--judge-adapter <dir>]"
               + " [--windows <cases.json>] [--out <rows.json>]")
         exit(2)
     }
     let option = { (flag: String) in
         arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
     }
-    exit(JudgeCheckCommand.run(adapter: arguments[at + 1], rows: arguments[at + 2],
+    exit(JudgeCheckCommand.run(adapter: judgeAdapter, rows: arguments[at + 1],
                                windows: option("--windows"), out: option("--out")))
 }
 

@@ -1,8 +1,9 @@
 import Foundation
 
-/// `--judge-check <adapter-dir> <rows.jsonl> [--windows <cases.json>] [--out <rows.json>]`
+/// `--judge-check <rows.jsonl> [--judge-adapter <dir>] [--windows <cases.json>] [--out <rows.json>]`
 ///
-/// Scores each row's `prompt` with the term judge. Where a row carries the
+/// Scores each row's `prompt` with the term judge, the downloaded adapter
+/// unless `--judge-adapter` names a folder. Where a row carries the
 /// `p_yes` that the pilot's `eval.py` wrote, fails when the median difference
 /// reaches 0.01 or when more than 5 rows change side at 0.5, or any of them
 /// sits further than 0.07 from it. A side is `p > 0.5`, as in `eval.py`.
@@ -47,7 +48,28 @@ enum JudgeCheckCommand {
         }
     }
 
-    static func run(adapter: String, rows path: String, windows: String?, out: String?) -> Int32 {
+    /// `--judge-model [<dir>]`: fetches and checks the downloaded adapter, or
+    /// checks `<dir>` as if it were the download. No model is loaded.
+    static func model(_ path: String?) -> Int32 {
+        Blocking.run { () async -> Int32 in
+            do {
+                let directory: URL
+                if let path {
+                    directory = URL(fileURLWithPath: path)
+                    try SentenceReadings.verifyJudge(at: directory)
+                } else {
+                    directory = try await SentenceReadings.judgeDirectory()
+                }
+                print("✓ term judge adapter at \(directory.path): base and sha256 match")
+                return 0
+            } catch {
+                print("✗ \(error.localizedDescription)")
+                return 1
+            }
+        }
+    }
+
+    static func run(adapter: String?, rows path: String, windows: String?, out: String?) -> Int32 {
         Blocking.run { () async -> Int32 in
             do {
                 return try await check(adapter: adapter, rows: path, windows: windows, out: out) ? 0 : 1
@@ -59,7 +81,7 @@ enum JudgeCheckCommand {
     }
 
     private static func check(
-        adapter: String, rows path: String, windows: String?, out: String?
+        adapter: String?, rows path: String, windows: String?, out: String?
     ) async throws -> Bool {
         let model = SentenceReadings.shared
         let rows = try String(contentsOfFile: path, encoding: .utf8)
@@ -86,7 +108,11 @@ enum JudgeCheckCommand {
         try await model.prepare()
         var never: [[Double]?] = []
         for window in boundaries { never.append(await reading(window)) }
-        try await model.loadJudge(from: URL(fileURLWithPath: adapter))
+        if let adapter {
+            try await model.loadJudge(from: URL(fileURLWithPath: adapter))
+        } else {
+            try await model.loadJudge()
+        }
 
         var answers: [(p: Double, ms: Double)] = []
         var changed = 0
