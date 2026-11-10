@@ -585,7 +585,7 @@ if let index = arguments.firstIndex(of: "--pipeline") {
         quiet: arguments.contains("--quiet"), app: appArgument,
         allowPrompts: !arguments.contains("--no-prompts"),
         showVars: arguments.contains("--vars"),
-        warm: arguments.contains("--warm")
+        warm: arguments.contains("--warm"), judgeAdapter: judgeAdapter
     ))
 }
 

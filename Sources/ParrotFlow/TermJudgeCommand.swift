@@ -148,6 +148,20 @@ enum TermJudgeCommand {
         expect(judged.map { "\($0.verdict) \($0.yes)" } ?? "threw", "ask 0.5", "judge sends the built prompt")
         let missing = try? await TermJudge.judge(second, in: two, vocabulary: ["Zod"], by: scorer)
         expect(missing == nil, true, "judge passes the scorer's error on")
+
+        let quoted = VocabularyPass.Change(range: second.range, was: "\"sod.\"", now: "Zod",
+                                           terms: ["Zod"], owner: "Zod", standing: .sound)
+        expect(TermJudge.span(of: quoted), "sod", "the span loses the marks training stripped")
+        var group = second
+        group.group = ["Zod", "Sodium"]
+        let places = await TermJudge.judge([second, second, group], open: [true, false, true], in: two,
+                                           vocabulary: vocabulary, by: scorer, cutoffs: cutoffs)
+        expect(places.judged.map { $0.map { "\($0.verdict)" } ?? "old" }, ["ask", "old", "old"],
+               "only an open place outside a group is judged")
+        let failed = await TermJudge.judge([second, second], open: [true, true], in: two,
+                                           vocabulary: ["Zod"], by: scorer, cutoffs: cutoffs)
+        expect(failed.judged.allSatisfy { $0 == nil } && failed.failure != nil, true,
+               "a scorer failure leaves every place to the old gates")
         return failures
     }
 }

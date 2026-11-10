@@ -2000,6 +2000,9 @@ struct Config: Decodable, Equatable {
                 case slotFloor = "slot_floor"
                 case soundBelow = "sound_below"
                 case gateSentence = "gate_sentence"
+                case termJudge = "term_judge"
+                case termJudgeWrite = "term_judge_write"
+                case termJudgeLeave = "term_judge_leave"
             }
 
             init() {}
@@ -2020,6 +2023,11 @@ struct Config: Decodable, Equatable {
                     from: c, at: .slotFloor, named: "transcription.vocabulary.slot_floor"
                 )
                 options.caps = try c.decodeIfPresent(VocabularyPass.Caps.self, forKey: .caps)
+                options.termJudge = try c.decodeIfPresent(Bool.self, forKey: .termJudge)
+                options.judgeCutoffs = try PipelineEntry.judgeCutoffs(
+                    from: c, write: .termJudgeWrite, leave: .termJudgeLeave,
+                    named: "transcription.vocabulary.term_judge"
+                )
                 // Same range and the same refusal as the old home: a sound
                 // floor outside 0 to 1 silences the sound path on every
                 // dictation and looks like the feature not working.
@@ -2192,6 +2200,9 @@ struct Config: Decodable, Equatable {
                 case portrait
                 case lowercaseRefused = "lowercase_refused"
                 case slotFloor = "slot_floor"
+                case termJudge = "term_judge"
+                case termJudgeWrite = "term_judge_write"
+                case termJudgeLeave = "term_judge_leave"
             }
 
             static var schemaKeys: [String] { CodingKeys.allCases.map(\.stringValue) }
@@ -2249,6 +2260,11 @@ struct Config: Decodable, Equatable {
                     vocabulary.slotFloor = try Self.slotFloor(
                         from: c, at: .slotFloor,
                         named: "pipeline.vocabulary.slot_floor")
+                    vocabulary.termJudge = try c.decodeIfPresent(Bool.self, forKey: .termJudge)
+                    vocabulary.judgeCutoffs = try Self.judgeCutoffs(
+                        from: c, write: .termJudgeWrite, leave: .termJudgeLeave,
+                        named: "pipeline.vocabulary.term_judge"
+                    )
                     // Two spellings, `review: false` and `review: <model>`,
                     // and neither reaches anything now. Read in both shapes so
                     // the message names what was written.
@@ -2276,10 +2292,29 @@ struct Config: Decodable, Equatable {
             private static let stageKeys: [(String, [CodingKeys])] = [
                 ("vocabulary", [
                     .nearMisses, .bySound, .gate, .slotGate, .portrait,
-                    .lowercaseRefused, .slotFloor,
+                    .lowercaseRefused, .slotFloor, .termJudge, .termJudgeWrite, .termJudgeLeave,
                     .review, .maxSlots, .maxReadings, .maxPerSlot, .maxPerTerm,
                 ]),
             ]
+
+            /// `term_judge_write:` and `term_judge_leave:`, nil when neither is
+            /// written. The one left out keeps its placeholder.
+            static func judgeCutoffs<K: CodingKey>(
+                from c: KeyedDecodingContainer<K>, write: K, leave: K, named key: String
+            ) throws -> TermJudge.Cutoffs? {
+                let writes = try c.decodeIfPresent(Double.self, forKey: write)
+                let leaves = try c.decodeIfPresent(Double.self, forKey: leave)
+                guard writes != nil || leaves != nil else { return nil }
+                let w = writes ?? TermJudge.Cutoffs.placeholder.write
+                let l = leaves ?? TermJudge.Cutoffs.placeholder.leave
+                guard (0...1).contains(w), (0...1).contains(l), l <= w else {
+                    throw ConfigError.invalidValue(
+                        key: "\(key)_write and \(key)_leave", value: "\(w) and \(l)",
+                        expected: "two P(yes) from 0 to 1, the leave cut-off at or below the write one"
+                    )
+                }
+                return TermJudge.Cutoffs(write: w, leave: l)
+            }
 
             /// `slot_floor:` in either spelling — a number for every language,
             /// or a map naming them one by one.
@@ -3604,7 +3639,12 @@ struct Config: Decodable, Equatable {
     /// One predicate, because several places warm the 935 MB model and a
     /// warm that disagrees with the config fetches weights nothing will read.
     var readsSentenceModel: Bool {
-        transcription.contextSpelling.enabled || readsReadings
+        transcription.contextSpelling.enabled || readsReadings || judgesTerms
+    }
+
+    /// Whether a `vocabulary` step asks the term judge — see `TermJudge`.
+    var judgesTerms: Bool {
+        vocabularySteps.contains { $0.vocabulary.termJudge == true }
     }
 
     /// Whether some transform asks for the sentence readings.

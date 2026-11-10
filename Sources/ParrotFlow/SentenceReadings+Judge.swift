@@ -109,6 +109,29 @@ extension SentenceReadings: JudgeScoring {
         try await loadJudge(from: Self.judgeDirectory())
     }
 
+    static let judgeDownload = ModelDownload(
+        id: "term-judge", name: "Term judge", megabytes: 20, peak: 20,
+        group: .language, blocking: false,
+        costOfFailure: "the vocabulary step keeps its old gates"
+    )
+
+    /// Loads the downloaded adapter once, for `term_judge: true`. A failure is
+    /// logged: the vocabulary step then keeps its old gates.
+    func warmJudge() async {
+        guard judge == nil else { return }
+        do {
+            try await loadJudge()
+            ModelDownloads.report(Self.judgeDownload.id, .installed)
+            Log.write("term judge: loaded")
+        } catch {
+            ModelDownloads.report(
+                Self.judgeDownload.id, .failed(ModelDownloads.failure(error, needs: "20 MB"))
+            )
+            Log.write("term judge did not load — \(error.localizedDescription);"
+                + " the vocabulary step keeps its old gates")
+        }
+    }
+
     /// Loads `adapter_config.json` and `adapters.safetensors` from `directory`,
     /// as mlx-lm writes them, in place of any adapter loaded before.
     func loadJudge(from directory: URL) async throws {

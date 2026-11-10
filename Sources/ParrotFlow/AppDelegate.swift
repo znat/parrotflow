@@ -739,6 +739,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if announceErrors, config.readsReadings, #available(macOS 14, *) {
             Task.detached(priority: .background) { await SentenceReadings.shared.warm() }
         }
+        if announceErrors, config.judgesTerms, #available(macOS 14, *) {
+            ModelDownloads.shared.expect(SentenceReadings.judgeDownload)
+            Task.detached(priority: .background) { await SentenceReadings.shared.warmJudge() }
+        }
         // After the load, not with the other watchers: a transform can be
         // renamed, removed or pointed at a different file, so which files are
         // worth watching is only known once the config has been read.
@@ -2523,6 +2527,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SentenceReadings.download,
             off: config.readsSentenceModel ? nil : ModelDownload.gateOff
         )
+        if #available(macOS 14, *), config.judgesTerms {
+            downloads.expect(SentenceReadings.judgeDownload)
+        }
         downloads.expect(NeuralPhonemes.soundDownload)
         downloads.expect(
             WordVectors.download,
@@ -2571,6 +2578,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if #available(macOS 14, *), config.readsSentenceModel {
                 Task.detached(priority: .background) {
                     await SentenceReadings.shared.warm()
+                    if config.judgesTerms { await SentenceReadings.shared.warmJudge() }
                 }
             }
             // 81 MB, and the sound pass is on by default.

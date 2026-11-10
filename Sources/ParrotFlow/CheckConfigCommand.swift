@@ -557,7 +557,12 @@ enum CheckConfigCommand {
         // Named only when it is off. On is the default and the line is long
         // already.
         let lowercase = step.vocabulary.isOn(\.lowercaseRefused) ? "" : "  (lowercase refused off)"
-        return "slot \(slot ? "on" : "off"), portrait \(portrait ? "on" : "off")\(lowercase)"
+        var judge = ""
+        if step.vocabulary.termJudge == true {
+            let cut = step.vocabulary.judgeCutoffs ?? .placeholder
+            judge = String(format: ", term judge on (write at %.2f, leave below %.2f)", cut.write, cut.leave)
+        }
+        return "slot \(slot ? "on" : "off"), portrait \(portrait ? "on" : "off")\(judge)\(lowercase)"
     }
 
     static func describe(_ error: Error) -> String {

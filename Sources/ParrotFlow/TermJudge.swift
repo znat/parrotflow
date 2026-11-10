@@ -20,11 +20,20 @@ enum TermJudge {
         /// The pill opens.
         case ask
         case leave
+
+        /// As `VocabularyPass.settle` writes it: write, keep what was heard, or open.
+        var decided: Bool? {
+            switch self {
+            case .write: return true
+            case .ask: return nil
+            case .leave: return false
+            }
+        }
     }
 
     /// `write` at or above `write`, `leave` below `leave`, `ask` between.
     /// A NaN P(yes) compares false both ways, so it asks.
-    struct Cutoffs: Equatable {
+    struct Cutoffs: Equatable, Codable {
         let write: Double
         let leave: Double
 
@@ -115,7 +124,15 @@ enum TermJudge {
         let term = term(of: change)
         let sentence = sentence(of: change, in: text)
         return prompt(terms: terms(for: term, sentence: sentence, from: vocabulary),
-                      sentence: sentence, span: change.was, term: term)
+                      sentence: sentence, span: span(of: change), term: term)
+    }
+
+    /// `was` without the marks training stripped from both ends of a span.
+    static func span(of change: VocabularyPass.Change) -> String {
+        let lead: Set<Character> = ["\"", "(", "'"]
+        let tail: Set<Character> = [".", ",", ";", ":", "!", "?", "\"", "'", ")"]
+        let cut = change.was.drop { lead.contains($0) }
+        return String(cut.reversed().drop { tail.contains($0) }.reversed())
     }
 
     static func judge(
@@ -124,6 +141,29 @@ enum TermJudge {
     ) async throws -> Judgement {
         let yes = try await scorer.judgeYes(prompt(for: change, in: text, vocabulary: vocabulary))
         return Judgement(verdict: verdict(yes, by: cutoffs), yes: yes)
+    }
+
+    /// One judgement per change, nil where the old gates decide: a place they
+    /// already settled, a group place, and every place when the scorer fails.
+    /// The failure comes back too.
+    ///
+    /// A group place is skipped because the adapter was trained on one
+    /// candidate per question, and the best of several P(yes) is not a number
+    /// the cut-offs were measured on.
+    static func judge(
+        _ changes: [VocabularyPass.Change], open: [Bool], in text: String,
+        vocabulary: [String], by scorer: some JudgeScoring, cutoffs: Cutoffs
+    ) async -> (judged: [Judgement?], failure: Error?) {
+        var judged = [Judgement?](repeating: nil, count: changes.count)
+        for (index, change) in changes.enumerated() where open[index] && change.group.count <= 1 {
+            do {
+                judged[index] = try await judge(change, in: text, vocabulary: vocabulary,
+                                                by: scorer, cutoffs: cutoffs)
+            } catch {
+                return ([Judgement?](repeating: nil, count: changes.count), error)
+            }
+        }
+        return (judged, nil)
     }
 
     private static func fnv1a(_ text: String) -> UInt64 {

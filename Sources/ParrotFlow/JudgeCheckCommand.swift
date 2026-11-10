@@ -48,6 +48,24 @@ enum JudgeCheckCommand {
         }
     }
 
+    /// For `--pipeline` with `term_judge: true`: the adapter in
+    /// `directory`, else the download. A failure is printed and the run goes
+    /// on, so the old gates decide.
+    static func loadForVocabulary(_ directory: String?, if wanted: Bool) {
+        guard wanted else { return }
+        Blocking.run { () async in
+            do {
+                if let directory {
+                    try await SentenceReadings.shared.loadJudge(from: URL(fileURLWithPath: directory))
+                } else {
+                    try await SentenceReadings.shared.loadJudge()
+                }
+            } catch {
+                print("⚠ the term judge did not load: \(error.localizedDescription)")
+            }
+        }
+    }
+
     /// `--judge-model [<dir>]`: fetches and checks the downloaded adapter, or
     /// checks `<dir>` as if it were the download. No model is loaded.
     static func model(_ path: String?) -> Int32 {

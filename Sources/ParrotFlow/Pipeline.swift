@@ -138,6 +138,12 @@ struct Pipeline: Equatable, Codable {
         var slotFloor: SlotFloor?
         /// How many places one sentence may offer — see `VocabularyPass.Caps`.
         var caps: VocabularyPass.Caps?
+        /// Written `term_judge:`. Experimental, and off until written true:
+        /// the term adapter decides the places the word lists leave open — see
+        /// `TermJudge`.
+        var termJudge: Bool?
+        /// Written `term_judge_write:` and `term_judge_leave:`.
+        var judgeCutoffs: TermJudge.Cutoffs?
 
         /// What `slot_floor:` said, in either spelling.
         ///
@@ -169,7 +175,9 @@ struct Pipeline: Equatable, Codable {
                 portrait: portrait ?? base.portrait,
                 lowercaseRefused: lowercaseRefused ?? base.lowercaseRefused,
                 slotFloor: slotFloor ?? base.slotFloor,
-                caps: caps ?? base.caps
+                caps: caps ?? base.caps,
+                termJudge: termJudge ?? base.termJudge,
+                judgeCutoffs: judgeCutoffs ?? base.judgeCutoffs
             )
         }
     }
@@ -1161,20 +1169,55 @@ struct Pipeline: Equatable, Codable {
         var decided: [Bool?] = changes.indices.map { index in
             index < taught.count && taught[index] ? false : settled[index]
         }
-        // The two tests that read the sentence, on whatever is still open.
+        // The term judge, on the places the word lists left open. Whatever it
+        // does not judge goes on to the sentence gate as before.
+        var judged = [TermJudge.Judgement?](repeating: nil, count: changes.count)
+        var judgeSeconds = 0.0
+        if step.vocabulary.termJudge == true, #available(macOS 14, *) {
+            let judgedAt = Date()
+            let span = Trace.current?.open("term_judge", kind: .part)
+            let result = await TermJudge.judge(
+                changes, open: decided.map { $0 == nil }, in: text,
+                vocabulary: Array(config.vocabulary.terms.keys), by: SentenceReadings.shared, cutoffs: step.vocabulary.judgeCutoffs ?? .placeholder
+            )
+            judged = result.judged
+            judgeSeconds = Date().timeIntervalSince(judgedAt)
+            if let failure = result.failure {
+                Log.write("term judge: not asked — \(failure.localizedDescription);"
+                    + " the old gates decide every place")
+            }
+            let dumps = ProcessInfo.processInfo.environment["PARROTFLOW_JUDGE_DUMP"] != nil
+            for (index, judgement) in judged.enumerated() {
+                guard let judgement else { continue }
+                decided[index] = judgement.verdict.decided
+                let change = changes[index]
+                Log.write(String(format: "term judge: \"%@\" -> %@ P(yes) %.4f — %@", change.was,
+                                 TermJudge.term(of: change), judgement.yes, judgement.verdict.rawValue))
+                if dumps, let data = try? JSONEncoder().encode(["prompt": TermJudge.prompt(
+                    for: change, in: text, vocabulary: config.vocabulary.terms.keys)]),
+                   let line = String(bytes: data, encoding: .utf8) {
+                    Log.write("term judge prompt: \(line)")
+                }
+            }
+            span?.close("\(judged.compactMap { $0 }.count) of \(changes.count) judged")
+        }
+        // The two tests that read the sentence, on whatever the judge left.
         if config.gatesSentence, #available(macOS 14, *) {
             let span = Trace.current?.open("sentence_gate", kind: .part)
             defer { span?.close("\(decided.filter { $0 == nil }.count) still open") }
+            let left = changes.indices.filter { judged[$0] == nil }
             let settledBySentence = await SentenceGate.settle(
-                changes, in: text, given: decided,
+                left.map { changes[$0] }, in: text, given: left.map { decided[$0] },
                 floor: config.transcription.slotFloor(for: language, on: step),
                 slot: step.vocabulary.isOn(\.slotGate), portrait: step.vocabulary.isOn(\.portrait),
                 terms: config.vocabulary.terms
             )
-            decided = settledBySentence.decided
             // A group place comes back proposing the member that won, or
             // carrying the ones still standing. Nothing else in a change moves.
-            changes = settledBySentence.changes
+            for (at, index) in left.enumerated() {
+                decided[index] = settledBySentence.decided[at]
+                changes[index] = settledBySentence.changes[at]
+            }
         }
         gateSeconds = Date().timeIntervalSince(gatedAt)
 
@@ -1271,11 +1314,20 @@ struct Pipeline: Equatable, Codable {
             "\($0.0.now) -> \($0.0.was)"
         }
         Pipeline.logRewrite(by: "vocabulary", from: text, to: chosen)
-        return result(chosen, [
+        var vars: [String: Scope.Value] = [
             "slots": .int(slots.count),
             "reverted": .string(reverted.joined(separator: "; ")),
             "judged": .string(chosen),
-        ])
+        ]
+        if step.vocabulary.termJudge == true {
+            // `was -> term P(yes) verdict`, one per judged place.
+            vars["term_judge"] = .string(zip(changes, judged).compactMap { change, judgement in
+                judgement.map { String(format: "%@ -> %@ %.4f %@", change.was, TermJudge.term(of: change),
+                                       $0.yes, $0.verdict.rawValue) }
+            }.joined(separator: "; "))
+            vars["term_judge_ms"] = .int(Int((judgeSeconds * 1000).rounded()))
+        }
+        return result(chosen, vars)
     }
 
     /// Whichever kind of transform the step named.

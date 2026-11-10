@@ -93,7 +93,8 @@ enum PipelineCommand {
     /// means what it has always meant.
     static func run(
         path: String, text: String?, quiet: Bool = false, app: String? = nil,
-        allowPrompts: Bool = true, showVars: Bool = false, warm: Bool = false
+        allowPrompts: Bool = true, showVars: Bool = false, warm: Bool = false,
+        judgeAdapter: String? = nil
     ) -> Int32 {
         WordVectors.warmsInBackground = false
         let named = (app ?? "").trimmingCharacters(in: .whitespaces)
@@ -168,6 +169,9 @@ enum PipelineCommand {
         // so the answer is the one a dictation would have got.
         var seed = Scope()
         seed.set("language", .string(Pipeline.language(of: text, config: config)))
+        JudgeCheckCommand.loadForVocabulary(
+            judgeAdapter, if: steps.contains { $0.vocabulary.termJudge == true }
+        )
 
         // `--warm`. The sentence gate never makes a dictation wait, so in a
         // one-shot run nothing has loaded the 400 MB word vectors and the two

@@ -469,6 +469,9 @@ this stage now.
 It publishes `vocabulary.slots` (how many places the sentence offered),
 `vocabulary.reverted` (the substitutions it undid, as `term -> word`) and
 `vocabulary.judged` (the sentence it settled on).
+With `term_judge: true` it also publishes `vocabulary.term_judge`, one
+`heard -> term P(yes) verdict` per judged place joined by `; `, and
+`vocabulary.term_judge_ms`.
 
 ## Transforms
 

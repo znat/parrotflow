@@ -797,6 +797,9 @@ from the pilot's `eval.py`, and with `--windows` fails if any boundary reading
 changes once the adapter is loaded. An adapter folder must name the same base.
 `--judge-adapter` loads the adapter before the other two commands run, so
 their output can be compared with a run that never loaded it.
+`--pipeline` loads it when a vocabulary step has `term_judge: true`: the
+folder `--judge-adapter` names, else the download. If it does not load, it
+says so and the old gates decide. `--replace` skips the vocabulary step.
 `scripts/check-judge.sh [rows.jsonl] [--judge-adapter <dir>]` runs the check;
 it needs the model, so it is not in `make test`.
 `scripts/check-judge-adapter.sh` checks the base and sha256 refusals with no

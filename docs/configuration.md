@@ -630,6 +630,14 @@ everyday settings: they exist so a bench can switch off one half of the pass
 and score the other, which is why `built-in/config.example.yaml` does not write
 them out. `slot_gate: false` downloads nothing.
 
+**`term_judge: true` is experimental and off by default.** The term judge, a
+20 MB adapter on the sentence model, answers each place the word lists leave
+open. At or above `term_judge_write` (0.9) the term is written. Below
+`term_judge_leave` (0.1) the heard word stays. Between the two, the pill asks.
+A group place, where several terms share the heard word, is left to the
+portrait. Both cut-offs are placeholders until they are measured. If the
+adapter is not loaded, the old gates decide and the log says why.
+
 **Three keys moved out of `vocabulary.yaml`.** `sound_below`, `gate_sentence`
 and `asks` are person-chosen switches, and they were sitting in the file the
 app writes, under a header telling you not to edit it. They belong here now.

@@ -202,6 +202,26 @@ check "lowercase_refused: false loads" "$code" "0"
 check "and is named on the step's line" \
   "$(steps)" "slot floor en 0.20  slot on, portrait on  (lowercase refused off)|"
 
+run_config judge_on 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_write: 0.8'
+
+check "term_judge: true loads" "$code" "0"
+check "and is named with its cut-offs, the one not written at its placeholder" \
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.80, leave below 0.10)|"
+
+run_config judge_crossed 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_write: 0.2
+    term_judge_leave: 0.5'
+
+check "a leave cut-off above the write cut-off is refused" \
+  "$(printf '%s\n' "$out" | grep -c 'the leave cut-off at or below the write one')" "1"
+
 # --- an option on the wrong stage ---------------------------------------------
 #
 # Refused, not dropped. A switch that loads and does nothing is somebody
