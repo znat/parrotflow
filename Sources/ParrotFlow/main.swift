@@ -456,6 +456,14 @@ if let index = arguments.firstIndex(of: "--lowercase-refused") {
     ))
 }
 
+if let index = arguments.firstIndex(of: "--term-judge") {
+    guard arguments.indices.contains(index + 1) else {
+        print("usage: ParrotFlow --term-judge <rows.jsonl> [--prompts]")
+        exit(2)
+    }
+    exit(await TermJudgeCommand.run(rows: arguments[index + 1], printPrompts: arguments.contains("--prompts")))
+}
+
 if let index = arguments.firstIndex(of: "--selector") {
     // The places are counted after the flags are dropped, or
     // `--selector "text" --ranges` reads as a call with a place in it and

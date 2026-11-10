@@ -447,3 +447,8 @@ jobs:
       # does not install mini itself.
       - name: The mini-swe-agent plugin
         run: scripts/check-mini-plugin.sh
+
+      # The term judge's prompt, rebuilt byte for byte from rows the training
+      # scripts scored, and its verdicts against a fake scorer. No model.
+      - name: The term judge's prompt and verdicts
+        run: scripts/check-term-judge.sh

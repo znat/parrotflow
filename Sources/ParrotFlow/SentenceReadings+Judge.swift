@@ -3,10 +3,6 @@ import MLX
 import MLXLLM
 import MLXLMCommon
 
-protocol JudgeScoring: Sendable {
-    func judgeYes(_ prompt: String) async throws -> Double
-}
-
 /// The term judge: a LoRA adapter on the sentence model, so one base sits in
 /// memory. The adapter is on only inside `judgeYes`. Off, boundary readings and
 /// context spelling score bit-identical to a model that never loaded it.
