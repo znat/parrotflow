@@ -13,8 +13,6 @@
 //
 // The lookup is not deterministic. `checkSpelling` returns `NSNotFound` both
 // for a known word and for a failed lookup, so a slow call reads as "real".
-// That is why the answers are cached in `tests/real-words.yaml` and read from
-// there: a rerun that flips one word would silently move a routing number.
 import AppKit
 import Foundation
 

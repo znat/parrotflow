@@ -318,8 +318,8 @@ actor Vocabulary {
     /// is missing — so a broken resource leaves the proposal open rather
     /// than writing it in.
     ///
-    /// Two cases the checker gets wrong on its own, both from
-    /// `scripts/validate-judge.py`. A run of capitals is accepted as an acronym,
+    /// Two cases the checker gets wrong on its own, both found by the old
+    /// judge's validation run. A run of capitals is accepted as an acronym,
     /// so `OLAMA` looks like a word and is judged on its lowercase form. And a
     /// term the decoder split into words — "red crawl" for `Redcrawl` — is
     /// two real words that are not the thing that was said, so it is matched

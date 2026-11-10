@@ -31,9 +31,8 @@ import Foundation
 /// what arrived.
 ///
 /// The numbers are kept because they are what any replacement has to beat.
-/// PR #102 holds the 74 clips; `scripts/validate-judge.py`,
-/// `scripts/tune-judge.py` and `scripts/judge-framings.py` are how they were
-/// run.
+/// PR #102 holds the 74 clips. The scripts that ran them are in git history
+/// before the commit that removed them.
 ///
 /// ## Why this is in the app
 ///
