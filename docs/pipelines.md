@@ -258,7 +258,7 @@ Three rules, one per shape:
 |---|---|
 | `word. lowercase` | The period goes, unless the word before it is in `lists.abbreviations`. No model: in 9,399 clips this shape was never a sentence end. |
 | `word Capital` | A capital mid-sentence is lowercased, unless a guard below keeps it. No pause is read. |
-| `word. Capital`, `word? Capital` | Qwen's readings decide. When `join` wins, the mark goes and the next word is re-cased by the rule above. |
+| `word. Capital`, `word? Capital` | Qwen's readings decide. When `join` wins, the mark goes and the next word is re-cased by the rule above. A comma does not win when the word before the mark hangs off a word after it in the parse (`attaches_across`). |
 
 A capital stays when the parse tags it `PROPN`, when it is in a named entity,
 when it is joined to a capitalised `PROPN` at most two words away as

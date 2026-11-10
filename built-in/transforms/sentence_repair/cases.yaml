@@ -128,6 +128,13 @@ cases:
     input: "we finished the migration. The tests are all green now."
   - probe: join
     input: "did you try the other model? Because the first one was slow"
+  # The comma wins both. In the joined parse "green" hangs off "ship", after
+  # the mark, so the comma is not a reading there; "yesterday" hangs off "went".
+  - probe: join
+    input: "if the build is green. Then we can ship it this afternoon"
+    expect: "if the build is green then we can ship it this afternoon"
+  - probe: join
+    input: "the release went out yesterday. And nobody has complained so far"
   - probe: join
     input: "est-ce que tu peux regarder ? Parce que la version de ce matin plante"
     lang: fr

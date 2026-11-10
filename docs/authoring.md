@@ -593,6 +593,13 @@ period after `parrot` is read as a pause, not a sentence end.
 - **`winner`** is the reading with the highest mean, with an exact tie going
   to the first in key order above. `sentence_repair` removes the mark when
   `join` wins, and leaves it otherwise.
+- **`attaches_across`** is true when the last word before the mark hangs off
+  a word after it and is not a `reparandum`, in a syrinx parse of the text
+  with every boundary's mark taken out and the next word lowercased. "the
+  speaker just. Spelled out" is one: `just` hangs off `spelled`.
+  `sentence_repair` drops the comma reading there, so the best of the others
+  wins. The key is absent when that parse is missing. A parse of the text as
+  cut misses most of these.
 - **`language`** is the scope's language. Readings are made in English and
   French only.
 

@@ -17,7 +17,11 @@ speaker did not end a sentence. Three shapes, three rules:
     joins      "word. Capital"     Qwen's readings decide. When `join` wins,
                                     the mark goes and the capital is re-cased
                                     by the capitals rule. A comma or a mark
-                                    winning changes nothing.
+                                    winning changes nothing, except that a
+                                    comma is not a reading when the word
+                                    before the mark hangs off a word after it
+                                    (`attaches_across`): the best of the
+                                    others wins.
 
 `word? Capital` is a join like `word. Capital`. A doubled full stop `..` is
 written as one, as the decoder meant.
@@ -47,7 +51,7 @@ from typing import TYPE_CHECKING, NamedTuple, Optional, cast
 if TYPE_CHECKING:
     from typing import Callable, TypedDict
 
-    from envelope import Ctx, Envelope, Parse, Readings, Reply, Scalar
+    from envelope import Boundary, Ctx, Envelope, Parse, Readings, Reply, Scalar
     from typing_extensions import NotRequired
 
     class Facts(TypedDict):
@@ -206,6 +210,17 @@ def periods(text: str, abbreviations: set[str]) -> list[Edit]:
     return edits
 
 
+def winner(boundary: Boundary) -> str:
+    """The reading that wins, without the comma when the word before the
+    mark hangs off a word after it. A mark wins an exact tie with `join`."""
+    if boundary["winner"] != "," or not boundary.get("attaches_across"):
+        return boundary["winner"]
+    means = {key: mean for key, mean in boundary["means"].items() if key != ","}
+    if not means:
+        return boundary["winner"]
+    return max(means, key=lambda key: (means[key], key != "join"))
+
+
 def joins(text: str, readings: Readings, words: list[Word], facts: Facts) -> list[Edit] | None:
     """Each boundary Qwen reads best with no mark: the mark goes, and with it
     the space French sets before `?`. The next word is re-cased by the
@@ -215,7 +230,7 @@ def joins(text: str, readings: Readings, words: list[Word], facts: Facts) -> lis
     starts = {word.start: i for i, word in enumerate(words)}
     edits = []
     for boundary in readings.get("boundaries", []):
-        if boundary.get("winner") != "join":
+        if winner(boundary) != "join":
             continue
         if max(boundary["at"], boundary["word_at"]) >= len(at) - 1:
             return None
