@@ -21,7 +21,11 @@ speaker did not end a sentence. Three shapes, three rules:
                                     comma is not a reading when the word
                                     before the mark hangs off a word after it
                                     (`attaches_across`): the best of the
-                                    others wins.
+                                    others wins. `join` wins only by
+                                    JOIN_MARGIN over the best other reading,
+                                    and never after a one-word sentence
+                                    ("Okay.", "D'accord."): the text since the
+                                    last `.?!…` or line break is one word.
 
 `word? Capital` is a join like `word. Capital`, and so is a number after the
 mark. A doubled full stop `..` is written as one, as the decoder meant.
@@ -77,6 +81,13 @@ NAME_PARTS = frozenset({"compound", "amod", "flat", "nmod"})
 FUNCTION_WORDS = frozenset({"DET", "ADP", "PRON", "CCONJ", "SCONJ", "AUX", "PART"})
 # A capital after one of these, or after a line break, starts something.
 OPENERS = re.compile(r"[.?!:;\"“”\n]")
+# Of 62 boundaries in replayed dictation that the 1.7B joined and the 0.6B
+# kept, the join led by a median 0.12 on the 28 real ends, 0.49 on the 24
+# cuts. 0.05 keeps 14 of the ends and 8 of the cuts.
+JOIN_MARGIN = 0.05
+SENTENCE_END = re.compile(r"[.?!…](?=\s)|\n")
+# Apostrophes and hyphens hold a word together: "D'accord", "don't", "well-known".
+WORD = re.compile(r"\w+(?:['’-]\w+)*")
 
 
 class Word(NamedTuple):
@@ -213,13 +224,23 @@ def periods(text: str, abbreviations: set[str]) -> list[Edit]:
 
 def winner(boundary: Boundary) -> str:
     """The reading that wins, without the comma when the word before the
-    mark hangs off a word after it. A mark wins an exact tie with `join`."""
-    if boundary["winner"] != "," or not boundary.get("attaches_across"):
+    mark hangs off a word after it. `join` must lead the rest by
+    JOIN_MARGIN."""
+    means = {key: mean for key, mean in boundary["means"].items()
+             if key != "," or not boundary.get("attaches_across")}
+    others = {key: mean for key, mean in means.items() if key != "join"}
+    if not others:
         return boundary["winner"]
-    means = {key: mean for key, mean in boundary["means"].items() if key != ","}
-    if not means:
-        return boundary["winner"]
-    return max(means, key=lambda key: (means[key], key != "join"))
+    best = max(others, key=lambda key: others[key])
+    if "join" in means and means["join"] - others[best] >= JOIN_MARGIN:
+        return "join"
+    return best
+
+
+def one_word(text: str, mark: int) -> bool:
+    """The sentence that ends at `mark` is a single word."""
+    start = max((m.end() for m in SENTENCE_END.finditer(text, 0, mark)), default=0)
+    return len(WORD.findall(text, start, mark)) == 1
 
 
 def joins(text: str, readings: Readings, words: list[Word], facts: Facts) -> list[Edit] | None:
@@ -238,7 +259,7 @@ def joins(text: str, readings: Readings, words: list[Word], facts: Facts) -> lis
         mark, word = at[boundary["at"]], at[boundary["word_at"]]
         if text[mark] != boundary["mark"] or not (text[word].isupper() or text[word].isnumeric()):
             return None
-        if word not in starts or "\n" in text[mark:word]:
+        if word not in starts or "\n" in text[mark:word] or one_word(text, mark):
             continue
         end = mark + 1
         while end < word and text[end] == text[mark]:

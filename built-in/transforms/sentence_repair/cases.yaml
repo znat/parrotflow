@@ -138,10 +138,11 @@ cases:
   - probe: join
     input: "est-ce que tu peux regarder ? Parce que la version de ce matin plante"
     lang: fr
+  # A real cut the margin gives up: the join leads by only 0.03, under
+  # JOIN_MARGIN, so the mark stays.
   - probe: join
     input: "on a regardé la page. Avec le tableau des résultats en bas"
     lang: fr
-    expect: "on a regardé la page avec le tableau des résultats en bas"
   # A lone letter before `?` and a number after the mark are read too. A
   # capital alone before a full stop is an initial, and a list number is not a
   # word: neither is read.
@@ -162,4 +163,11 @@ cases:
     expect: "Je me demande si on ne devrait pas attendre la prochaine version."
   - probe: join
     input: "On ne peut pas continuer comme ça. Parce que le budget est déjà dépassé."
+    lang: fr
+  # A one-word sentence keeps its mark, even where `join` leads. An elided
+  # word ("D'accord") counts as one.
+  - probe: join
+    input: "Okay. However the button on the left is still grey"
+  - probe: join
+    input: "D'accord. Et pour le reste on verra demain"
     lang: fr
