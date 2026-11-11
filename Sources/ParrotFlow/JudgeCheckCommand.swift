@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Scores each row's `prompt` with the term judge, the downloaded adapter
 /// unless `--judge-adapter` or the config's `term_judge_adapter:` names a
-/// folder. Where a row carries the
+/// folder. The config's folder is read whether or not `term_judge` is on. Where a row carries the
 /// `p_yes` that the pilot's `eval.py` wrote, fails when the median difference
 /// reaches 0.01 or when more than 5 rows change side at 0.5, or any of them
 /// sits further than 0.07 from it. A side is `p > 0.5`, as in `eval.py`.
@@ -116,7 +116,9 @@ enum JudgeCheckCommand {
         } ?? []
         let config = (try? ConfigStore.load()) ?? Config()
         let transcription = config.transcription
-        let adapter = adapter ?? config.judgeAdapter?.path
+        let configured = config.judgeAdapter?.path
+        if adapter == nil, let configured { print("term judge adapter from term_judge_adapter: \(configured)") }
+        let adapter = adapter ?? configured
 
         func reading(_ window: Window) async -> [Double]? {
             let marks = transcription.marks(for: window.language ?? "en")

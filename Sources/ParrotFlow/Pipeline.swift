@@ -1025,6 +1025,7 @@ struct Pipeline: Equatable, Codable {
         // portrait being rebuilt. Those are the two things that put a
         // dictation past a second here.
         var soundSeconds = 0.0
+        var ears = VocabularyPass.Ears()
         var gateSeconds = 0.0
         func result(_ text: String, _ vars: [String: Scope.Value]) -> StageResult {
             let wrote: [String: Scope.Value] = [
@@ -1088,10 +1089,11 @@ struct Pipeline: Equatable, Codable {
             let sounds = config.vocabularySounds(in: spoken)
             let askedAt = Date()
             let sound = Trace.current?.open("sound", kind: .part)
-            let heard = await VocabularyPass.phonemeParts(
+            let (heard, read) = await VocabularyPass.phonemeParts(
                 in: text, sounds: sounds, voice: Phonemes.voice(for: spoken),
                 language: spoken, floor: config.soundBelow, claimed: parts
             )
+            ears = read
             soundSeconds = Date().timeIntervalSince(askedAt)
             sound?.close(sounds.isEmpty
                 ? "no terms with a sound"
@@ -1191,7 +1193,7 @@ struct Pipeline: Equatable, Codable {
                 let spans = asked.map { TermJudge.marked(changes[$0], in: text)?.span ?? "" }
                 let alike = step.vocabulary.isOn(\.bySound)
                     ? await VocabularyPass.alike(
-                        spans, sounds: config.vocabularySounds(in: language),
+                        spans, sounds: config.vocabularySounds(in: language), ears: ears,
                         voice: Phonemes.voice(for: language), language: language, floor: config.soundBelow)
                     : spans.map { _ in [] }
                 var rivals = [[String]](repeating: [], count: changes.count)

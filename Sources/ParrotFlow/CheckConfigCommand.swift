@@ -144,6 +144,10 @@ enum CheckConfigCommand {
                     .padding(toLength: width, withPad: " ", startingAt: 0)
                 emit("      \(name)  slot floor \(floors)"
                     + "  \(gates(of: step, config: config))")
+                if step.vocabulary.termJudge == true, let refused = refusedAdapter(of: step) {
+                    emit("  ✗ term_judge_adapter: \(refused); the old gates decide")
+                    ok = false
+                }
             }
             if !vocabularySteps.isEmpty, !config.gatesSentence {
                 emit("      the sentence tests are off —"
@@ -565,19 +569,23 @@ enum CheckConfigCommand {
             if format != .v1 { what += ", prompt \(format.rawValue)" }
             if let folder = step.vocabulary.judgeAdapter {
                 what += ", adapter \(folder)"
-                if #available(macOS 14, *) {
-                    do {
-                        try SentenceReadings.checkJudgeBase(at: URL(fileURLWithPath: folder, isDirectory: true))
-                    } catch {
-                        what += " ✗ \(error.localizedDescription); the old gates decide"
-                    }
-                }
             } else if format != .v1 {
                 what += " on the downloaded adapter, which was trained on v1"
             }
             judge = ", term judge on (\(what))"
         }
         return "slot \(slot ? "on" : "off"), portrait \(portrait ? "on" : "off")\(judge)\(lowercase)"
+    }
+
+    /// Why the step's local adapter would be refused at load, if it would be.
+    private static func refusedAdapter(of step: Pipeline.Step) -> String? {
+        guard let folder = step.vocabulary.judgeAdapter, #available(macOS 14, *) else { return nil }
+        do {
+            try SentenceReadings.checkJudgeBase(at: URL(fileURLWithPath: folder, isDirectory: true))
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     static func describe(_ error: Error) -> String {

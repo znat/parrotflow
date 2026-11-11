@@ -2057,8 +2057,7 @@ struct Config: Decodable, Equatable {
                 options.judgePrompt = try PipelineEntry.judgePrompt(
                     from: c, at: .termJudgePrompt, named: "transcription.vocabulary.term_judge_prompt"
                 )
-                options.judgeAdapter = try c.decodeIfPresent(String.self, forKey: .termJudgeAdapter)
-                    .map { NSString(string: $0).expandingTildeInPath }
+                options.judgeAdapter = try PipelineEntry.judgeAdapter(from: c, at: .termJudgeAdapter)
                 // Same range and the same refusal as the old home: a sound
                 // floor outside 0 to 1 silences the sound path on every
                 // dictation and looks like the feature not working.
@@ -2301,8 +2300,7 @@ struct Config: Decodable, Equatable {
                     vocabulary.judgePrompt = try Self.judgePrompt(
                         from: c, at: .termJudgePrompt, named: "pipeline.vocabulary.term_judge_prompt"
                     )
-                    vocabulary.judgeAdapter = try c.decodeIfPresent(String.self, forKey: .termJudgeAdapter)
-                        .map { NSString(string: $0).expandingTildeInPath }
+                    vocabulary.judgeAdapter = try Self.judgeAdapter(from: c, at: .termJudgeAdapter)
                     // Two spellings, `review: false` and `review: <model>`,
                     // and neither reaches anything now. Read in both shapes so
                     // the message names what was written.
@@ -2353,6 +2351,15 @@ struct Config: Decodable, Equatable {
                     )
                 }
                 return TermJudge.Cutoffs(write: w, leave: l)
+            }
+
+            /// `term_judge_adapter:`, `~` expanded. Nil when not written or blank.
+            static func judgeAdapter<K: CodingKey>(
+                from c: KeyedDecodingContainer<K>, at coded: K
+            ) throws -> String? {
+                guard let written = try c.decodeIfPresent(String.self, forKey: coded)?
+                    .trimmingCharacters(in: .whitespaces), !written.isEmpty else { return nil }
+                return NSString(string: written).expandingTildeInPath
             }
 
             /// `term_judge_prompt:`, nil when not written.
@@ -3702,9 +3709,11 @@ struct Config: Decodable, Equatable {
         vocabularySteps.contains { $0.vocabulary.termJudge == true }
     }
 
-    /// The local adapter the first judging step names, if it names one.
+    /// The local adapter the first judging step names, else the first step
+    /// that names one, judging or not.
     var judgeAdapter: URL? {
-        vocabularySteps.first { $0.vocabulary.termJudge == true }?.vocabulary.judgeAdapter
+        (vocabularySteps.first { $0.vocabulary.termJudge == true }?.vocabulary.judgeAdapter
+            ?? vocabularySteps.lazy.compactMap(\.vocabulary.judgeAdapter).first)
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 

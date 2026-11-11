@@ -800,18 +800,29 @@ enum VocabularyPass {
         return Phonemes.similarity(heard, form) >= floor
     }
 
+    /// What each ear read in one `phonemeParts` call, by word.
+    struct Ears {
+        var espeak: [String: String] = [:]
+        var model: [String: String] = [:]
+    }
+
     /// The terms each span sounds like at `floor`, by the two ears and the
-    /// written pronunciations `phonemeParts` compares.
+    /// written pronunciations `phonemeParts` compares. `ears` is what
+    /// `phonemeParts` already read; only the words it lacks are asked.
     static func alike(
         _ spans: [String], sounds: [(term: String, form: String, phonemes: String?)],
-        voice: String, language: String, floor: Float
+        ears: Ears, voice: String, language: String, floor: Float
     ) async -> [Set<String>] {
         guard !spans.isEmpty, !sounds.isEmpty else { return spans.map { _ in [] } }
         let words = spans + sounds.map(\.form)
-        let espeak = Phonemes.of(words, voice: voice)
-        var model: [String: String] = [:]
-        if let neural = NeuralPhonemes.language(language) {
-            model = await NeuralPhonemes.of(words, language: neural)
+        var espeak = ears.espeak, model = ears.model
+        let unread = words.filter { espeak[$0] == nil }
+        if !unread.isEmpty {
+            espeak.merge(Phonemes.of(unread, voice: voice)) { known, _ in known }
+        }
+        let unheard = words.filter { model[$0] == nil }
+        if !unheard.isEmpty, let neural = NeuralPhonemes.language(language) {
+            model.merge(await NeuralPhonemes.of(unheard, language: neural)) { known, _ in known }
         }
         return spans.map { span in
             var terms: Set<String> = []
@@ -830,10 +841,10 @@ enum VocabularyPass {
         in text: String,
         sounds: [(term: String, form: String, phonemes: String?)],
         voice: String, language: String, floor: Float, claimed: [Part]
-    ) async -> [Part] {
-        guard !sounds.isEmpty else { return [] }
+    ) async -> (parts: [Part], ears: Ears) {
+        guard !sounds.isEmpty else { return ([], Ears()) }
         let neural = NeuralPhonemes.language(language)
-        guard Phonemes.binary != nil || neural != nil else { return [] }
+        guard Phonemes.binary != nil || neural != nil else { return ([], Ears()) }
         // Two words at least, whatever the vocabulary is spelled like. A sound
         // has no spaces in it — `parrot flow` and `ParrotFlow` are both
         // /pæɹətfloʊ/, and so are `cloud card` and `Cloudcard` — so a window
@@ -1009,7 +1020,7 @@ enum VocabularyPass {
             Log.write("vocabulary sound: \"\(said)\" -> \(best.term)"
                 + String(format: " %.2f by %@", score, best.ear) + trimmed + " — " + heardBy)
         }
-        return found.sorted { $0.range.lowerBound < $1.range.lowerBound }
+        return (found.sorted { $0.range.lowerBound < $1.range.lowerBound }, Ears(espeak: rules, model: model))
     }
 
     /// Whether two strings are `cap` edits apart or fewer, case ignored.

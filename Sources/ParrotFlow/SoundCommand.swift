@@ -144,7 +144,7 @@ enum SoundCommand {
             let parts = await VocabularyPass.phonemeParts(
                 in: one.text, sounds: sounds, voice: "en-us", language: "en",
                 floor: floor, claimed: []
-            )
+            ).parts
             let got = parts.map { "\($0.decoded) -> \($0.other)" }.sorted()
             let ok = got == one.want.sorted()
             if !ok { failures += 1 }

@@ -136,8 +136,10 @@ extension SentenceReadings: JudgeScoring {
                 ModelDownloads.report(
                     Self.judgeDownload.id, .failed(ModelDownloads.failure(error, needs: "20 MB"))
                 )
-            } else if let loaded = judge, let context = try? await context() {
-                // The adapter loaded before was trained for another prompt.
+            }
+            // The adapter loaded before came from another folder, so it may
+            // have been trained for another prompt.
+            if let loaded = judge, let context = try? await context() {
                 loaded.adapter.unload(from: context.model)
                 judge = nil
             }

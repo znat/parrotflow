@@ -57,7 +57,8 @@ enum TermJudgeCommand {
         let rows: [Row]
         do {
             let text = try String(contentsOfFile: path, encoding: .utf8)
-            if text.contains("\"lines\":") {
+            if let first = text.split(separator: "\n").first,
+               (try? JSONDecoder().decode(V2Row.self, from: Data(first.utf8))) != nil {
                 return try await runV2(text.split(separator: "\n").map {
                     try JSONDecoder().decode(V2Row.self, from: Data($0.utf8))
                 }, printPrompts: printPrompts)
@@ -131,8 +132,16 @@ enum TermJudgeCommand {
         var formatted = 0, placed = 0, cut = 0
         for row in rows {
             let scalars = row.sentence.unicodeScalars
+            guard row.start >= 0, row.start < row.end, row.end <= scalars.count else {
+                failures.append("\(row.id): the offsets \(row.start)..<\(row.end) are not inside the sentence")
+                continue
+            }
             let lower = scalars.index(scalars.startIndex, offsetBy: row.start)
             let upper = scalars.index(scalars.startIndex, offsetBy: row.end)
+            guard !row.lines.isEmpty, row.lines.allSatisfy({ $0.count == 2 && $0[0]?.isEmpty == false }) else {
+                failures.append("\(row.id): each line must be [name, definition or null]")
+                continue
+            }
             let lines = row.lines.map { TermJudge.Line(term: $0[0] ?? "", definition: $0[1]) }
             let marked = TermJudge.marked(row.sentence[...], place: lower ..< upper)
             if TermJudge.prompt(lines: lines, sentence: marked.sentence, span: marked.span) == row.prompt {
