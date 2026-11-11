@@ -36,6 +36,8 @@ enum SoundCommand {
         ("Upstash", "Upstash", nil),
         ("Kubernetes", "Kubernetes", nil),
         ("esbuild", "esbuild", nil),
+        ("ngrok", "ngrok", nil),
+        ("Groq", "Groq", nil),
     ]
 
     private static let pairs: [(a: String, b: String, want: Float)] = [
@@ -104,6 +106,9 @@ enum SoundCommand {
         // "the" matches none of /ɛs/, and "build" alone is 0.54.
         ("a place that reaches the floor only through an edge word",
          "The build took four minutes.", []),
+        // "on Grok" reaches ngrok and is dropped; "Grok" is left for Groq.
+        ("a dropped place leaves its words to a narrower one",
+         "Then ask on Grok again.", ["Grok -> Groq"]),
     ]
 
     static func run() async -> Int32 {

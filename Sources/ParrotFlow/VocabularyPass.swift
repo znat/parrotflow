@@ -936,8 +936,10 @@ enum VocabularyPass {
                 }
             }
             guard let best else { continue }
-            taken.append(window.span)
-            guard Vocabulary.spans(of: best.term, in: window.text).isEmpty else {
+            let held = Vocabulary.spans(of: best.term, in: text, from: window.span.lowerBound)
+                .filter { $0.upperBound <= window.span.upperBound }
+            guard held.isEmpty else {
+                taken += held
                 Log.write("vocabulary sound: \"\(window.text)\" already holds \(best.term); not offered")
                 continue
             }
@@ -969,6 +971,7 @@ enum VocabularyPass {
                 other: Vocabulary.inflected(best.term, like: said),
                 term: best.term, standing: .sound
             ))
+            taken.append(span)
             // What each ear said, always, not only under a switch. The two
             // are kept because they find different names, and which one
             // earned a proposal is the only way to keep measuring that.
