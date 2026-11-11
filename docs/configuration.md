@@ -638,6 +638,56 @@ A group place, where several terms share the heard word, is left to the
 portrait. Both cut-offs are placeholders until they are measured. If the
 adapter is not loaded, the old gates decide and the log says why.
 
+**`term_judge_prompt: v2` is for a retrained adapter.** The default, `v1`, is
+the prompt the downloaded adapter was trained on. `v2` writes one line per name
+the heard word could be, and marks the place in the sentence:
+
+```
+Term: Groq — fast inference provider
+Term: Grok — xAI's chatbot model
+Sentence: Grok is Elon's model, but we use [Grok] for fast inference.
+Change "Grok" to "Groq"?
+```
+
+The candidate comes first. The other lines are the listed terms spelled like
+the heard word, case ignored, and the listed terms the sound matcher reaches
+from it at `sound_below`. A line carries the term's `definition:` from
+`vocabulary.yaml` when it has one. With `v2` a group place is judged too: one
+question per member not already written there, each listing the other members.
+Exactly one member at or above `term_judge_write`, and every other below
+`term_judge_leave`, writes that member. Every member below `term_judge_leave`
+keeps the heard word. Anything else asks.
+
+`term_judge_adapter: <folder>` loads a local adapter in place of the download.
+Its `adapter_config.json` must name the sentence model in `base_model` and
+`base_revision`; no sha256 is checked. A folder that names another base is
+refused, `--check-config` says so on the vocabulary line, and the old gates
+decide. Both keys also go on a `- stage: vocabulary` line.
+
+```yaml
+transcription:
+  vocabulary:
+    term_judge: true
+    term_judge_prompt: v2
+    term_judge_adapter: ~/models/term-judge-v2
+```
+
+A definition is a few words in `vocabulary.yaml`, beside the other keys of a
+term. Only `v2` reads it.
+
+```yaml
+terms:
+  Vercel: {definition: hosting platform for web apps}
+  Kaelin:
+    definition: person, data scientist
+    pronunciations:
+      - heard: Kaylin
+```
+
+A definition that holds ` — `, a newline or a square bracket would break the
+prompt's lines. It is ignored, the term still loads, and `--check-config` names
+it. `--check-config` also says how many terms have a definition.
+
 **Three keys moved out of `vocabulary.yaml`.** `sound_below`, `gate_sentence`
 and `asks` are person-chosen switches, and they were sitting in the file the
 app writes, under a header telling you not to edit it. They belong here now.

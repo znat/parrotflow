@@ -7,10 +7,39 @@ protocol JudgeScoring: Sendable {
 
 /// Asks the term adapter whether one vocabulary place should become its term.
 ///
-/// The prompt must match `term-skill-pilot/scripts/eval.py` (`with_lists`)
-/// byte for byte. The adapter learned on invented names, so the person's own
-/// terms only ever arrive through the `Terms:` line.
+/// Two prompts, one per adapter. `v1` must match `term-skill-pilot/scripts/eval.py`
+/// (`with_lists`) byte for byte, `v2` must match `judge-v2/scripts/v2fmt.py`.
+/// The adapter learned on invented names, so the person's own terms only ever
+/// arrive through the term lines.
 enum TermJudge {
+
+    /// The prompt the adapter was trained on. Written `term_judge_prompt:`.
+    enum Format: String, Codable, CaseIterable {
+        /// A `Terms:` line of the candidate and ten others.
+        case v1
+        /// A `Term:` line per name the heard word could be, the candidate
+        /// first, each with its definition when it has one, and the place in
+        /// brackets.
+        case v2
+    }
+
+    /// How one run asks its places.
+    enum Asking {
+        case v1(vocabulary: [String])
+        /// `rivals[i]` is what `rivals(of:candidate:terms:alike:)` gave for
+        /// change `i`. A group place lists its other members instead.
+        case v2(definitions: [String: String], rivals: [[String]])
+    }
+
+    /// One `Term:` line of the v2 prompt.
+    struct Line: Equatable {
+        let term: String
+        let definition: String?
+
+        var text: String {
+            definition.map { "Term: \(term) \u{2014} \($0)" } ?? "Term: \(term)"
+        }
+    }
 
     /// The candidate plus 10 others, as in `eval.py`.
     static let listSize = 11
@@ -47,9 +76,22 @@ enum TermJudge {
         static let placeholder = Cutoffs(write: 0.9, leave: 0.1)
     }
 
+    /// One question and its answer.
+    struct Asked: Equatable {
+        let term: String
+        let prompt: String
+        let yes: Double
+    }
+
     struct Judgement: Equatable {
         let verdict: Verdict
-        let yes: Double
+        /// One per question: the place's term, or each member of a group place.
+        let asked: [Asked]
+        /// The member a group place writes.
+        var member: String?
+
+        /// The verdict, and the member a group place writes.
+        var said: String { member.map { "write \($0)" } ?? verdict.rawValue }
     }
 
     static func verdict(_ yes: Double, by cutoffs: Cutoffs) -> Verdict {
@@ -93,6 +135,16 @@ enum TermJudge {
     /// a name said in one sentence must not decide the next. A span that
     /// crosses a sentence end gets the whole text.
     static func sentence(of change: VocabularyPass.Change, in text: String) -> String {
+        let heard = heard(change, in: text)
+        // A newline would add a line to the prompt.
+        return heard.text[heard.sentence].trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: .newlines).joined(separator: " ")
+    }
+
+    /// The text as heard, the place in it, and the sentence holding the place.
+    private static func heard(
+        _ change: VocabularyPass.Change, in text: String
+    ) -> (text: String, place: Range<String.Index>, sentence: Range<String.Index>) {
         let start = text.distance(from: text.startIndex, to: change.range.lowerBound)
         let heard = text.replacingCharacters(in: change.range, with: change.was)
         let from = heard.index(heard.startIndex, offsetBy: start)
@@ -107,9 +159,66 @@ enum TermJudge {
             }
         }
         if upto > bounds.upperBound { bounds = heard.startIndex ..< heard.endIndex }
-        // A newline would add a line to the prompt.
-        return heard[bounds].trimmingCharacters(in: .whitespacesAndNewlines)
-            .components(separatedBy: .newlines).joined(separator: " ")
+        return (heard, from ..< upto, bounds)
+    }
+
+    /// The v2 sentence of a place, cut as `sentence(of:in:)` cuts it, with the
+    /// span in brackets. The span loses what training's `clean` stripped from
+    /// both ends: anything but a letter, a digit, `_` or `'`. Nil when nothing
+    /// is left.
+    static func marked(_ change: VocabularyPass.Change, in text: String) -> (sentence: String, span: String)? {
+        let heard = heard(change, in: text)
+        let word = { (c: Character) in c.isLetter || c.isNumber || c == "_" || c == "'" }
+        let said = heard.text[heard.place]
+        guard let first = said.firstIndex(where: word), let last = said.lastIndex(where: word) else { return nil }
+        return marked(heard.text[heard.sentence], place: first ..< heard.text.index(after: last))
+    }
+
+    /// `text` with `[` and `]` around `place`. Brackets already there become
+    /// parentheses, as they did in training, so the marker is the only pair.
+    static func marked(_ text: Substring, place: Range<String.Index>) -> (sentence: String, span: String) {
+        func plain(_ part: Substring) -> String {
+            String(part.map { $0 == "[" ? "(" : $0 == "]" ? ")" : $0.isNewline ? " " : $0 })
+        }
+        let span = plain(text[place])
+        let sentence = plain(text[..<place.lowerBound]) + "[" + span + "]" + plain(text[place.upperBound...])
+        return (sentence.trimmingCharacters(in: .whitespaces), span)
+    }
+
+    /// The v2 format, `lines` with the candidate first. No trailing newline.
+    static func prompt(lines: [Line], sentence: String, span: String) -> String {
+        (lines.map(\.text) + ["Sentence: \(sentence)", "Change \"\(span)\" to \"\(lines[0].term)\"?"])
+            .joined(separator: "\n")
+    }
+
+    /// The other listed terms the heard word could be, alphabetical: spelled as
+    /// the span with case ignored, or in `alike`, the terms the sound matcher
+    /// reaches from the span at the step's floor. Training listed exactly
+    /// these: the sound-alike partner, or the listed name the heard word
+    /// already is.
+    static func rivals(
+        of span: String, candidate: String, terms: some Sequence<String>, alike: Set<String>
+    ) -> [String] {
+        terms.filter { term in
+            term != candidate && (term.caseInsensitiveCompare(span) == .orderedSame || alike.contains(term))
+        }.sorted()
+    }
+
+    /// The v2 questions of one place. A group place asks once per member not
+    /// already written there, each prompt listing the other members.
+    static func questions(
+        for change: VocabularyPass.Change, in text: String,
+        definitions: [String: String], rivals: [String]
+    ) -> [(term: String, prompt: String)] {
+        guard let place = marked(change, in: text) else { return [] }
+        let candidates = change.group.count > 1
+            ? change.group.filter { $0.caseInsensitiveCompare(place.span) != .orderedSame }
+            : [term(of: change)]
+        return candidates.map { candidate in
+            let others = change.group.count > 1 ? change.group.filter { $0 != candidate } : rivals
+            let lines = ([candidate] + others).map { Line(term: $0, definition: definitions[$0]) }
+            return (candidate, prompt(lines: lines, sentence: place.sentence, span: place.span))
+        }
     }
 
     /// The term the place is about: `owner`, not `now`, because `now` may be
@@ -139,26 +248,57 @@ enum TermJudge {
         _ change: VocabularyPass.Change, in text: String, vocabulary: some Sequence<String>,
         by scorer: some JudgeScoring, cutoffs: Cutoffs = .placeholder
     ) async throws -> Judgement {
-        let yes = try await scorer.judgeYes(prompt(for: change, in: text, vocabulary: vocabulary))
-        return Judgement(verdict: verdict(yes, by: cutoffs), yes: yes)
+        let prompt = prompt(for: change, in: text, vocabulary: vocabulary)
+        let yes = try await scorer.judgeYes(prompt)
+        return Judgement(verdict: verdict(yes, by: cutoffs),
+                         asked: [Asked(term: term(of: change), prompt: prompt, yes: yes)])
+    }
+
+    /// A group place: the one member at or above `write` when every other is
+    /// below `leave`, left when every member is below `leave`, asked otherwise.
+    static func judgement(group asked: [Asked], by cutoffs: Cutoffs) -> Judgement {
+        let writes = asked.filter { $0.yes >= cutoffs.write }
+        let low = asked.filter { $0.yes < cutoffs.leave }.count
+        if writes.count == 1, low == asked.count - 1 {
+            return Judgement(verdict: .write, asked: asked, member: writes[0].term)
+        }
+        return Judgement(verdict: low == asked.count ? .leave : .ask, asked: asked)
     }
 
     /// One judgement per change, nil where the old gates decide: a place they
-    /// already settled, a group place, and every place when the scorer fails.
-    /// The failure comes back too.
+    /// already settled, and every place when the scorer fails. The failure
+    /// comes back too.
     ///
-    /// A group place is skipped because the adapter was trained on one
+    /// With `v1` a group place is skipped too: that adapter was trained on one
     /// candidate per question, and the best of several P(yes) is not a number
-    /// the cut-offs were measured on.
+    /// the cut-offs were measured on. `v2` was trained with the other members
+    /// listed, so it asks each one.
     static func judge(
         _ changes: [VocabularyPass.Change], open: [Bool], in text: String,
-        vocabulary: [String], by scorer: some JudgeScoring, cutoffs: Cutoffs
+        asking: Asking, by scorer: some JudgeScoring, cutoffs: Cutoffs
     ) async -> (judged: [Judgement?], failure: Error?) {
         var judged = [Judgement?](repeating: nil, count: changes.count)
-        for (index, change) in changes.enumerated() where open[index] && change.group.count <= 1 {
+        for (index, change) in changes.enumerated() where open[index] {
+            let group = change.group.count > 1
             do {
-                judged[index] = try await judge(change, in: text, vocabulary: vocabulary,
-                                                by: scorer, cutoffs: cutoffs)
+                switch asking {
+                case .v1(let vocabulary):
+                    guard !group else { continue }
+                    judged[index] = try await judge(change, in: text, vocabulary: vocabulary,
+                                                    by: scorer, cutoffs: cutoffs)
+                case .v2(let definitions, let rivals):
+                    let questions = questions(for: change, in: text, definitions: definitions,
+                                              rivals: index < rivals.count ? rivals[index] : [])
+                    guard !questions.isEmpty else { continue }
+                    var asked: [Asked] = []
+                    for question in questions {
+                        asked.append(Asked(term: question.term, prompt: question.prompt,
+                                           yes: try await scorer.judgeYes(question.prompt)))
+                    }
+                    judged[index] = group
+                        ? judgement(group: asked, by: cutoffs)
+                        : Judgement(verdict: verdict(asked[0].yes, by: cutoffs), asked: asked)
+                }
             } catch {
                 return ([Judgement?](repeating: nil, count: changes.count), error)
             }

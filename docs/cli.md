@@ -792,16 +792,24 @@ fails is fetched once more. `--judge-model` fetches and checks it; with a
 folder, it checks that folder as if it were the download.
 
 `--judge-check` scores each row's `prompt` with the downloaded adapter, or the
-one `--judge-adapter` names. It compares each score with the row's `p_yes`
+one `--judge-adapter` names, or else the config's `term_judge_adapter:`. It
+compares each score with the row's `p_yes`
 from the pilot's `eval.py`, and with `--windows` fails if any boundary reading
 changes once the adapter is loaded. An adapter folder must name the same base.
 `--judge-adapter` loads the adapter before the other two commands run, so
 their output can be compared with a run that never loaded it.
 `--pipeline` loads it when a vocabulary step has `term_judge: true`: the
-folder `--judge-adapter` names, else the download. If it does not load, it
-says so and the old gates decide. `--replace` skips the vocabulary step.
+folder `--judge-adapter` names, else the step's `term_judge_adapter:`, else the
+download. If it does not load, it says so and the old gates decide. The step's
+`term_judge_prompt:` picks the prompt, `v1` unless it says `v2`. With
+`PARROTFLOW_JUDGE_DUMP=1` the log carries every prompt sent. `--replace` skips
+the vocabulary step.
 `scripts/check-judge.sh [rows.jsonl] [--judge-adapter <dir>]` runs the check;
 it needs the model, so it is not in `make test`.
+`scripts/check-term-judge.sh` needs no model. It rebuilds the `v1` prompts of
+tests/term-judge-prompts.jsonl, and the `v2` prompts of
+tests/term-judge-v2-prompts.jsonl from each row's sentence, offsets and lines,
+byte for byte. `--term-judge <rows.jsonl>` runs either kind of row.
 `scripts/check-judge-adapter.sh` checks the base and sha256 refusals with no
 model.
 

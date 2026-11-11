@@ -13,6 +13,8 @@ extension SentenceReadings: JudgeScoring {
         let adapter: LoRAContainer
         let yes: Int
         let no: Int
+        /// The folder it was loaded from, as a standardized path.
+        let directory: String
     }
 
     enum JudgeFailure: LocalizedError {
@@ -115,18 +117,30 @@ extension SentenceReadings: JudgeScoring {
         costOfFailure: "the vocabulary step keeps its old gates"
     )
 
-    /// Loads the downloaded adapter once, for `term_judge: true`. A failure is
-    /// logged: the vocabulary step then keeps its old gates.
-    func warmJudge() async {
-        guard judge == nil else { return }
+    /// Loads the adapter once, for `term_judge: true`: the folder
+    /// `term_judge_adapter:` names, else the download. A failure is logged:
+    /// the vocabulary step then keeps its old gates.
+    func warmJudge(from local: URL? = nil) async {
+        guard judge?.directory != (local ?? Self.judgeCache.directory).standardizedFileURL.path else { return }
         do {
-            try await loadJudge()
-            ModelDownloads.report(Self.judgeDownload.id, .installed)
-            Log.write("term judge: loaded")
+            if let local {
+                try await loadJudge(from: local)
+                Log.write("term judge: loaded \(local.path)")
+            } else {
+                try await loadJudge()
+                ModelDownloads.report(Self.judgeDownload.id, .installed)
+                Log.write("term judge: loaded")
+            }
         } catch {
-            ModelDownloads.report(
-                Self.judgeDownload.id, .failed(ModelDownloads.failure(error, needs: "20 MB"))
-            )
+            if local == nil {
+                ModelDownloads.report(
+                    Self.judgeDownload.id, .failed(ModelDownloads.failure(error, needs: "20 MB"))
+                )
+            } else if let loaded = judge, let context = try? await context() {
+                // The adapter loaded before was trained for another prompt.
+                loaded.adapter.unload(from: context.model)
+                judge = nil
+            }
             Log.write("term judge did not load — \(error.localizedDescription);"
                 + " the vocabulary step keeps its old gates")
         }
@@ -159,7 +173,7 @@ extension SentenceReadings: JudgeScoring {
             throw error
         }
         context.model.setLoRAEnabled(false)
-        judge = Judge(adapter: adapter, yes: yes[0], no: no[0])
+        judge = Judge(adapter: adapter, yes: yes[0], no: no[0], directory: directory.standardizedFileURL.path)
     }
 
     /// P(" yes") against P(" no") at the last position of `prompt`, the way

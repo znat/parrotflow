@@ -144,6 +144,11 @@ struct Pipeline: Equatable, Codable {
         var termJudge: Bool?
         /// Written `term_judge_write:` and `term_judge_leave:`.
         var judgeCutoffs: TermJudge.Cutoffs?
+        /// Written `term_judge_prompt:`. Nil is `v1`.
+        var judgePrompt: TermJudge.Format?
+        /// Written `term_judge_adapter:`, a local adapter folder in place of
+        /// the download, `~` expanded.
+        var judgeAdapter: String?
 
         /// What `slot_floor:` said, in either spelling.
         ///
@@ -177,7 +182,9 @@ struct Pipeline: Equatable, Codable {
                 slotFloor: slotFloor ?? base.slotFloor,
                 caps: caps ?? base.caps,
                 termJudge: termJudge ?? base.termJudge,
-                judgeCutoffs: judgeCutoffs ?? base.judgeCutoffs
+                judgeCutoffs: judgeCutoffs ?? base.judgeCutoffs,
+                judgePrompt: judgePrompt ?? base.judgePrompt,
+                judgeAdapter: judgeAdapter ?? base.judgeAdapter
             )
         }
     }
@@ -1176,9 +1183,30 @@ struct Pipeline: Equatable, Codable {
         if step.vocabulary.termJudge == true, #available(macOS 14, *) {
             let judgedAt = Date()
             let span = Trace.current?.open("term_judge", kind: .part)
+            let open = decided.map { $0 == nil }
+            let asking: TermJudge.Asking
+            if step.vocabulary.judgePrompt == .v2 {
+                // The rivals of each open place outside a group, by spelling and by sound.
+                let asked = changes.indices.filter { open[$0] && changes[$0].group.count <= 1 }
+                let spans = asked.map { TermJudge.marked(changes[$0], in: text)?.span ?? "" }
+                let alike = step.vocabulary.isOn(\.bySound)
+                    ? await VocabularyPass.alike(
+                        spans, sounds: config.vocabularySounds(in: language),
+                        voice: Phonemes.voice(for: language), language: language, floor: config.soundBelow)
+                    : spans.map { _ in [] }
+                var rivals = [[String]](repeating: [], count: changes.count)
+                for (at, index) in asked.enumerated() {
+                    rivals[index] = TermJudge.rivals(
+                        of: spans[at], candidate: TermJudge.term(of: changes[index]),
+                        terms: config.vocabulary.terms.keys, alike: alike[at])
+                }
+                asking = .v2(definitions: config.vocabulary.terms.compactMapValues(\.definition), rivals: rivals)
+            } else {
+                asking = .v1(vocabulary: Array(config.vocabulary.terms.keys))
+            }
             let result = await TermJudge.judge(
-                changes, open: decided.map { $0 == nil }, in: text,
-                vocabulary: Array(config.vocabulary.terms.keys), by: SentenceReadings.shared, cutoffs: step.vocabulary.judgeCutoffs ?? .placeholder
+                changes, open: open, in: text, asking: asking,
+                by: SentenceReadings.shared, cutoffs: step.vocabulary.judgeCutoffs ?? .placeholder
             )
             judged = result.judged
             judgeSeconds = Date().timeIntervalSince(judgedAt)
@@ -1190,13 +1218,14 @@ struct Pipeline: Equatable, Codable {
             for (index, judgement) in judged.enumerated() {
                 guard let judgement else { continue }
                 decided[index] = judgement.verdict.decided
-                let change = changes[index]
-                Log.write(String(format: "term judge: \"%@\" -> %@ P(yes) %.4f — %@", change.was,
-                                 TermJudge.term(of: change), judgement.yes, judgement.verdict.rawValue))
-                if dumps, let data = try? JSONEncoder().encode(["prompt": TermJudge.prompt(
-                    for: change, in: text, vocabulary: config.vocabulary.terms.keys)]),
-                   let line = String(bytes: data, encoding: .utf8) {
-                    Log.write("term judge prompt: \(line)")
+                if let member = judgement.member { changes[index] = changes[index].writing(member) }
+                for asked in judgement.asked {
+                    Log.write(String(format: "term judge: \"%@\" -> %@ P(yes) %.4f — %@", changes[index].was,
+                                     asked.term, asked.yes, judgement.said))
+                    if dumps, let data = try? JSONEncoder().encode(["prompt": asked.prompt]),
+                       let line = String(bytes: data, encoding: .utf8) {
+                        Log.write("term judge prompt: \(line)")
+                    }
                 }
             }
             span?.close("\(judged.compactMap { $0 }.count) of \(changes.count) judged")
@@ -1320,10 +1349,12 @@ struct Pipeline: Equatable, Codable {
             "judged": .string(chosen),
         ]
         if step.vocabulary.termJudge == true {
-            // `was -> term P(yes) verdict`, one per judged place.
-            vars["term_judge"] = .string(zip(changes, judged).compactMap { change, judgement in
-                judgement.map { String(format: "%@ -> %@ %.4f %@", change.was, TermJudge.term(of: change),
-                                       $0.yes, $0.verdict.rawValue) }
+            // `was -> term P(yes) verdict`, one per question.
+            vars["term_judge"] = .string(zip(changes, judged).flatMap { change, judgement -> [String] in
+                guard let judgement else { return [] }
+                return judgement.asked.map {
+                    String(format: "%@ -> %@ %.4f %@", change.was, $0.term, $0.yes, judgement.said)
+                }
             }.joined(separator: "; "))
             vars["term_judge_ms"] = .int(Int((judgeSeconds * 1000).rounded()))
         }

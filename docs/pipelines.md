@@ -470,8 +470,10 @@ It publishes `vocabulary.slots` (how many places the sentence offered),
 `vocabulary.reverted` (the substitutions it undid, as `term -> word`) and
 `vocabulary.judged` (the sentence it settled on).
 With `term_judge: true` it also publishes `vocabulary.term_judge`, one
-`heard -> term P(yes) verdict` per judged place joined by `; `, and
-`vocabulary.term_judge_ms`.
+`heard -> term P(yes) verdict` per question joined by `; `, and
+`vocabulary.term_judge_ms`. A place asks one question. With
+`term_judge_prompt: v2`, a group place asks one per member, and a written group
+place says which member: `write Kaelin`.
 
 ## Transforms
 

@@ -3,7 +3,8 @@ import Foundation
 /// `--judge-check <rows.jsonl> [--judge-adapter <dir>] [--windows <cases.json>] [--out <rows.json>]`
 ///
 /// Scores each row's `prompt` with the term judge, the downloaded adapter
-/// unless `--judge-adapter` names a folder. Where a row carries the
+/// unless `--judge-adapter` or the config's `term_judge_adapter:` names a
+/// folder. Where a row carries the
 /// `p_yes` that the pilot's `eval.py` wrote, fails when the median difference
 /// reaches 0.01 or when more than 5 rows change side at 0.5, or any of them
 /// sits further than 0.07 from it. A side is `p > 0.5`, as in `eval.py`.
@@ -49,8 +50,9 @@ enum JudgeCheckCommand {
     }
 
     /// For `--pipeline` with `term_judge: true`: the adapter in
-    /// `directory`, else the download. A failure is printed and the run goes
-    /// on, so the old gates decide.
+    /// `directory` (`--judge-adapter`, else `term_judge_adapter:`), else the
+    /// download. A failure is printed and the run goes on, so the old gates
+    /// decide.
     static func loadForVocabulary(_ directory: String?, if wanted: Bool) {
         guard wanted else { return }
         Blocking.run { () async in
@@ -112,7 +114,9 @@ enum JudgeCheckCommand {
         let boundaries = try windows.map {
             try JSONDecoder().decode([Window].self, from: Data(contentsOf: URL(fileURLWithPath: $0)))
         } ?? []
-        let transcription = ((try? ConfigStore.load()) ?? Config()).transcription
+        let config = (try? ConfigStore.load()) ?? Config()
+        let transcription = config.transcription
+        let adapter = adapter ?? config.judgeAdapter?.path
 
         func reading(_ window: Window) async -> [Double]? {
             let marks = transcription.marks(for: window.language ?? "en")

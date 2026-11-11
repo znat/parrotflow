@@ -740,8 +740,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task.detached(priority: .background) { await SentenceReadings.shared.warm() }
         }
         if announceErrors, config.judgesTerms, #available(macOS 14, *) {
-            ModelDownloads.shared.expect(SentenceReadings.judgeDownload)
-            Task.detached(priority: .background) { await SentenceReadings.shared.warmJudge() }
+            let local = config.judgeAdapter
+            if local == nil { ModelDownloads.shared.expect(SentenceReadings.judgeDownload) }
+            Task.detached(priority: .background) { await SentenceReadings.shared.warmJudge(from: local) }
         }
         // After the load, not with the other watchers: a transform can be
         // renamed, removed or pointed at a different file, so which files are
@@ -2578,7 +2579,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if #available(macOS 14, *), config.readsSentenceModel {
                 Task.detached(priority: .background) {
                     await SentenceReadings.shared.warm()
-                    if config.judgesTerms { await SentenceReadings.shared.warmJudge() }
+                    if config.judgesTerms { await SentenceReadings.shared.warmJudge(from: config.judgeAdapter) }
                 }
             }
             // 81 MB, and the sound pass is on by default.

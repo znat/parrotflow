@@ -2027,6 +2027,8 @@ struct Config: Decodable, Equatable {
                 case termJudge = "term_judge"
                 case termJudgeWrite = "term_judge_write"
                 case termJudgeLeave = "term_judge_leave"
+                case termJudgePrompt = "term_judge_prompt"
+                case termJudgeAdapter = "term_judge_adapter"
             }
 
             init() {}
@@ -2052,6 +2054,11 @@ struct Config: Decodable, Equatable {
                     from: c, write: .termJudgeWrite, leave: .termJudgeLeave,
                     named: "transcription.vocabulary.term_judge"
                 )
+                options.judgePrompt = try PipelineEntry.judgePrompt(
+                    from: c, at: .termJudgePrompt, named: "transcription.vocabulary.term_judge_prompt"
+                )
+                options.judgeAdapter = try c.decodeIfPresent(String.self, forKey: .termJudgeAdapter)
+                    .map { NSString(string: $0).expandingTildeInPath }
                 // Same range and the same refusal as the old home: a sound
                 // floor outside 0 to 1 silences the sound path on every
                 // dictation and looks like the feature not working.
@@ -2227,6 +2234,8 @@ struct Config: Decodable, Equatable {
                 case termJudge = "term_judge"
                 case termJudgeWrite = "term_judge_write"
                 case termJudgeLeave = "term_judge_leave"
+                case termJudgePrompt = "term_judge_prompt"
+                case termJudgeAdapter = "term_judge_adapter"
             }
 
             static var schemaKeys: [String] { CodingKeys.allCases.map(\.stringValue) }
@@ -2289,6 +2298,11 @@ struct Config: Decodable, Equatable {
                         from: c, write: .termJudgeWrite, leave: .termJudgeLeave,
                         named: "pipeline.vocabulary.term_judge"
                     )
+                    vocabulary.judgePrompt = try Self.judgePrompt(
+                        from: c, at: .termJudgePrompt, named: "pipeline.vocabulary.term_judge_prompt"
+                    )
+                    vocabulary.judgeAdapter = try c.decodeIfPresent(String.self, forKey: .termJudgeAdapter)
+                        .map { NSString(string: $0).expandingTildeInPath }
                     // Two spellings, `review: false` and `review: <model>`,
                     // and neither reaches anything now. Read in both shapes so
                     // the message names what was written.
@@ -2317,6 +2331,7 @@ struct Config: Decodable, Equatable {
                 ("vocabulary", [
                     .nearMisses, .bySound, .gate, .slotGate, .portrait,
                     .lowercaseRefused, .slotFloor, .termJudge, .termJudgeWrite, .termJudgeLeave,
+                    .termJudgePrompt, .termJudgeAdapter,
                     .review, .maxSlots, .maxReadings, .maxPerSlot, .maxPerTerm,
                 ]),
             ]
@@ -2338,6 +2353,20 @@ struct Config: Decodable, Equatable {
                     )
                 }
                 return TermJudge.Cutoffs(write: w, leave: l)
+            }
+
+            /// `term_judge_prompt:`, nil when not written.
+            static func judgePrompt<K: CodingKey>(
+                from c: KeyedDecodingContainer<K>, at coded: K, named key: String
+            ) throws -> TermJudge.Format? {
+                guard let written = try c.decodeIfPresent(String.self, forKey: coded) else { return nil }
+                guard let format = TermJudge.Format(rawValue: written.lowercased()) else {
+                    throw ConfigError.invalidValue(
+                        key: key, value: written,
+                        expected: TermJudge.Format.allCases.map(\.rawValue).joined(separator: " or ")
+                    )
+                }
+                return format
             }
 
             /// `slot_floor:` in either spelling — a number for every language,
@@ -3671,6 +3700,12 @@ struct Config: Decodable, Equatable {
     /// Whether a `vocabulary` step asks the term judge — see `TermJudge`.
     var judgesTerms: Bool {
         vocabularySteps.contains { $0.vocabulary.termJudge == true }
+    }
+
+    /// The local adapter the first judging step names, if it names one.
+    var judgeAdapter: URL? {
+        vocabularySteps.first { $0.vocabulary.termJudge == true }?.vocabulary.judgeAdapter
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
     /// Whether some transform asks for the sentence readings.

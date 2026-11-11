@@ -560,7 +560,22 @@ enum CheckConfigCommand {
         var judge = ""
         if step.vocabulary.termJudge == true {
             let cut = step.vocabulary.judgeCutoffs ?? .placeholder
-            judge = String(format: ", term judge on (write at %.2f, leave below %.2f)", cut.write, cut.leave)
+            var what = String(format: "write at %.2f, leave below %.2f", cut.write, cut.leave)
+            let format = step.vocabulary.judgePrompt ?? .v1
+            if format != .v1 { what += ", prompt \(format.rawValue)" }
+            if let folder = step.vocabulary.judgeAdapter {
+                what += ", adapter \(folder)"
+                if #available(macOS 14, *) {
+                    do {
+                        try SentenceReadings.checkJudgeBase(at: URL(fileURLWithPath: folder, isDirectory: true))
+                    } catch {
+                        what += " ✗ \(error.localizedDescription); the old gates decide"
+                    }
+                }
+            } else if format != .v1 {
+                what += " on the downloaded adapter, which was trained on v1"
+            }
+            judge = ", term judge on (\(what))"
         }
         return "slot \(slot ? "on" : "off"), portrait \(portrait ? "on" : "off")\(judge)\(lowercase)"
     }

@@ -303,6 +303,12 @@ enum ConfigSchema {
             key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
                 "Experimental: the heard word stays below this P(yes). Between the two, the"
                     + " pill asks.", default: 0.1),
+            key("term_judge_prompt", .choice(TermJudge.Format.allCases.map(\.rawValue)),
+                "Experimental: the prompt the adapter was trained on. v2 lists definitions and"
+                    + " the names the heard word could be.", default: "v1"),
+            key("term_judge_adapter", .text,
+                "Experimental: a local adapter folder in place of the download. Its base must"
+                    + " match the sentence model."),
             key("caps", .object(caps),
                 "Bench only. Both perSlot and perTerm are required here. On a pipeline"
                     + " step they are max_per_slot and max_per_term."),
@@ -370,6 +376,10 @@ enum ConfigSchema {
                     "vocabulary: the term judge's write cut-off.", default: 0.9),
                 key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
                     "vocabulary: the term judge's leave cut-off.", default: 0.1),
+                key("term_judge_prompt", .choice(TermJudge.Format.allCases.map(\.rawValue)),
+                    "vocabulary: the term judge's prompt, v1 or v2.", default: "v1"),
+                key("term_judge_adapter", .text,
+                    "vocabulary: a local term judge adapter folder."),
                 key("max_per_slot", perSlot, "vocabulary: readings per place. At most 2.",
                     default: 2),
                 key("max_per_term", perTerm,

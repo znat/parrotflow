@@ -800,6 +800,32 @@ enum VocabularyPass {
         return Phonemes.similarity(heard, form) >= floor
     }
 
+    /// The terms each span sounds like at `floor`, by the two ears and the
+    /// written pronunciations `phonemeParts` compares.
+    static func alike(
+        _ spans: [String], sounds: [(term: String, form: String, phonemes: String?)],
+        voice: String, language: String, floor: Float
+    ) async -> [Set<String>] {
+        guard !spans.isEmpty, !sounds.isEmpty else { return spans.map { _ in [] } }
+        let words = spans + sounds.map(\.form)
+        let espeak = Phonemes.of(words, voice: voice)
+        var model: [String: String] = [:]
+        if let neural = NeuralPhonemes.language(language) {
+            model = await NeuralPhonemes.of(words, language: neural)
+        }
+        return spans.map { span in
+            var terms: Set<String> = []
+            for ear in [espeak, model] {
+                guard let heard = ear[span], !heard.isEmpty else { continue }
+                for entry in sounds where !terms.contains(entry.term) {
+                    let forms = [ear[entry.form], entry.phonemes].compactMap { $0 }
+                    if forms.contains(where: { reachable(heard, $0, over: floor) }) { terms.insert(entry.term) }
+                }
+            }
+            return terms
+        }
+    }
+
     static func phonemeParts(
         in text: String,
         sounds: [(term: String, form: String, phonemes: String?)],

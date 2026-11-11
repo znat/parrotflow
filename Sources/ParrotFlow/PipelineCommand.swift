@@ -169,8 +169,9 @@ enum PipelineCommand {
         // so the answer is the one a dictation would have got.
         var seed = Scope()
         seed.set("language", .string(Pipeline.language(of: text, config: config)))
+        let judging = steps.first { $0.vocabulary.termJudge == true }
         JudgeCheckCommand.loadForVocabulary(
-            judgeAdapter, if: steps.contains { $0.vocabulary.termJudge == true }
+            judgeAdapter ?? judging?.vocabulary.judgeAdapter, if: judging != nil
         )
 
         // `--warm`. The sentence gate never makes a dictation wait, so in a
