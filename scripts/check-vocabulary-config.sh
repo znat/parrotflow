@@ -378,6 +378,27 @@ got="$(say 'terms:
 wants "an unknown kind is named"         "$got" "Vercel: \`kind: brand\`"
 wants "and says what it should be"       "$got" "person, place, organization, word"
 
+# --- the definition ---------------------------------------------------------
+# Read by the term judge's v2 prompt. A definition that is not one line of
+# text is ignored with a notice; the term and the rest of the file still load.
+got="$(say 'terms:
+  Vercel: {definition: hosting platform for web apps}
+  Zod:')"
+wants "a definition is counted"          "$got" "2 terms in vocabulary.yaml"
+wants "as one with a definition"         "$got" ", 1 with a definition"
+rejects "and says nothing else"          "$got" "\`definition:\`"
+
+got="$(say 'terms:
+  Vercel:
+    definition: [hosting, platform]
+  Neon:
+    definition: {kind: database}
+  Kaelin: {definition: "person — data scientist"}
+  Zod:')"
+wants "a list, a map or a dash does not stop the file" "$got" "4 terms in vocabulary.yaml"
+wants "each one is named"                "$got" "\`definition:\` on Kaelin, Neon, Vercel"
+rejects "and none is counted"            "$got" "with a definition"
+
 printf '\n  %d/%d\n' "$pass" "$total"
 if [ -n "$failed" ]; then
   printf '  failed:%s\n' "$failed"

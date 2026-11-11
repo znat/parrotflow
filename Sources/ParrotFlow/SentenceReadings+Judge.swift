@@ -23,6 +23,7 @@ extension SentenceReadings: JudgeScoring {
         case emptyPrompt
         case otherBase(String)
         case checksum(String)
+        case noWeights(String)
 
         var errorDescription: String? {
             switch self {
@@ -37,6 +38,8 @@ extension SentenceReadings: JudgeScoring {
                     + "\(SentenceReadings.cache.repository)@\(SentenceReadings.cache.revision)"
             case .checksum(let file):
                 return "term judge: \(file) does not match its sha256"
+            case .noWeights(let path):
+                return "term judge: \(path) is missing or cannot be read"
             }
         }
     }
@@ -84,7 +87,8 @@ extension SentenceReadings: JudgeScoring {
         }
     }
 
-    /// The adapter's `base_model` and `base_revision` must name `cache`.
+    /// The adapter's `base_model` and `base_revision` must name `cache`, and
+    /// its weights must be there to read.
     static func checkJudgeBase(at directory: URL) throws {
         struct Named: Decodable {
             let model: String?
@@ -104,6 +108,8 @@ extension SentenceReadings: JudgeScoring {
                 "\(named.model ?? "no base_model")@\(named.revision ?? "no base_revision")"
             )
         }
+        let weights = directory.appendingPathComponent("adapters.safetensors").path
+        guard FileManager.default.isReadableFile(atPath: weights) else { throw JudgeFailure.noWeights(weights) }
     }
 
     /// Loads the downloaded adapter.

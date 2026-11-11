@@ -469,7 +469,7 @@ struct Config: Decodable, Equatable {
                 offerBelow: Float? = nil, never: Bool = false,
                 pronunciations: [Pronunciation] = [], kind: WordKind? = nil,
                 unreadableKind: String? = nil, wroteHeard: Bool = false,
-                definition: String? = nil
+                definition: String? = nil, unreadableDefinition: String? = nil
             ) {
                 self.offerBelow = offerBelow
                 self.never = never
@@ -484,6 +484,7 @@ struct Config: Decodable, Equatable {
                 } else if let written, !written.isEmpty {
                     self.definition = written
                 }
+                if let unreadableDefinition { self.unreadableDefinition = unreadableDefinition }
             }
 
             enum CodingKeys: String, CodingKey { case floor, heard, pronunciations, kind, definition }
@@ -530,7 +531,10 @@ struct Config: Decodable, Equatable {
                 // free extra draw.
                 let said = Self.distinct(listed + old.map { Pronunciation(heard: $0) })
                 let wroteHeard = !old.isEmpty
-                let definition = try c.decodeIfPresent(String.self, forKey: .definition)
+                // A list or a map is not refused: the term and the file still load.
+                let definition = try? c.decodeIfPresent(String.self, forKey: .definition)
+                let notText = definition == nil && c.contains(.definition)
+                    && !((try? c.decodeNil(forKey: .definition)) ?? false) ? "not text" : nil
                 // Number first. Yams answers `Bool.self` for `0.85` quite
                 // happily — anything that is not `true`/`yes`/`on` decodes as
                 // `false` — so asking about `off` before asking about the
@@ -543,7 +547,7 @@ struct Config: Decodable, Equatable {
                 if let number = (try? c.decodeIfPresent(Float.self, forKey: .floor)) ?? nil {
                     self.init(offerBelow: number, pronunciations: said, kind: kind,
                               unreadableKind: unreadableKind, wroteHeard: wroteHeard,
-                              definition: definition)
+                              definition: definition, unreadableDefinition: notText)
                     return
                 }
                 // `off` rather than a magic number. The previous spelling was
@@ -557,7 +561,8 @@ struct Config: Decodable, Equatable {
                     self.init(
                         offerBelow: nil, never: flag == false,
                         pronunciations: said, kind: kind, unreadableKind: unreadableKind,
-                        wroteHeard: wroteHeard, definition: definition
+                        wroteHeard: wroteHeard, definition: definition,
+                        unreadableDefinition: notText
                     )
                     return
                 }
@@ -565,13 +570,14 @@ struct Config: Decodable, Equatable {
                     self.init(
                         offerBelow: nil, never: word.lowercased() == "off",
                         pronunciations: said, kind: kind, unreadableKind: unreadableKind,
-                        wroteHeard: wroteHeard, definition: definition
+                        wroteHeard: wroteHeard, definition: definition,
+                        unreadableDefinition: notText
                     )
                     return
                 }
                 self.init(offerBelow: nil, pronunciations: said, kind: kind,
                           unreadableKind: unreadableKind, wroteHeard: wroteHeard,
-                          definition: definition)
+                          definition: definition, unreadableDefinition: notText)
             }
 
             /// One entry per spelling, first kept. Exact rather than
@@ -771,9 +777,9 @@ struct Config: Decodable, Equatable {
 
             let undefined = terms.filter { $0.value.unreadableDefinition != nil }.keys.sorted()
             if !undefined.isEmpty {
-                legacy.append("`definition:` on \(undefined.joined(separator: ", ")) holds \" \u{2014} \","
-                    + " a newline or a square bracket, which the term judge's prompt cannot carry."
-                    + " It is ignored; the term still loads")
+                legacy.append("`definition:` on \(undefined.joined(separator: ", ")) is not one line of text,"
+                    + " or holds \" \u{2014} \", a newline or a square bracket, which the term judge's"
+                    + " prompt cannot carry. It is ignored; the term still loads")
             }
         }
 

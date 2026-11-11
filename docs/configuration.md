@@ -660,9 +660,9 @@ keeps the heard word. Anything else asks.
 
 `term_judge_adapter: <folder>` loads a local adapter in place of the download.
 Its `adapter_config.json` must name the sentence model in `base_model` and
-`base_revision`; no sha256 is checked. A folder that names another base is
-refused, `--check-config` says so on the vocabulary line, and the old gates
-decide. Both keys also go on a `- stage: vocabulary` line.
+`base_revision`, and `adapters.safetensors` must be there to read; no sha256
+is checked. A folder that fails either is refused, `--check-config` fails on
+it, and the old gates decide. Both keys also go on a `- stage: vocabulary` line.
 
 ```yaml
 transcription:
@@ -685,8 +685,8 @@ terms:
 ```
 
 A definition that holds ` — `, a newline or a square bracket would break the
-prompt's lines. It is ignored, the term still loads, and `--check-config` names
-it. `--check-config` also says how many terms have a definition.
+prompt's lines, and a list or a map is not text. Either is ignored, the term and
+the rest of the file still load, and `--check-config` names it. `--check-config` also says how many terms have a definition.
 
 **Three keys moved out of `vocabulary.yaml`.** `sound_below`, `gate_sentence`
 and `asks` are person-chosen switches, and they were sitting in the file the
