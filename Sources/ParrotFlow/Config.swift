@@ -453,6 +453,12 @@ struct Config: Decodable, Equatable {
             /// True when the list arrived under the old `heard:` key, so
             /// `notices()` can name the key and say what to write instead.
             var wroteHeard = false
+            /// What the term is, in a few words, for the term judge's `v2`
+            /// prompt. Nil when none was written, or when it was refused.
+            var definition: String?
+            /// A `definition:` the prompt cannot carry: it holds " — ", a
+            /// newline or a square bracket. Kept so `notices()` can name it.
+            var unreadableDefinition: String?
 
             /// Just the renderings, for the callers that only want the
             /// spellings — the exact rules, and the "can anything reach this
@@ -462,7 +468,8 @@ struct Config: Decodable, Equatable {
             init(
                 offerBelow: Float? = nil, never: Bool = false,
                 pronunciations: [Pronunciation] = [], kind: WordKind? = nil,
-                unreadableKind: String? = nil, wroteHeard: Bool = false
+                unreadableKind: String? = nil, wroteHeard: Bool = false,
+                definition: String? = nil
             ) {
                 self.offerBelow = offerBelow
                 self.never = never
@@ -470,9 +477,16 @@ struct Config: Decodable, Equatable {
                 self.kind = kind
                 self.unreadableKind = unreadableKind
                 self.wroteHeard = wroteHeard
+                let written = definition?.trimmingCharacters(in: .whitespaces)
+                if let written, written.contains(" \u{2014} ")
+                    || written.contains(where: { $0.isNewline || $0 == "[" || $0 == "]" }) {
+                    self.unreadableDefinition = written
+                } else if let written, !written.isEmpty {
+                    self.definition = written
+                }
             }
 
-            enum CodingKeys: String, CodingKey { case floor, heard, pronunciations, kind }
+            enum CodingKeys: String, CodingKey { case floor, heard, pronunciations, kind, definition }
 
             /// Five shapes, because most terms need none of this:
             ///
@@ -516,6 +530,7 @@ struct Config: Decodable, Equatable {
                 // free extra draw.
                 let said = Self.distinct(listed + old.map { Pronunciation(heard: $0) })
                 let wroteHeard = !old.isEmpty
+                let definition = try c.decodeIfPresent(String.self, forKey: .definition)
                 // Number first. Yams answers `Bool.self` for `0.85` quite
                 // happily — anything that is not `true`/`yes`/`on` decodes as
                 // `false` — so asking about `off` before asking about the
@@ -527,7 +542,8 @@ struct Config: Decodable, Equatable {
                 // asking for a Float first throws and falls through.
                 if let number = (try? c.decodeIfPresent(Float.self, forKey: .floor)) ?? nil {
                     self.init(offerBelow: number, pronunciations: said, kind: kind,
-                              unreadableKind: unreadableKind, wroteHeard: wroteHeard)
+                              unreadableKind: unreadableKind, wroteHeard: wroteHeard,
+                              definition: definition)
                     return
                 }
                 // `off` rather than a magic number. The previous spelling was
@@ -541,7 +557,7 @@ struct Config: Decodable, Equatable {
                     self.init(
                         offerBelow: nil, never: flag == false,
                         pronunciations: said, kind: kind, unreadableKind: unreadableKind,
-                        wroteHeard: wroteHeard
+                        wroteHeard: wroteHeard, definition: definition
                     )
                     return
                 }
@@ -549,12 +565,13 @@ struct Config: Decodable, Equatable {
                     self.init(
                         offerBelow: nil, never: word.lowercased() == "off",
                         pronunciations: said, kind: kind, unreadableKind: unreadableKind,
-                        wroteHeard: wroteHeard
+                        wroteHeard: wroteHeard, definition: definition
                     )
                     return
                 }
                 self.init(offerBelow: nil, pronunciations: said, kind: kind,
-                          unreadableKind: unreadableKind, wroteHeard: wroteHeard)
+                          unreadableKind: unreadableKind, wroteHeard: wroteHeard,
+                          definition: definition)
             }
 
             /// One entry per spelling, first kept. Exact rather than
@@ -750,6 +767,13 @@ struct Config: Decodable, Equatable {
             if !miskinded.isEmpty {
                 legacy.append("\(miskinded.joined(separator: ", ")) — not one of"
                     + " person, place, organization, word, so it is not recorded")
+            }
+
+            let undefined = terms.filter { $0.value.unreadableDefinition != nil }.keys.sorted()
+            if !undefined.isEmpty {
+                legacy.append("`definition:` on \(undefined.joined(separator: ", ")) holds \" \u{2014} \","
+                    + " a newline or a square bracket, which the term judge's prompt cannot carry."
+                    + " It is ignored; the term still loads")
             }
         }
 
@@ -3565,9 +3589,11 @@ struct Config: Decodable, Equatable {
             // any more, so `Claude Code` and `crawl file` are matched by sound
             // like the rest.
             let byEar = Set(vocabularySounds(in: primaryLanguage).map(\.term)).sorted()
+            let defined = vocabulary.terms.values.filter { $0.definition != nil }.count
             said.append("vocabulary: \(vocabulary.terms.count) terms in"
                 + " \(ConfigStore.vocabularyURL.lastPathComponent),"
-                + " \(byEar.count) matched by sound, \(rules) by rule")
+                + " \(byEar.count) matched by sound, \(rules) by rule"
+                + (defined > 0 ? ", \(defined) with a definition" : ""))
             // What the sound path can reach, which is every term rather than
             // the ones an audio search could be built for. `offer_below` and
             // `decide_above` are not printed: nothing reads them since the
