@@ -253,13 +253,19 @@ enum Phonemes {
     /// Checked against the Python that measured the tables above:
     /// `Olama`/`Ollama` 1.00, `praise`/`Praisy` 0.76.
     static func similarity(_ a: String, _ b: String) -> Float {
-        let left = Array(a), right = Array(b)
-        guard !left.isEmpty, !right.isEmpty else { return 0 }
+        guard !a.isEmpty, !b.isEmpty else { return 0 }
+        let base = 1 - Float(distance(a, b)) / Float(max(a.count, b.count))
+        let ratio = Float(min(a.count, b.count)) / Float(max(a.count, b.count))
+        return base * sqrt(ratio)
+    }
 
+    static func distance(_ a: String, _ b: String) -> Int {
+        let left = Array(a), right = Array(b)
+        guard !left.isEmpty else { return right.count }
         var previous = Array(0...right.count)
         for i in 1...left.count {
             var current = [i]
-            for j in 1...right.count {
+            for j in stride(from: 1, through: right.count, by: 1) {
                 current.append(min(
                     current[j - 1] + 1, previous[j] + 1,
                     previous[j - 1] + (left[i - 1] == right[j - 1] ? 0 : 1)
@@ -267,8 +273,6 @@ enum Phonemes {
             }
             previous = current
         }
-        let base = 1 - Float(previous[right.count]) / Float(max(left.count, right.count))
-        let ratio = Float(min(left.count, right.count)) / Float(max(left.count, right.count))
-        return base * sqrt(ratio)
+        return previous[right.count]
     }
 }

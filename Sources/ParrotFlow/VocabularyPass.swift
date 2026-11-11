@@ -819,12 +819,12 @@ enum VocabularyPass {
         // dictation asks in one go or the stage is not worth having.
         let words = Replacements.wordRanges(in: text)
         var taken = claimed.map(\.range)
-        var windows: [(span: Range<String.Index>, text: String, width: Int)] = []
+        var windows: [(span: Range<String.Index>, text: String, width: Int, start: Int)] = []
         for start in words.indices {
             for count in stride(from: widest, through: 1, by: -1)
             where start + count <= words.count {
                 let span = words[start].lowerBound..<words[start + count - 1].upperBound
-                windows.append((span, String(text[span]), count))
+                windows.append((span, String(text[span]), count, start))
             }
         }
         // What the terms are already spelled as. A window that *is* the term,
@@ -911,7 +911,7 @@ enum VocabularyPass {
             // of the two, and both numbers are logged: they are what says
             // whether the second ear is still earning its place.
             var perEar: [String: (score: Float, term: String)] = [:]
-            var best: (score: Float, term: String, ear: String, heard: String)?
+            var best: (score: Float, term: String, ear: String, heard: String, form: String)?
             for entry in sounds {
                 for (ear, heard) in ears {
                     // The form as this ear reads it, and the one a person
@@ -931,17 +931,44 @@ enum VocabularyPass {
                             perEar[ear] = (score, entry.term)
                         }
                         guard score >= floor, score > (best?.score ?? 0) else { continue }
-                        best = (score, entry.term, ear, heard)
+                        best = (score, entry.term, ear, heard, form)
                     }
                 }
             }
             guard let best else { continue }
+            taken.append(window.span)
+            guard Vocabulary.spans(of: best.term, in: window.text).isEmpty else {
+                Log.write("vocabulary sound: \"\(window.text)\" already holds \(best.term); not offered")
+                continue
+            }
+            // An edge word none of whose sounds match the term's is not part of
+            // the place: "on" in "on upstash". Writing over it would delete it.
+            var first = window.start, last = window.start + window.width - 1
+            var heard = best.heard
+            narrowing: while first < last {
+                for (from, to) in [(first + 1, last), (first, last - 1)] {
+                    let inner = String(text[words[from].lowerBound..<words[to].upperBound])
+                    guard let narrow = (best.ear == "espeak" ? rules : model)[inner], !narrow.isEmpty,
+                          Phonemes.distance(narrow, best.form) <= Phonemes.distance(heard, best.form)
+                    else { continue }
+                    (first, last, heard) = (from, to, narrow)
+                    continue narrowing
+                }
+                break
+            }
+            let span = words[first].lowerBound..<words[last].upperBound
+            let said = String(text[span])
+            let score = Phonemes.similarity(heard, best.form)
+            guard score >= floor else {
+                Log.write(String(format: "vocabulary sound: \"%@\" -> %@ is %.2f as \"%@\"; not offered",
+                                 window.text, best.term, score, said))
+                continue
+            }
             found.append(Part(
-                range: window.span, decoded: window.text,
-                other: Vocabulary.inflected(best.term, like: window.text),
+                range: span, decoded: said,
+                other: Vocabulary.inflected(best.term, like: said),
                 term: best.term, standing: .sound
             ))
-            taken.append(window.span)
             // What each ear said, always, not only under a switch. The two
             // are kept because they find different names, and which one
             // earned a proposal is the only way to keep measuring that.
@@ -949,8 +976,9 @@ enum VocabularyPass {
                 guard let mine = perEar[ear] else { return "\(ear) /\(ipa)/ —" }
                 return String(format: "%@ /%@/ %.2f %@", ear, ipa, mine.score, mine.term)
             }.joined(separator: "  ")
-            Log.write("vocabulary sound: \"\(window.text)\" -> \(best.term)"
-                + String(format: " %.2f by %@ — ", best.score, best.ear) + heardBy)
+            let trimmed = said == window.text ? "" : " (trimmed from \"\(window.text)\")"
+            Log.write("vocabulary sound: \"\(said)\" -> \(best.term)"
+                + String(format: " %.2f by %@", score, best.ear) + trimmed + " — " + heardBy)
         }
         return found.sorted { $0.range.lowerBound < $1.range.lowerBound }
     }

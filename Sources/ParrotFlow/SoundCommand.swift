@@ -35,6 +35,7 @@ enum SoundCommand {
         ("Praisy", "Preci", "pɹɛsi"),
         ("Upstash", "Upstash", nil),
         ("Kubernetes", "Kubernetes", nil),
+        ("esbuild", "esbuild", nil),
     ]
 
     private static let pairs: [(a: String, b: String, want: Float)] = [
@@ -100,6 +101,9 @@ enum SoundCommand {
          "We run it on Kubernetes now.", []),
         ("nor is one where the term comes first",
          "Ask Ghostty to open it.", []),
+        // "the" matches none of /ɛs/, and "build" alone is 0.54.
+        ("a place that reaches the floor only through an edge word",
+         "The build took four minutes.", []),
     ]
 
     static func run() async -> Int32 {
