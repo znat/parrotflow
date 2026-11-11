@@ -22,10 +22,8 @@
 # business downloading. Run it by hand after touching TermPortrait. Same note
 # as check-portrait.sh.
 #
-# The portrait cache is keyed by term and lives in Application Support, not in
-# PARROTFLOW_CONFIG_DIR, so a run here evicts the cached portrait of any term
-# of the same name on this machine. Nothing is misread — the fingerprint covers
-# every stored sentence — and the app rebuilds it once.
+# The portrait cache follows PARROTFLOW_CONFIG_DIR, so a run here never touches
+# the app's own.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN=""

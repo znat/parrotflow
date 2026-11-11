@@ -3804,9 +3804,13 @@ enum ConfigStore {
     /// that exports it permanently is a shell that quietly moves your config.
     static let overrideVariable = "PARROTFLOW_CONFIG_DIR"
 
+    static var isOverridden: Bool {
+        !(ProcessInfo.processInfo.environment[overrideVariable] ?? "")
+            .trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
     static var directory: URL {
-        if let overridden = ProcessInfo.processInfo.environment[overrideVariable],
-           !overridden.trimmingCharacters(in: .whitespaces).isEmpty {
+        if isOverridden, let overridden = ProcessInfo.processInfo.environment[overrideVariable] {
             return URL(
                 fileURLWithPath: (overridden as NSString).expandingTildeInPath,
                 isDirectory: true
