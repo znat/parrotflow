@@ -3,18 +3,18 @@
 #
 #   scripts/check-word-vector.sh [tolerance]
 #
-# Every threshold in the vocabulary plan was measured in Python, against these
-# weights through mlx-lm. This answers whether the Swift path computes the same
-# function: the token ids, the span the word covers, which tokens each side
-# takes, and the mean before it is normalised.
+# The Swift path runs its own copy of Qwen3's first 24 blocks. This answers
+# whether it computes the same function as mlx-lm's: the token ids, the span
+# the word covers, which tokens each side takes, the sink, the centre, and the
+# mean before it is normalised.
 #
 # tests/word-vector-cases.json holds six sentences and the first eight
 # components of each vector. Same weights, same runtime, so a disagreement is
 # Swift's packing and nothing else. Regenerate it with
 # scripts/word-vector-reference.py.
 #
-# Not in `make test`: it needs the 400 MB model, which CI has no business
-# downloading. Run it by hand after touching WordVectors.
+# Not in `make test`: it needs the 935 MB sentence model, which CI has no
+# business downloading. Run it by hand after touching WordVectors.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # The newer of the two, not release first. A stale release binary does not know
@@ -25,6 +25,10 @@ for candidate in "$ROOT/.build/release/ParrotFlow" "$ROOT/.build/debug/ParrotFlo
   if [ -z "$BIN" ] || [ "$candidate" -nt "$BIN" ]; then BIN="$candidate"; fi
 done
 [ -n "$BIN" ] || { echo "build first: swift build"; exit 1; }
+
+WORK="$(mktemp -d -t parrotflow-word-vector)"
+trap 'rm -rf "$WORK"' EXIT
+export PARROTFLOW_CONFIG_DIR="$WORK"
 
 TOLERANCE="${1:-0.01}"
 seen=0

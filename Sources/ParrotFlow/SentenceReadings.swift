@@ -184,6 +184,10 @@ actor SentenceReadings {
     /// Loaded into the model and switched off. See `SentenceReadings+Judge.swift`.
     var judge: Judge?
 
+    /// The first `WordVectors.layer` blocks, sharing the loaded weights. Built
+    /// with the model, so before any adapter. See `SentenceReadings+Vectors.swift`.
+    var states: Qwen3States?
+
     /// When a failed load may be tried again. A held `flock` on the model cache
     /// is the failure this exists for: another process is fetching, and the
     /// next dictation would otherwise never look again. Not a latch — but not
@@ -237,6 +241,11 @@ actor SentenceReadings {
         do {
             let built = try await task.value
             loaded = built
+            do {
+                states = try Qwen3States(directory: Self.cache.directory, sharing: built.model, layers: WordVectors.layer)
+            } catch {
+                Log.write("sentence readings: no word vectors — \(error.localizedDescription)")
+            }
             ModelDownloads.report(Self.download.id, .installed)
             return built
         } catch {

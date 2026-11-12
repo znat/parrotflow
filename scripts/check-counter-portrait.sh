@@ -18,7 +18,7 @@
 # A case with a fifth column names a stored row to remove before scoring it, so
 # a sentence is never compared with itself.
 #
-# Not in `make test`: it needs the 400 MB word-vector model, which CI has no
+# Not in `make test`: it needs the 935 MB sentence model, which CI has no
 # business downloading. Run it by hand after touching TermPortrait. Same note
 # as check-portrait.sh.
 #

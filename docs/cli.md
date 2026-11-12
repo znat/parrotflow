@@ -300,11 +300,11 @@ so a case file states the setup it assumes instead of inheriting this machine's.
   result. It is how a stage whose only contribution is a fact gets scored at
   all, and the first thing to reach for when a condition is not deciding what
   you expected. See [pipelines.md](pipelines.md#variables).
-- `--warm` waits for the word vectors and the slot model before the run. The
+- `--warm` waits for the sentence model and the slot model before the run. The
   sentence gate never makes a dictation wait, so in a one-shot run nothing has
   loaded them and the two tests that read the sentence are skipped every time —
   this is the only way to see them from the command line. Off by default: it is
-  about 600 MB of downloads, and `make test` must not need one. Only what the
+  about 1.2 GB of downloads, and `make test` must not need one. Only what the
   fixture's own pipeline reads: a fixture with `slot_gate: false` on its
   `vocabulary` step fetches no slot model, and one with no `vocabulary` step
   fetches neither.
@@ -664,7 +664,8 @@ $PF --slot-gap "<sentence>" <heard> <term> [--lang fr]     # what the slot says 
 
 The vocabulary pass proposes a rewrite from spelling and sound alone. The slot
 reads the sentence instead: mask the word, ask mmBERT-small for the ten words it
-expects there, and measure both readings against them with the word vectors.
+expects there, and measure both readings against them with the word vectors,
+the sentence model's states (see `--word-vector`).
 
 ```
 $PF --slot-gap "The old house looked ghostly in the fog." ghostly Ghostty
@@ -691,6 +692,24 @@ the English bench, and mmBERT-small covers 1,800 languages where ModernBERT is
 English-only. It is not cheaper — the same cache size, and 18 ms per pass
 against 11, because its head is five times wider. Multilingual is the whole
 reason for the swap.
+
+### The word vectors
+
+```sh
+$PF --word-vector "<sentence>" <word> [--around] [--all]   # one vector, first 8 numbers or all
+$PF --vector-centre <sentences.txt> <out.f32>              # the mean state the vectors subtract
+```
+
+The slot test and the term portraits compare vectors read from the sentence
+model, Qwen3-1.7B Base: its states after block 24 of 28, with `<|endoftext|>`
+put in front and never pooled, averaged over the word's tokens (or, with
+`--around`, every other token), minus a fixed centre, then normalised. The
+centre is `built-in/data/portrait-centre.f32`, the mean state of the 40
+invented sentences in `portrait-centre.txt` beside it.
+`--vector-centre built-in/data/portrait-centre.txt <out>` rebuilds it byte for
+byte; a new centre needs its sha256 in `WordVectors.centreSHA256`, and changes
+every portrait. `scripts/check-word-vector.sh` compares the Swift vectors with
+`scripts/word-vector-reference.py`, the same function through mlx-lm.
 
 ## Is this sentence mark real
 
@@ -730,9 +749,7 @@ boundary, with the mark it read and the milliseconds each decision took. A row
 may carry `"mark": "?"` where the left half does not end with the mark itself.
 An empty `"mark": ""` counts as no mark given: the mark is read off the left
 half.
-It loads the model once, so it is the only way to get a latency number;
-`--vectors` loads the word vectors as well, so the memory line describes the
-process the app runs.
+It loads the model once, so it is the only way to get a latency number.
 
 `--window` builds the prefix and the continuations and stops, as JSON. No model
 is loaded.

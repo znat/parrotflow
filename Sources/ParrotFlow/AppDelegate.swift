@@ -2488,9 +2488,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Every model the app will use, fetched at launch rather than on the
-    /// dictation that first wants one. About 2.1 GB on a default install:
-    /// Parakeet 461 MB, parrotflow-syrinx 283 MB, the word vectors 335 MB, the
-    /// boundary readings 935 MB, the sound model 81 MB.
+    /// dictation that first wants one. About 1.8 GB on a default install:
+    /// Parakeet 461 MB, parrotflow-syrinx 283 MB, the sentence model 935 MB
+    /// (boundaries and word vectors), the sound model 81 MB.
     ///
     /// Each of these used to arrive on first use, and each of them therefore
     /// had a window where the thing it powers was switched on and silently
@@ -2532,10 +2532,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             downloads.expect(SentenceReadings.judgeDownload)
         }
         downloads.expect(NeuralPhonemes.soundDownload)
-        downloads.expect(
-            WordVectors.download,
-            off: config.readsSentenceGate ? nil : ModelDownload.gateOff
-        )
 
         Task.detached(priority: .background) {
             // Speech first, on its own. Nothing can be transcribed until it
@@ -2598,11 +2594,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // on the one launch that installed them.
                 NeuralPhonemes.warmCache()
             }
-            // 335 MB, and only the two tests that read the sentence read
-            // them. Someone who switches both off should not pay for it.
-            if #available(macOS 14, *), config.readsSentenceGate {
-                Task.detached(priority: .background) { await WordVectors.shared.warm() }
-            }
         }
     }
 
@@ -2630,7 +2621,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if damaged.contains(SlotModel.download.id) { SlotModel.discardCache() }
             if damaged.contains(SentenceReadings.download.id) { SentenceReadings.discardCache() }
-            if damaged.contains(WordVectors.download.id) { WordVectors.discardCache() }
         }
         ModelDownloads.shared.retrying()
         // `SentenceReadings.warm` holds a failed load for five minutes, and
@@ -4487,7 +4477,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// **How much this is worth is not measured.** The mechanism is certain —
     /// the fingerprint changes here and the rebuild lands there — but the size
     /// is not. It cannot be measured from the CLI: `SentenceGate.settle` stands
-    /// aside whenever the word vectors are not loaded, and in a one-shot
+    /// aside whenever the sentence model is not loaded, and in a one-shot
     /// process they never are, so no `--pipeline` run reaches a portrait at
     /// all. The archive's 26 slow dictations of 957 arrive in bursts that look
     /// like a session of corrections, which is the reason to think this
@@ -4495,8 +4485,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///
     /// Only where a portrait will be read. `SentenceGate` is the only thing
     /// that reads one, so with `portrait: false` on the step — or the legacy
-    /// `gate_sentence: false` — this would fetch 335 MB of word vectors to
-    /// answer a question nobody asks.
+    /// `gate_sentence: false` — this would load the sentence model to answer
+    /// a question nobody asks.
     private func rebuildPortrait(for term: String) {
         guard config.readsPortraits else { return }
         guard #available(macOS 14, *) else { return }

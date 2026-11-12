@@ -1,11 +1,9 @@
+import CryptoKit
 import Foundation
-import MLX
-import MLXLLM
 import MLXLMCommon
-@preconcurrency import Tokenizers
 
-/// Qwen3-Embedding's per-token states, which is what the vocabulary stage
-/// compares.
+/// The vectors the vocabulary step compares: the sentence model's per-token
+/// states after block 24 of 28, pooled. `SentenceReadings.vector` computes them.
 ///
 /// Two vectors come out of the same forward pass. The **word** vector is the
 /// mean of the sub-token states of one word where it sits in the sentence. The
@@ -13,153 +11,38 @@ import MLXLMCommon
 /// unknown to the tokenizer by construction, so it has no static embedding of
 /// its own; these are the only vectors it has.
 ///
-/// Ollama cannot serve this. Its embed endpoint returns one pooled vector per
-/// text, and pooling loses the signal: on eight real proposals, 6 of 8 decided
-/// correctly from a word's own sub-token states, 4 of 8 from a one-word window,
-/// 2 of 8 from one vector per sentence.
-///
-/// Qwen and not ModernBERT. Eight models were scored on the same 59
-/// proposals; Qwen is the only one that never wrote a name over an ordinary
-/// word, at any threshold. ModernBERT's own vectors veto half the correct
-/// writes. 4-bit keeps the property and is 4.6x faster than fp32.
-@available(macOS 14, *)
-actor WordVectors {
+/// Three things make a causal LM's states usable here, each measured on the
+/// 24 portrait cases. `<|endoftext|>` goes in front and is never pooled: the
+/// model parks a huge-norm state on position 0, and without the prefix that is
+/// the sentence's first word. Block 24 and not the last: the last layer's
+/// spread is ten times narrower. And `centre` is subtracted before the vector
+/// is normalised. On a 348-row bench of real dictations this tied
+/// Qwen3-Embedding 0.6B, AUC 0.867 against 0.869, so that model is no longer
+/// downloaded.
+enum WordVectors {
 
-    static let shared = WordVectors()
+    /// Blocks run before the states are read.
+    static let layer = 24
 
-    /// The row the setup screen draws for it.
-    static let download = ModelDownload(
-        id: "word-vectors", name: "Qwen3 Embedding 0.6B", megabytes: 335, peak: 335,
-        group: .language, blocking: false,
-        costOfFailure: "the sentence gate stands aside"
-    )
-
-    /// The cache and its download. The file list is not the whole repository:
-    /// `model.safetensors.index.json` is absent from it, and listing a file
-    /// that is not there fails the fetch on `unlisted`.
-    static let cache = MLXModelCache(
-        repository: "mlx-community/Qwen3-Embedding-0.6B-4bit-DWQ",
-        revision: "6c3ae70858513f1a78e9cdca3cae330d9075cd2a",
-        files: [
-            "config.json",
-            "model.safetensors",
-            "tokenizer.json",
-            "tokenizer_config.json",
-            "special_tokens_map.json",
-            "added_tokens.json",
-            "vocab.json",
-            "merges.txt",
-        ],
-        directory: AppVariant.supportDirectory
-            .appendingPathComponent("models/qwen3-embedding-0.6b-4bit", isDirectory: true),
-        lockURL: AppVariant.supportDirectory
-            .appendingPathComponent("models/qwen3-embedding.lock"),
-        label: "word vectors",
-        downloadID: download.id
-    )
-
-    static var directory: URL { cache.directory }
+    /// `<|endoftext|>` in the Qwen3 tokenizer.
+    static let sink = 151_643
 
     enum Failure: LocalizedError {
-        case notQwen(String)
         case spanNotFound(word: String, in: String)
+        case noStates
+        case centre(String)
 
         var errorDescription: String? {
             switch self {
-            case .notQwen(let kind):
-                return "the word-vector model loaded as \(kind), not Qwen3"
             case .spanNotFound(let word, let sentence):
                 return "\"\(word)\" has no clean token span in \"\(sentence)\""
+            case .noStates:
+                return "the sentence model's states could not be read"
+            case .centre(let why):
+                return "the vector centre \(why)"
             }
         }
     }
-
-    static var isCached: Bool { cache.isCached }
-
-    private var loaded: ModelContext?
-
-    /// The fetch in flight, if any. Actor isolation stops a torn read of
-    /// `loaded`, not two callers both finding it nil across the same `await`.
-    private var loading: Task<ModelContext, Error>?
-
-    /// True once the weights are in memory.
-    ///
-    /// The gate asks before it runs. A dictation must never wait on a 400 MB
-    /// download and an MLX warm-up: the first one cost about twenty seconds
-    /// with the pill on screen, which reads as the app having hung.
-    var isLoaded: Bool { loaded != nil }
-
-    /// Off in a one-shot command. It exits before a load could be used, and
-    /// MLX traps when the process exits under a load still running.
-    nonisolated(unsafe) static var warmsInBackground = true
-
-    /// Starts the load if nothing is doing it, and returns at once.
-    func warm() {
-        guard Self.warmsInBackground, loaded == nil, loading == nil else { return }
-        Task { [weak self] in
-            do { try await self?.prepare() } catch {
-                Log.write("word vectors: \(error.localizedDescription);"
-                    + " the sentence gate stands aside until they load")
-            }
-        }
-    }
-
-    /// Downloads and loads, or does nothing if it is already loaded.
-    ///
-    /// `progress` gets a label shaped like "word vectors 43%", already
-    /// de-duplicated. `ModelContext` is not `Sendable`, so it never leaves this
-    /// actor — callers get vectors, not the model.
-    func prepare(progress: (@Sendable (String) -> Void)? = nil) async throws {
-        _ = try await context(progress: progress)
-    }
-
-    private func context(
-        progress: (@Sendable (String) -> Void)? = nil
-    ) async throws -> ModelContext {
-        if let loaded { return loaded }
-        if let loading { return try await loading.value }
-
-        let task = Task<ModelContext, Error> { try await Self.build(progress: progress) }
-        loading = task
-        defer { loading = nil }
-        do {
-            let built = try await task.value
-            loaded = built
-            ModelDownloads.report(Self.download.id, .installed)
-            return built
-        } catch {
-            ModelDownloads.report(
-                Self.download.id,
-                .failed(ModelDownloads.failure(error, needs: Self.download.peakLabel))
-            )
-            throw error
-        }
-    }
-
-    /// Deletes the cache, so the next `prepare` fetches it again. `build`
-    /// skips the fetch whenever `isCached` is true, weights that load as the
-    /// wrong model included.
-    static func discardCache() {
-        try? FileManager.default.removeItem(at: directory)
-    }
-
-    private static func build(
-        progress: (@Sendable (String) -> Void)?
-    ) async throws -> ModelContext {
-        try await cache.ensure(progress: progress)
-        // The bytes are here and the model is not. A 4-bit 0.6B takes a couple
-        // of seconds to come up and the sentence gate stands aside for all of
-        // it — see `SentenceGate.settle`.
-        ModelDownloads.report(download.id, .loading)
-        let context = try await loadModel(from: cache.directory, using: FolderTokenizer())
-        guard context.model is Qwen3Model else {
-            throw Failure.notQwen(String(describing: type(of: context.model)))
-        }
-        MLXModelCache.limitBufferPool()
-        return context
-    }
-
-    // MARK: - the two vectors
 
     /// Which side of the slot a vector is taken from.
     enum Side {
@@ -169,38 +52,36 @@ actor WordVectors {
         case around
     }
 
-    /// The mean of one side's token states, L2-normalised.
-    ///
-    /// `word` must appear in `sentence`; the first occurrence is used.
-    /// The tokens of the last `vector` call, for `--word-vector` to print.
-    private(set) var lastPicked: [Int] = []
-    private(set) var lastCount = 0
+    // MARK: - the centre
 
-    func vector(_ side: Side, of word: String, in sentence: String) async throws -> [Float] {
-        let context = try await context()
-        guard let model = context.model as? Qwen3Model else {
-            throw Failure.notQwen(String(describing: type(of: context.model)))
-        }
-        let ids = context.tokenizer.encode(text: sentence, addSpecialTokens: false)
-        guard let span = Self.span(of: word, in: sentence, using: context.tokenizer, ids: ids)
-        else { throw Failure.spanNotFound(word: word, in: sentence) }
+    /// The mean state of the 40 invented sentences in
+    /// built-in/data/portrait-centre.txt, the centre the bench measured.
+    /// `--vector-centre` rebuilds it byte for byte.
+    static let centreSHA256 = "183aa5c5fe7c388a36246c6d971fd6c32080102a4ffe59e677d7d18a3603f582"
 
-        let picked: [Int]
-        switch side {
-        case .word:   picked = Array(span)
-        case .around: picked = (0 ..< ids.count).filter { !span.contains($0) }
-        }
-        guard !picked.isEmpty else {
-            throw Failure.spanNotFound(word: word, in: sentence)
-        }
-        lastPicked = picked
-        lastCount = ids.count
+    /// Part of the portrait cache's name, so a new centre rebuilds every
+    /// portrait.
+    static var centreTag: String { String(centreSHA256.prefix(8)) }
 
-        let states = model.model(MLXArray(ids.map { Int32($0) }, [1, ids.count]))
-        let mean = states[0, MLXArray(picked.map { Int32($0) })].mean(axis: 0)
-        let unit = mean / MLX.sqrt((mean * mean).sum())
-        unit.eval()
-        return unit.asType(.float32).asArray(Float.self)
+    static let centre: Result<[Float], Error> = Result {
+        let data = try Data(contentsOf: centreURL)
+        let got = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard got == centreSHA256 else { throw Failure.centre("at \(centreURL.path) fails its sha256") }
+        return data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+    }
+
+    static var centreURL: URL {
+        let name = "portrait-centre.f32"
+        if !Permissions.isRunningFromBuildDirectory,
+           let bundled = Bundle.main.resourceURL?.appendingPathComponent(name),
+           FileManager.default.fileExists(atPath: bundled.path) {
+            return bundled
+        }
+        return URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("built-in/data/\(name)")
     }
 
     /// Cosine between two unit vectors of the same length.
@@ -225,7 +106,7 @@ actor WordVectors {
     /// Refused rather than guessed if the decoded text does not reproduce the
     /// sentence: a span read off a text the tokenizer did not write would pick
     /// the wrong states silently.
-    private static func span(
+    static func span(
         of word: String, in sentence: String, using tokenizer: any MLXLMCommon.Tokenizer,
         ids: [Int]
     ) -> Range<Int>? {
@@ -245,5 +126,4 @@ actor WordVectors {
         guard let first = covering.first, let last = covering.last else { return nil }
         return first ..< (last + 1)
     }
-
 }

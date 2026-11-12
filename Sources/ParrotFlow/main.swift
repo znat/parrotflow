@@ -357,9 +357,7 @@ if let at = arguments.firstIndex(of: "--sentence-probe") {
             arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
         }
         guard JudgeCheckCommand.preload(judgeAdapter) else { exit(1) }
-        exit(SentenceProbeCommand.bench(
-            cases: arguments[bench + 1], out: out, vectors: arguments.contains("--vectors")
-        ))
+        exit(SentenceProbeCommand.bench(cases: arguments[bench + 1], out: out))
     }
     // Only `--window` is taken as an option, and only the first one.
     // Everything else is transcript, including a half that starts with a dash.
@@ -377,7 +375,7 @@ if let at = arguments.firstIndex(of: "--sentence-probe") {
     guard halves.count == 2 else {
         print("usage: ParrotFlow --sentence-probe [--window] \"<left half>\" \"<right half>\"")
         print("       ParrotFlow --sentence-probe --bench <cases.json>"
-              + " [--out <scores.json>] [--vectors]")
+              + " [--out <scores.json>]")
         exit(2)
     }
     if window {
@@ -880,16 +878,29 @@ if let index = arguments.firstIndex(of: "--word-vector") {
         exit(1)
     }
     guard arguments.indices.contains(index + 2) else {
-        print("usage: ParrotFlow --word-vector \"<sentence>\" <word> [--around]")
+        print("usage: ParrotFlow --word-vector \"<sentence>\" <word> [--around] [--all]")
         exit(2)
     }
     exit(
         WordVectorCommand.run(
             sentence: arguments[index + 1],
             word: arguments[index + 2],
-            around: arguments.contains("--around")
+            around: arguments.contains("--around"),
+            all: arguments.contains("--all")
         )
     )
+}
+
+if let index = arguments.firstIndex(of: "--vector-centre") {
+    guard #available(macOS 14, *) else {
+        print("✗ word vectors need macOS 14 or later")
+        exit(1)
+    }
+    guard arguments.indices.contains(index + 2) else {
+        print("usage: ParrotFlow --vector-centre <sentences.txt> <out.f32>")
+        exit(2)
+    }
+    exit(WordVectorCommand.centre(from: arguments[index + 1], to: arguments[index + 2]))
 }
 
 if let index = arguments.firstIndex(of: "--tag") {

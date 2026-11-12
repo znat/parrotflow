@@ -447,15 +447,18 @@ itself left out. Every sentence you correct a term *out* of is kept there too,
 as a counter-example, and one of those gives the term a second average. Then a
 new sentence is written when it sits closer to the first than to the second,
 and refused when it sits closer to the second. There is no threshold to set:
-the two are compared directly, and a difference under 0.01 says nothing either
-way.
+the two are compared directly, and a difference under 0.032 says nothing either
+way. The sentences are read by the sentence model, the same Qwen3-1.7B that
+reads the boundaries: its states after block 24, averaged over every word but
+the term's.
 
 This is what separates "how this is a better stack for us" from "BetterStack
 paged me again at three": both look like sentences BetterStack lives in, and
 only the first also looks like the ones it was taken out of. Measured on 20
-held-out sentences
-over four terms: 20 right, 0 wrong, 0 quiet, where the floor rule that came
-before it scores 17 / 2 / 1. A term with no counter-example at all keeps that
+held-out sentences over four terms: 18 right, 0 wrong, 2 quiet, where the
+floor rule that came before it scores 16 / 3 / 1. Qwen3-Embedding, which read
+them before, scored 20 / 0 / 0 and 17 / 2 / 1 here; on 348 rows of real
+dictation the two tie (AUC 0.867 against 0.869). A term with no counter-example at all keeps that
 floor rule, and the floor needs three uses: it is read off each use scored
 against the others, so there have to be others. So a term with one use and no
 counter says nothing until it gets either a counter or a third use.

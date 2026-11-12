@@ -96,7 +96,6 @@ enum PipelineCommand {
         allowPrompts: Bool = true, showVars: Bool = false, warm: Bool = false,
         judgeAdapter: String? = nil
     ) -> Int32 {
-        WordVectors.warmsInBackground = false
         let named = (app ?? "").trimmingCharacters(in: .whitespaces)
         let front = named.isEmpty ? nil : Pipeline.App(name: named, bundleID: "")
         let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
@@ -175,7 +174,7 @@ enum PipelineCommand {
         )
 
         // `--warm`. The sentence gate never makes a dictation wait, so in a
-        // one-shot run nothing has loaded the 400 MB word vectors and the two
+        // one-shot run nothing has loaded the sentence model and the two
         // tests that read the sentence are skipped every time. This is the
         // only way to see them from the command line. Off by default: it is a
         // download, and `make test` must not need one.
@@ -191,11 +190,6 @@ enum PipelineCommand {
                 // Only what the pipeline's own steps will read. A fixture that
                 // switches a gate off has nothing to do with these weights, and
                 // `--warm` is a download.
-                if config.readsSentenceGate {
-                    do { try await WordVectors.shared.prepare() } catch {
-                        found.append("word vectors — \(error.localizedDescription)")
-                    }
-                }
                 if config.readsSlots {
                     do { _ = try await SlotModel.shared.prepare() } catch {
                         found.append("slot model — \(error.localizedDescription)")
@@ -208,7 +202,8 @@ enum PipelineCommand {
                 }
                 // Only for a pipeline that reads them. It is 935 MB, and a
                 // fixture that does not has nothing to read them with.
-                if pipeline.stages.contains(.contextSpelling) || config.readsReadings {
+                if pipeline.stages.contains(.contextSpelling) || config.readsReadings
+                    || config.readsSentenceGate {
                     do { try await SentenceReadings.shared.prepare() } catch {
                         found.append("sentence readings — \(error.localizedDescription)")
                     }

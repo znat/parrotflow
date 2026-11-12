@@ -392,7 +392,8 @@ Both on by default, and each off is a path the stage already has.
   taken back out. It is what the stage does today for a term with no
   counter-example and fewer than three confirmed uses.
 
-Both off and neither model is fetched. `--check-config` prints one line per
+Both off and the slot model is not fetched. The sentence model still is
+when boundaries or context spelling read it. `--check-config` prints one line per
 `vocabulary` step, carrying the step's floors and its two switches — the same
 switches that decide whether each model is downloaded:
 

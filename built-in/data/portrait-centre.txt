@@ -1,0 +1,40 @@
+Can you send me the slides before the meeting tomorrow?
+The build failed again because the cache was stale.
+We should probably move the standup to ten thirty.
+My sister is coming to visit next weekend with her kids.
+The coffee machine on the third floor is broken again.
+I think the new design looks a lot cleaner than the old one.
+Please review the pull request when you have a minute.
+The train was delayed by almost forty minutes this morning.
+Let's grab lunch at the Thai place around the corner.
+The database migration took longer than we expected.
+She finished the marathon in just under four hours.
+Remind me to call the dentist on Monday.
+The quarterly numbers look better than last year.
+I left my umbrella at the office, so I got soaked.
+We need to rotate the API keys before the audit.
+He spent the whole afternoon debugging a race condition.
+The garden needs watering if it does not rain tonight.
+Our flight to Lisbon leaves at seven in the evening.
+The tests pass locally but fail on the CI runner.
+I really enjoyed the book you lent me last month.
+Could you double check the invoice before we send it?
+The kids want pizza for dinner again.
+The server ran out of disk space overnight.
+We are hiring two more engineers for the platform team.
+My laptop battery barely lasts three hours now.
+The museum is closed on Tuesdays during the winter.
+Add a retry with exponential backoff to the upload step.
+I will be out of office from Thursday to Monday.
+The soup needs a little more salt and some pepper.
+Our team shipped the new onboarding flow last week.
+The meeting notes are in the shared folder.
+I switched to a standing desk and my back feels better.
+The deploy went out without any errors this time.
+We watched an old movie and fell asleep halfway through.
+The customer asked for a refund on the annual plan.
+Turn off the lights in the kitchen before you leave.
+The memory usage keeps growing after every request.
+Let me know if you need anything else from me.
+The concert tickets sold out in about ten minutes.
+I rewrote the parser so it handles nested quotes.

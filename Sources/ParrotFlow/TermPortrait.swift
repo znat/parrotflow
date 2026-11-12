@@ -142,10 +142,13 @@ actor TermPortrait {
     /// `I deploy my app on Versal` from `I love visiting the Versailles Castle`
     /// — 1.001 against 0.690. Neither pair moves the slot test at all.
     ///
-    /// 0.04 on the fourth dictation: 6 of 11 overwrites refused, 1 of 13
-    /// correct writes lost. Chosen on that set, which was the last one held
-    /// out, so it is a number to re-measure and not one to trust.
-    static let refusal = 0.04
+    /// 0.04 on the fourth dictation, with Qwen3-Embedding: 6 of 11 overwrites
+    /// refused, 1 of 13 correct writes lost. Chosen on that set, which was the
+    /// last one held out, so it is a number to re-measure and not one to trust.
+    /// With the sentence model's states the decision gap spreads 3.21x wider
+    /// on the fit half of a 348-row bench of real dictations, so this and
+    /// `band` are the old values times 3.21.
+    static let refusal = 0.1284
 
     /// How many counter-examples a term needs before the comparison replaces
     /// the floor.
@@ -161,8 +164,9 @@ actor TermPortrait {
     /// A hedge, not a fix. Measured on the 20 held-out cases: it removes no
     /// error at any width up to 0.05, and every width above 0.01 starts turning
     /// correct decisions quiet — the two tightest correct margins are ±0.017.
-    /// So 0.01 is the widest band that costs nothing.
-    static let band = 0.01
+    /// So 0.01 was the widest band that cost nothing, with Qwen3-Embedding.
+    /// Rescaled like `refusal`.
+    static let band = 0.0321
 
     struct Summary: Codable, Equatable {
         let centre: [Float]
@@ -197,7 +201,9 @@ actor TermPortrait {
     /// so a check script never rewrites the app's own cache.
     private static var cacheURL: URL {
         (ConfigStore.isOverridden ? ConfigStore.directory : AppVariant.supportDirectory)
-            .appendingPathComponent("portraits-qwen3-embedding-0.6b-4bit.json")
+            .appendingPathComponent(
+                "portraits-qwen3-1.7b-base-4bit-l\(WordVectors.layer)-\(WordVectors.centreTag).json"
+            )
     }
 
     // MARK: - the answer
@@ -245,7 +251,7 @@ actor TermPortrait {
         let near = Self.context(
             of: span, in: sentence, cutting: Self.rivals(of: term, in: TermUses.load()[term] ?? [])
         ) ?? sentence
-        let vector = try await WordVectors.shared.vector(.around, of: span, in: near)
+        let vector = try await SentenceReadings.shared.vector(.around, of: span, in: near)
         let own = WordVectors.cosine(vector, summary.centre) / summary.tightness
 
         // A counter centre built from fewer than `floorMinimum` rows replaces
@@ -347,7 +353,7 @@ actor TermPortrait {
         let stored = TermUses.load()
         let rivals = Self.rivals(of: members, in: stored)
         let near = Self.context(of: span, in: sentence, cutting: rivals) ?? sentence
-        let vector = try await WordVectors.shared.vector(.around, of: span, in: near)
+        let vector = try await SentenceReadings.shared.vector(.around, of: span, in: near)
 
         var standing: [Standing] = []
         var candidates: [SoundGroup.Candidate] = []
@@ -447,7 +453,7 @@ actor TermPortrait {
             guard let near = Self.context(of: use.span, in: use.said, cutting: rivals) else {
                 continue
             }
-            vectors.append(try await WordVectors.shared.vector(.around, of: use.span, in: near))
+            vectors.append(try await SentenceReadings.shared.vector(.around, of: use.span, in: near))
         }
         guard !vectors.isEmpty else { return nil }
         let (middle, tightness) = Self.middle(of: vectors)
@@ -495,7 +501,7 @@ actor TermPortrait {
             guard let near = Self.context(of: row.span, in: row.said, cutting: rivals) else {
                 continue
             }
-            vectors.append(try await WordVectors.shared.vector(.around, of: row.span, in: near))
+            vectors.append(try await SentenceReadings.shared.vector(.around, of: row.span, in: near))
         }
         guard !vectors.isEmpty else { return nil }
         let (centre, tightness) = Self.middle(of: vectors)
@@ -656,7 +662,7 @@ actor TermPortrait {
         // the dictation that names the term while it is still running. Without
         // this the dictation waits for a full build anyway, and the machine
         // does the work twice. Same shape as `Transcriber.loadingModels` and
-        // `WordVectors.loading`.
+        // `SentenceReadings.loading`.
         //
         // Keyed on the fingerprint too, because a build in flight for older
         // uses is the wrong answer for this caller — another correction may
@@ -691,7 +697,7 @@ actor TermPortrait {
                 continue
             }
             vectors.append(
-                try await WordVectors.shared.vector(.around, of: use.span, in: near)
+                try await SentenceReadings.shared.vector(.around, of: use.span, in: near)
             )
         }
         guard vectors.count >= minimum else { throw Thin(term: term, left: vectors.count) }
@@ -713,7 +719,7 @@ actor TermPortrait {
                     continue
                 }
                 against.append(
-                    try await WordVectors.shared.vector(.around, of: use.span, in: near)
+                    try await SentenceReadings.shared.vector(.around, of: use.span, in: near)
                 )
             }
             let (middleOf, spread) = middle(of: against)

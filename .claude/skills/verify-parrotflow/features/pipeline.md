@@ -70,14 +70,10 @@ Preconditions:
   the release app's phoneme cache, when a word is not cached yet. No env var
   redirects it. It never downloads; it only loads the model from
   `~/.cache/fluidaudio/Models/kokoro`.
-- The vocabulary stage asks the word vectors to load in the background, then
-  logs `sentence gate: the word vectors are not loaded yet; skipped`. That is
-  normal for a one-shot run. `--warm` makes it wait, and downloads what is
-  missing, so `pf.sh` refuses it. The background load also downloads
-  (about 400 MB) when the model is missing, and the process may exit halfway.
-  Before a run without `--no-prompts`, check that
-  `~/Library/Application Support/ParrotFlow/models/qwen3-embedding-0.6b-4bit`
-  exists. If it does not, use `--no-prompts` or ask the user.
+- The vocabulary stage logs `sentence gate: the sentence model is not loaded
+  yet; skipped`. That is normal for a one-shot run: nothing loads it in the
+  background. `--warm` makes it wait, and downloads what is missing, so
+  `pf.sh` refuses it.
 - The binary loads the config dir at start, and the stage reads `voice/` and
   `vocabulary-uses.yaml` from it. Without `PARROTFLOW_CONFIG_DIR` that is the
   live `~/.config/parrotflow/`, and the load rewrites its

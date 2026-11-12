@@ -198,6 +198,8 @@ after the same backup. See [cli.md](cli.md#--upgrade-config).
 | Log | `~/Library/Logs/ParrotFlow.log` — off with `logging.text: false` |
 | The built-in transforms | `~/.config/parrotflow/transforms/built-in/` — refreshed from the app on every launch, not yours to edit in place |
 | Voice prompts | `~/.config/parrotflow/voice/<name>.md` — yours, replacing the built-in; the built-in copies are in `voice/built-in/`. See [Prompts](#prompts) |
+| Models | `~/Library/Application Support/ParrotFlow/models/` — `ParrotFlow Dev/models/` for the dev build |
+| Term portraits | `~/Library/Application Support/ParrotFlow/portraits-<model>-<layer>-<centre>.json` — a cache, rebuilt from `vocabulary-uses.yaml` |
 
 The menu bar item shows the current state and offers *Open Recordings
 Folder* — the wavs, if `logging.audio` is on, and `trace.jsonl` — *Settings*,
@@ -628,7 +630,8 @@ transcription:
 `lowercase_refused` are also keys here, all on by default. They are not
 everyday settings: they exist so a bench can switch off one half of the pass
 and score the other, which is why `built-in/config.example.yaml` does not write
-them out. `slot_gate: false` downloads nothing.
+them out. `slot_gate: false` downloads nothing. The portrait reads its vectors
+from the sentence model, so `portrait: true` loads that model.
 
 **`term_judge: true` is experimental and off by default.** The term judge, a
 20 MB adapter on the sentence model, answers each place the word lists leave

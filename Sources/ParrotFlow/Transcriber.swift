@@ -629,15 +629,12 @@ actor Transcriber {
         // downloads at once halve the bandwidth of the one somebody is
         // watching.
         //
-        // The vocabulary gate's two models, in any language: mmBERT-small
-        // answers in French and so do the word vectors.
+        // The vocabulary gate's slot model, in any language: mmBERT-small
+        // answers in French.
         //
         // Fetched at launch too. This is the retry: a fetch that failed clears
         // itself, and the next dictation tries again.
         if config.readsSlots { warmSlotModel() }
-        if config.readsSentenceGate, #available(macOS 14, *) {
-            Task { await WordVectors.shared.warm() }
-        }
 
         // 935 MB and a 2s load, and a dictation never waits for either.
         // Fetched only where something reads it.

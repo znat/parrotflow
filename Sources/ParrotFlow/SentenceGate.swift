@@ -58,12 +58,12 @@ enum SentenceGate {
     ) async -> Settled {
         var changes = changes
         guard slot || portrait else { return (settled, changes) }
-        // Never on the dictation's time. The word vectors are 400 MB and the
+        // Never on the dictation's time. The sentence model is 935 MB and the
         // first MLX call warms Metal; waiting for that with the pill on screen
-        // reads as the app having hung, which is what it did.
-        guard await WordVectors.shared.isLoaded else {
-            await WordVectors.shared.warm()
-            Log.write("sentence gate: the word vectors are not loaded yet; skipped")
+        // reads as the app having hung, which is what it did. The transcriber
+        // warms it.
+        guard await SentenceReadings.shared.isLoaded else {
+            Log.write("sentence gate: the sentence model is not loaded yet; skipped")
             return (settled, changes)
         }
         // Only the slot half reads it. With that half off the portrait runs on

@@ -3711,7 +3711,7 @@ struct Config: Decodable, Equatable {
     /// One predicate, because several places warm the 935 MB model and a
     /// warm that disagrees with the config fetches weights nothing will read.
     var readsSentenceModel: Bool {
-        transcription.contextSpelling.enabled || readsReadings || judgesTerms
+        transcription.contextSpelling.enabled || readsReadings || judgesTerms || readsSentenceGate
     }
 
     /// Whether a `vocabulary` step asks the term judge — see `TermJudge`.
@@ -3759,8 +3759,8 @@ struct Config: Decodable, Equatable {
         transforms.contains { $0.parse != .off }
     }
 
-    /// Whether anything will read the 400 MB word vectors. Both tests that
-    /// read the sentence need them, so either switch keeps them.
+    /// Whether anything will read the word vectors. Both tests that read the
+    /// sentence need them, so either switch keeps them.
     var readsSentenceGate: Bool {
         gatesSentence
             && vocabularySteps.contains {

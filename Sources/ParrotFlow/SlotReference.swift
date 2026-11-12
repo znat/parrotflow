@@ -9,7 +9,8 @@ import Foundation
 /// answers. Only the sentence separates them.
 ///
 /// This asks mmBERT-small for the ten words it expects in the slot, then
-/// measures both readings against them with `WordVectors`. Negative means the
+/// measures both readings against them with `WordVectors`, the sentence
+/// model's states. Negative means the
 /// heard word fits better.
 ///
 /// **mmBERT-small and not ModernBERT.** ModernBERT is English-only, which was
@@ -113,7 +114,7 @@ enum SlotReference {
 
         var sum = [Double](repeating: 0, count: 0)
         for word in words {
-            let vector = try await WordVectors.shared.vector(
+            let vector = try await SentenceReadings.shared.vector(
                 .word, of: word, in: sentence(left: left, word: word, right: right)
             )
             if sum.isEmpty { sum = [Double](repeating: 0, count: vector.count) }
@@ -124,10 +125,10 @@ enum SlotReference {
         guard length > 0 else { return 0 }
         let centre = sum.map { Float($0 / length) }
 
-        let ofTerm = try await WordVectors.shared.vector(
+        let ofTerm = try await SentenceReadings.shared.vector(
             .word, of: term, in: sentence(left: left, word: term, right: right)
         )
-        let ofHeard = try await WordVectors.shared.vector(
+        let ofHeard = try await SentenceReadings.shared.vector(
             .word, of: heard, in: sentence(left: left, word: heard, right: right)
         )
         return WordVectors.cosine(ofTerm, centre) - WordVectors.cosine(ofHeard, centre)
