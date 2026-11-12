@@ -2056,12 +2056,14 @@ struct Config: Decodable, Equatable {
                 )
                 options.caps = try c.decodeIfPresent(VocabularyPass.Caps.self, forKey: .caps)
                 options.termJudge = try c.decodeIfPresent(Bool.self, forKey: .termJudge)
+                options.judgeWrite = try PipelineEntry.judgeCutoff(
+                    from: c, at: .termJudgeWrite, named: "transcription.vocabulary.term_judge_write"
+                )
+                options.judgeLeave = try PipelineEntry.judgeCutoff(
+                    from: c, at: .termJudgeLeave, named: "transcription.vocabulary.term_judge_leave"
+                )
                 options.judgePrompt = try PipelineEntry.judgePrompt(
                     from: c, at: .termJudgePrompt, named: "transcription.vocabulary.term_judge_prompt"
-                )
-                (options.judgeWrite, options.judgeLeave) = try PipelineEntry.judgeCutoffs(
-                    from: c, write: .termJudgeWrite, leave: .termJudgeLeave,
-                    format: options.judgePrompt, named: "transcription.vocabulary.term_judge"
                 )
                 options.judgeAdapter = try PipelineEntry.judgeAdapter(from: c, at: .termJudgeAdapter)
                 // Same range and the same refusal as the old home: a sound
@@ -2299,12 +2301,14 @@ struct Config: Decodable, Equatable {
                         from: c, at: .slotFloor,
                         named: "pipeline.vocabulary.slot_floor")
                     vocabulary.termJudge = try c.decodeIfPresent(Bool.self, forKey: .termJudge)
+                    vocabulary.judgeWrite = try Self.judgeCutoff(
+                        from: c, at: .termJudgeWrite, named: "pipeline.vocabulary.term_judge_write"
+                    )
+                    vocabulary.judgeLeave = try Self.judgeCutoff(
+                        from: c, at: .termJudgeLeave, named: "pipeline.vocabulary.term_judge_leave"
+                    )
                     vocabulary.judgePrompt = try Self.judgePrompt(
                         from: c, at: .termJudgePrompt, named: "pipeline.vocabulary.term_judge_prompt"
-                    )
-                    (vocabulary.judgeWrite, vocabulary.judgeLeave) = try Self.judgeCutoffs(
-                        from: c, write: .termJudgeWrite, leave: .termJudgeLeave,
-                        format: vocabulary.judgePrompt, named: "pipeline.vocabulary.term_judge"
                     )
                     vocabulary.judgeAdapter = try Self.judgeAdapter(from: c, at: .termJudgeAdapter)
                     // Two spellings, `review: false` and `review: <model>`,
@@ -2340,26 +2344,19 @@ struct Config: Decodable, Equatable {
                 ]),
             ]
 
-            /// `term_judge_write:` and `term_judge_leave:`, each nil when not
-            /// written. A half written alone is checked against the default
-            /// of `format` for the other.
-            static func judgeCutoffs<K: CodingKey>(
-                from c: KeyedDecodingContainer<K>, write: K, leave: K,
-                format: TermJudge.Format?, named key: String
-            ) throws -> (write: Double?, leave: Double?) {
-                let writes = try c.decodeIfPresent(Double.self, forKey: write)
-                let leaves = try c.decodeIfPresent(Double.self, forKey: leave)
-                guard writes != nil || leaves != nil else { return (nil, nil) }
-                let base = TermJudge.Cutoffs.defaults(for: format ?? .v1)
-                let w = writes ?? base.write
-                let l = leaves ?? base.leave
-                guard (0...1).contains(w), (0...1).contains(l), l <= w else {
+            /// `term_judge_write:` or `term_judge_leave:`, nil when not written.
+            /// Only its range is checked here. The pair is checked once the
+            /// step's prompt is known, by `Pipeline.validate()`.
+            static func judgeCutoff<K: CodingKey>(
+                from c: KeyedDecodingContainer<K>, at coded: K, named key: String
+            ) throws -> Double? {
+                guard let written = try c.decodeIfPresent(Double.self, forKey: coded) else { return nil }
+                guard (0...1).contains(written) else {
                     throw ConfigError.invalidValue(
-                        key: "\(key)_write and \(key)_leave", value: "\(w) and \(l)",
-                        expected: "two P(yes) from 0 to 1, the leave cut-off at or below the write one"
+                        key: key, value: "\(written)", expected: "a P(yes) from 0 to 1"
                     )
                 }
-                return (writes, leaves)
+                return written
             }
 
             /// `term_judge_adapter:`, `~` expanded. Nil when not written or blank.
@@ -3495,7 +3492,7 @@ struct Config: Decodable, Equatable {
         // retired prompt-file spelling — would stop firing the moment the step
         // it was written on stopped surviving to here.
         let written = transcription.pipeline ?? pipeline
-        for problem in Set(pipeline.validate() + written.validate()).sorted() {
+        for problem in Set(pipeline.validate() + written.validate() + pipeline.crossedCutoffs()).sorted() {
             found.append("pipeline: \(problem)")
         }
         for step in pipeline.steps where step.stage == .transform {

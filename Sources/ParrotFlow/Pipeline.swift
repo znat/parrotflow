@@ -152,13 +152,27 @@ struct Pipeline: Equatable, Codable {
         /// the download, `~` expanded.
         var judgeAdapter: String?
 
-        /// The written cut-offs, and the prompt's defaults for the rest.
-        /// A leave written beside one prompt can meet a lower write default
-        /// from the other prompt's block, so it is held at the write.
-        var judgeCutoffs: TermJudge.Cutoffs {
+        /// The written cut-offs, and the step's prompt defaults for the rest.
+        private var effectiveCutoffs: (write: Double, leave: Double) {
             let base = TermJudge.Cutoffs.defaults(for: judgePrompt ?? .v1)
-            let write = judgeWrite ?? base.write
-            return TermJudge.Cutoffs(write: write, leave: min(judgeLeave ?? base.leave, write))
+            return (judgeWrite ?? base.write, judgeLeave ?? base.leave)
+        }
+
+        /// What `Pipeline.validate()` says when the pair crosses, nil when it does not.
+        var crossedCutoffs: String? {
+            let (write, leave) = effectiveCutoffs
+            guard leave > write else { return nil }
+            return "term_judge_leave \(leave) is above term_judge_write \(write)"
+                + " (prompt \((judgePrompt ?? .v1).rawValue)). The leave cut-off must be at or"
+                + " below the write one. Until it is, the judge uses the prompt's defaults"
+        }
+
+        /// The pair the judge uses. A crossed pair is refused and not used:
+        /// a config with problems still loads, so this cannot crash on it.
+        var judgeCutoffs: TermJudge.Cutoffs {
+            let (write, leave) = effectiveCutoffs
+            guard leave <= write else { return .defaults(for: judgePrompt ?? .v1) }
+            return TermJudge.Cutoffs(write: write, leave: leave)
         }
 
         /// What `slot_floor:` said, in either spelling.
@@ -380,6 +394,13 @@ struct Pipeline: Equatable, Codable {
     }
 
     static var stageNames: [String] { Stage.allCases.map(\.rawValue) }
+
+    /// Crossed term judge cut-offs, on steps whose options are final: the
+    /// resolved pipeline, or a fixture's. A line is not checked alone, because
+    /// the block it merges over can supply the other cut-off or the prompt.
+    func crossedCutoffs() -> [String] {
+        steps.compactMap { $0.stage == .vocabulary ? $0.vocabulary.crossedCutoffs : nil }
+    }
 
     /// Complaints about a pipeline that would run but not do what it looks
     /// like it does. Returned rather than thrown: one bad line should be

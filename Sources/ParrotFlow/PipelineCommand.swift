@@ -141,7 +141,7 @@ enum PipelineCommand {
         // template naming a group the pattern never captures is refused here
         // for the same reason `--check-config` refuses it, and being reachable
         // from a fixture is what lets a validation set cover it at all.
-        var problems = pipeline.validate() + config.replacementProblems()
+        var problems = pipeline.validate() + pipeline.crossedCutoffs() + config.replacementProblems()
         for problem in problems { print("✗ \(problem)") }
         guard problems.isEmpty else { return 1 }
 

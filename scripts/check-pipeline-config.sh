@@ -220,7 +220,32 @@ run_config judge_crossed 'transcription:
     term_judge_leave: 0.5'
 
 check "a leave cut-off above the write cut-off is refused" \
-  "$(printf '%s\n' "$out" | grep -c 'the leave cut-off at or below the write one')" "1"
+  "$(printf '%s\n' "$out" | grep -c 'The leave cut-off must be at or below the write one')" "1"
+check "and fails the check" "$([ "$code" -ne 0 ] && echo failed)" "failed"
+check "and the judge runs the prompt's defaults, not the crossed pair" \
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.90, leave below 0.10)|"
+
+run_config judge_out_of_range 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_write: 1.5'
+
+check "a cut-off outside 0 to 1 is refused on its own" \
+  "$(printf '%s\n' "$out" | grep -c 'term_judge_write.*a P(yes) from 0 to 1')" "1"
+
+run_config judge_pair_after_merge 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_prompt: v2
+    term_judge_leave: 0.895
+  pipeline:
+    - {stage: vocabulary, term_judge_prompt: v1}'
+
+check "a pair is checked against the prompt the step runs, not the block's" "$code" "0"
+check "and the step judges at the v1 write with the written leave" \
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.90, leave below 0.90)|"
 
 run_config judge_v1_default 'transcription:
   languages: [en]

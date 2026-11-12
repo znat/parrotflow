@@ -641,7 +641,9 @@ why.
 The defaults follow `term_judge_prompt`. With `v1` both are placeholders. With
 `v2` the write cut-off is 0.89, measured on the v2.1 adapter, and the leave
 cut-off stays 0.1, because no value met the target. A cut-off you write wins
-over either default.
+over either default. The pair is checked once the step's prompt is known. A
+leave above the write is a config problem, and the judge uses the prompt's
+defaults until it is fixed.
 
 **`term_judge_prompt: v2` is for a retrained adapter.** The default, `v1`, is
 the prompt the downloaded adapter was trained on. `v2` writes one line per name
