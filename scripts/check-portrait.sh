@@ -5,10 +5,11 @@
 #
 # The floor is read off the term's own uses and never chosen, so the only way
 # to see it is to build one and print it. The pair of cases below is the hardest
-# term measured: on its own, the portrait gets both of them wrong. Together with
-# the slot test they come out right — one left open, one kept as it was heard.
+# term measured. With Qwen3-Embedding the portrait got both wrong; on the
+# sentence model's states it has no opinion on either, and the slot refuses the
+# ordinary word.
 #
-# Not in `make test`: it needs the 400 MB word-vector model and the 283 MB
+# Not in `make test`: it needs the 935 MB sentence model and the 283 MB
 # slot model. Run it by hand after touching TermPortrait or WordVectors.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -41,19 +42,22 @@ run --learn Prizy Praisy --in "Praisy wrote the onboarding guide." >/dev/null
 out="$(run --portrait Praisy | head -1)"
 check "three uses build one" "^uses 3   tightness 0\..*   floor 0\." "$out"
 
-# The hardest pair measured. The portrait alone is wrong on both.
+# The hardest pair measured. With Qwen3-Embedding the portrait alone was wrong
+# on both: it authorised this one, 0.835 against a floor of 0.821. The sentence
+# model's states put it at 0.348 against 0.407, so it says nothing.
 keep="$(run --portrait Praisy "The review was full of praise." praise | tail -1)"
-check "the portrait authorises an ordinary word here" "authorises" "$keep"
+check "the portrait has no opinion on an ordinary word here" "no opinion" "$keep"
 slot="$(run --slot-gap "The review was full of praise." praise Praisy | tail -1)"
-check "and the slot refuses it, so the two disagree" "refuse" "$slot"
+check "and the slot refuses it" "refuse" "$slot"
 
-# It used to have no opinion here. `refusal = 0.04` turned that into a refusal:
-# 0.716 against a floor of 0.821. This is the one correct write of thirteen that
-# the refusal band was measured to cost, and it is this one. The slot says
-# nothing, so the gate keeps `Prezi` and the name is not written.
+# With Qwen3-Embedding `refusal = 0.04` refused this real one, 0.716 against a
+# floor of 0.821: the one correct write of thirteen the band was measured to
+# cost. With the sentence model it is 0.283 against 0.407, 0.004 inside the
+# rescaled 0.1284, so it says nothing. The slot says nothing either, so the
+# gate keeps `Prezi` and the name is still not written.
 write="$(run --portrait Praisy "Prezi joined the team in March." Prezi | tail -1)"
-check "the portrait refuses a real one, which is what the band costs" \
-  "refuses" "$write"
+check "the portrait has no opinion on a real one, just inside the band" \
+  "no opinion" "$write"
 slot="$(run --slot-gap "Prezi joined the team in March." Prezi Praisy | tail -1)"
 check "and neither does the slot, so it falls through" "no opinion" "$slot"
 
@@ -83,12 +87,12 @@ run --for Vercel "I pushed the site to Vercel this morning." Vercel >/dev/null
 run --against Vercel "The palace of Versailles was built for Louis the Fourteenth." \
   Versailles >/dev/null
 
+# With a floor, one counter is not enough to replace it: the comparison waits
+# for three (TermPortrait.floorMinimum), so no counter score is printed.
 out="$(run --portrait Vercel "Have you ever walked the grounds at Versailles?" \
   Versailles | tail -1)"
-check "one counter turns the floor into a comparison" "^score 0\..*   counters 0\." "$out"
+check "one counter leaves the floor deciding" "^score -\{0,1\}[0-9.]*   refuses" "$out"
 
-# One counter about the palace is not enough to refuse this one: 0.745 against
-# 0.662, so it still authorises. The next two counters turn it round.
 run --against Vercel "We toured Versailles in the rain last weekend." Versailles >/dev/null
 run --against Vercel "I love visiting the Versailles Castle." Versailles >/dev/null
 out="$(run --portrait Vercel "Have you ever walked the grounds at Versailles?" \
