@@ -186,7 +186,13 @@ actor SentenceReadings {
 
     /// The first `WordVectors.layer` blocks, sharing the loaded weights. Built
     /// with the model, so before any adapter. See `SentenceReadings+Vectors.swift`.
+    /// Nil until built: the word vectors then throw, so the portrait and the
+    /// slot test say nothing, and `warm` tries again.
     var states: Qwen3States?
+
+    /// True once the word vectors can be read, which needs the model loaded and
+    /// `states` built over it.
+    var vectorsReady: Bool { states != nil }
 
     /// When a failed load may be tried again. A held `flock` on the model cache
     /// is the failure this exists for: another process is fetching, and the
@@ -208,9 +214,14 @@ actor SentenceReadings {
         warm()
     }
 
-    /// Starts the load if nothing is doing it, and returns at once.
+    /// Starts the load if nothing is doing it, and returns at once. With the
+    /// model already loaded, builds `states` if they are missing.
     func warm() {
-        guard loaded == nil, loading == nil else { return }
+        if let loaded {
+            buildStates(over: loaded.model)
+            return
+        }
+        guard loading == nil else { return }
         if let retryAfter, Date() < retryAfter { return }
         Task { [weak self] in
             do { try await self?.prepare() } catch {
@@ -241,11 +252,7 @@ actor SentenceReadings {
         do {
             let built = try await task.value
             loaded = built
-            do {
-                states = try Qwen3States(directory: Self.cache.directory, sharing: built.model, layers: WordVectors.layer)
-            } catch {
-                Log.write("sentence readings: no word vectors — \(error.localizedDescription)")
-            }
+            buildStates(over: built.model)
             ModelDownloads.report(Self.download.id, .installed)
             return built
         } catch {
@@ -254,6 +261,25 @@ actor SentenceReadings {
                 .failed(ModelDownloads.failure(error, needs: Self.download.peakLabel))
             )
             throw error
+        }
+    }
+
+    /// Only while no adapter is loaded: built before the judge's LoRA, the
+    /// states were measured to never see it. A failure is logged and left for
+    /// the next `warm`.
+    private func buildStates(over model: any LanguageModel) {
+        guard states == nil else { return }
+        guard judge == nil else {
+            Log.write("sentence readings: no word vectors, and the term judge is loaded;"
+                + " they are built at the next launch")
+            return
+        }
+        do {
+            states = try Qwen3States(
+                directory: Self.cache.directory, sharing: model, layers: WordVectors.layer
+            )
+        } catch {
+            Log.write("sentence readings: no word vectors yet — \(error.localizedDescription)")
         }
     }
 

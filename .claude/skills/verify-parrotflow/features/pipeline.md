@@ -70,8 +70,8 @@ Preconditions:
   the release app's phoneme cache, when a word is not cached yet. No env var
   redirects it. It never downloads; it only loads the model from
   `~/.cache/fluidaudio/Models/kokoro`.
-- The vocabulary stage logs `sentence gate: the sentence model is not loaded
-  yet; skipped`. That is normal for a one-shot run: nothing loads it in the
+- The vocabulary stage logs `sentence gate: the sentence model's word vectors
+  are not ready yet; skipped`. That is normal for a one-shot run: nothing loads it in the
   background. `--warm` makes it wait, and downloads what is missing, so
   `pf.sh` refuses it.
 - The binary loads the config dir at start, and the stage reads `voice/` and

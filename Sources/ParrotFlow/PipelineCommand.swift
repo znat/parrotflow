@@ -201,9 +201,14 @@ enum PipelineCommand {
                     }
                 }
                 // Only for a pipeline that reads them. It is 935 MB, and a
-                // fixture that does not has nothing to read them with.
-                if pipeline.stages.contains(.contextSpelling) || config.readsReadings
-                    || config.readsSentenceGate {
+                // fixture that does not has nothing to read them with. The
+                // gate is read off the fixture's own steps: the resolved
+                // config adds a vocabulary step the fixture may not run.
+                let gates = config.gatesSentence && pipeline.steps.contains {
+                    $0.stage == .vocabulary
+                        && ($0.vocabulary.isOn(\.slotGate) || $0.vocabulary.isOn(\.portrait))
+                }
+                if pipeline.stages.contains(.contextSpelling) || config.readsReadings || gates {
                     do { try await SentenceReadings.shared.prepare() } catch {
                         found.append("sentence readings — \(error.localizedDescription)")
                     }

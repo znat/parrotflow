@@ -65,8 +65,8 @@ enum SentenceGate {
         // first MLX call warms Metal; waiting for that with the pill on screen
         // reads as the app having hung, which is what it did. The transcriber
         // warms it.
-        guard await SentenceReadings.shared.isLoaded else {
-            Log.write("sentence gate: the sentence model is not loaded yet; skipped")
+        guard await SentenceReadings.shared.vectorsReady else {
+            Log.write("sentence gate: the sentence model's word vectors are not ready yet; skipped")
             return (settled, changes)
         }
         // Only the slot half reads it. With that half off the portrait runs on
