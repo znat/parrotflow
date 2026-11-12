@@ -891,6 +891,21 @@ if let index = arguments.firstIndex(of: "--word-vector") {
     )
 }
 
+// For scripts/check-retired-models.sh: the launch prune, on a folder the
+// caller names. Never defaults to the app's own.
+if let index = arguments.firstIndex(of: "--prune-retired") {
+    guard arguments.indices.contains(index + 1) else {
+        print("usage: ParrotFlow --prune-retired <support directory>")
+        exit(2)
+    }
+    let folder = URL(fileURLWithPath: arguments[index + 1], isDirectory: true)
+    for cache in RetiredModels.atLaunch {
+        print(RetiredModels.prune(cache, in: folder) ?? "models: no \(cache.name)")
+    }
+    Log.flush()
+    exit(0)
+}
+
 if let index = arguments.firstIndex(of: "--vector-centre") {
     guard #available(macOS 14, *) else {
         print("✗ word vectors need macOS 14 or later")

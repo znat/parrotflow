@@ -201,6 +201,15 @@ after the same backup. See [cli.md](cli.md#--upgrade-config).
 | Models | `~/Library/Application Support/ParrotFlow/models/` — `ParrotFlow Dev/models/` for the dev build |
 | Term portraits | `~/Library/Application Support/ParrotFlow/portraits-<model>-<layer>-<centre>.json` — a cache, rebuilt from `vocabulary-uses.yaml` |
 
+**A launch removes the models this version no longer reads.** From its own
+models folder only, and only these names with their `.lock` files:
+`qwen3-embedding-0.6b-4bit` (the old word vectors, 335 MB),
+`qwen3-0.6b-base-4bit` (the old sentence model) and `modernbert-base-64`.
+Nothing else in the folder is touched. A folder whose lock another process
+holds, an older build still downloading into it, is left for the next launch.
+The log names each folder removed and its size. A failure is logged and the
+launch goes on.
+
 The menu bar item shows the current state and offers *Open Recordings
 Folder* — the wavs, if `logging.audio` is on, and `trace.jsonl` — *Settings*,
 which holds *Edit Config…* (`config.yaml`) and *Open Config Folder* —

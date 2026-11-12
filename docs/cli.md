@@ -711,6 +711,10 @@ byte; a new centre needs its sha256 in `WordVectors.centreSHA256`, and changes
 every portrait. `scripts/check-word-vector.sh` compares the Swift vectors with
 `scripts/word-vector-reference.py`, the same function through mlx-lm.
 
+`--prune-retired <folder>` runs the launch's removal of retired model caches on
+`<folder>/models`, for `scripts/check-retired-models.sh`. Point it at a
+throwaway folder.
+
 ## Is this sentence mark real
 
 ```sh

@@ -565,9 +565,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildStatusItem()
-        // Before anything asks for a model, and whatever the config says: a
-        // cache nothing reads is 300 MB whether transcription is on or not.
-        RetiredModels.prune(.modernBERT, in: AppVariant.supportDirectory)
+        // Whatever the config says: a cache nothing reads takes the disk
+        // whether transcription is on or not.
+        RetiredModels.launch()
         // Before the first read and before the file is watched, so the write
         // is not taken for an edit.
         let upgraded = ConfigMigration.atLaunch()
