@@ -635,8 +635,13 @@ them out. `slot_gate: false` downloads nothing.
 open. At or above `term_judge_write` (0.9) the term is written. Below
 `term_judge_leave` (0.1) the heard word stays. Between the two, the pill asks.
 A group place, where several terms share the heard word, is left to the
-portrait. Both cut-offs are placeholders until they are measured. If the
-adapter is not loaded, the old gates decide and the log says why.
+portrait. If the adapter is not loaded, the old gates decide and the log says
+why.
+
+The defaults follow `term_judge_prompt`. With `v1` both are placeholders. With
+`v2` the write cut-off is 0.89, measured on the v2.1 adapter, and the leave
+cut-off stays 0.1, because no value met the target. A cut-off you write wins
+over either default.
 
 **`term_judge_prompt: v2` is for a retrained adapter.** The default, `v1`, is
 the prompt the downloaded adapter was trained on. `v2` writes one line per name

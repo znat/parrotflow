@@ -142,13 +142,24 @@ struct Pipeline: Equatable, Codable {
         /// the term adapter decides the places the word lists leave open — see
         /// `TermJudge`.
         var termJudge: Bool?
-        /// Written `term_judge_write:` and `term_judge_leave:`.
-        var judgeCutoffs: TermJudge.Cutoffs?
+        /// Written `term_judge_write:` and `term_judge_leave:`. Read the pair
+        /// through `judgeCutoffs`.
+        var judgeWrite: Double?
+        var judgeLeave: Double?
         /// Written `term_judge_prompt:`. Nil is `v1`.
         var judgePrompt: TermJudge.Format?
         /// Written `term_judge_adapter:`, a local adapter folder in place of
         /// the download, `~` expanded.
         var judgeAdapter: String?
+
+        /// The written cut-offs, and the prompt's defaults for the rest.
+        /// A leave written beside one prompt can meet a lower write default
+        /// from the other prompt's block, so it is held at the write.
+        var judgeCutoffs: TermJudge.Cutoffs {
+            let base = TermJudge.Cutoffs.defaults(for: judgePrompt ?? .v1)
+            let write = judgeWrite ?? base.write
+            return TermJudge.Cutoffs(write: write, leave: min(judgeLeave ?? base.leave, write))
+        }
 
         /// What `slot_floor:` said, in either spelling.
         ///
@@ -182,7 +193,8 @@ struct Pipeline: Equatable, Codable {
                 slotFloor: slotFloor ?? base.slotFloor,
                 caps: caps ?? base.caps,
                 termJudge: termJudge ?? base.termJudge,
-                judgeCutoffs: judgeCutoffs ?? base.judgeCutoffs,
+                judgeWrite: judgeWrite ?? base.judgeWrite,
+                judgeLeave: judgeLeave ?? base.judgeLeave,
                 judgePrompt: judgePrompt ?? base.judgePrompt,
                 judgeAdapter: judgeAdapter ?? base.judgeAdapter
             )
@@ -1208,7 +1220,7 @@ struct Pipeline: Equatable, Codable {
             }
             let result = await TermJudge.judge(
                 changes, open: open, in: text, asking: asking,
-                by: SentenceReadings.shared, cutoffs: step.vocabulary.judgeCutoffs ?? .placeholder
+                by: SentenceReadings.shared, cutoffs: step.vocabulary.judgeCutoffs
             )
             judged = result.judged
             judgeSeconds = Date().timeIntervalSince(judgedAt)

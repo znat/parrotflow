@@ -563,7 +563,7 @@ enum CheckConfigCommand {
         let lowercase = step.vocabulary.isOn(\.lowercaseRefused) ? "" : "  (lowercase refused off)"
         var judge = ""
         if step.vocabulary.termJudge == true {
-            let cut = step.vocabulary.judgeCutoffs ?? .placeholder
+            let cut = step.vocabulary.judgeCutoffs
             var what = String(format: "write at %.2f, leave below %.2f", cut.write, cut.leave)
             let format = step.vocabulary.judgePrompt ?? .v1
             if format != .v1 { what += ", prompt \(format.rawValue)" }

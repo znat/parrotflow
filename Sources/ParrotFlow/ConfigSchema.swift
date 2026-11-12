@@ -299,7 +299,8 @@ enum ConfigSchema {
                 "Experimental: the term adapter decides the places the word lists leave open.",
                 default: false),
             key("term_judge_write", .range(Bounds(min: 0, max: 1)),
-                "Experimental: the term is written at or above this P(yes).", default: 0.9),
+                "Experimental: the term is written at or above this P(yes). 0.9, or 0.89 with"
+                    + " term_judge_prompt v2."),
             key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
                 "Experimental: the heard word stays below this P(yes). Between the two, the"
                     + " pill asks.", default: 0.1),
@@ -373,7 +374,7 @@ enum ConfigSchema {
                 key("term_judge", .bool, "vocabulary: experimental, the term adapter.",
                     default: false),
                 key("term_judge_write", .range(Bounds(min: 0, max: 1)),
-                    "vocabulary: the term judge's write cut-off.", default: 0.9),
+                    "vocabulary: the term judge's write cut-off. 0.9, or 0.89 with prompt v2."),
                 key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
                     "vocabulary: the term judge's leave cut-off.", default: 0.1),
                 key("term_judge_prompt", .choice(TermJudge.Format.allCases.map(\.rawValue)),

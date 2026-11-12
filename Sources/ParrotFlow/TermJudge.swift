@@ -74,6 +74,16 @@ enum TermJudge {
 
         /// Placeholders. PR D2 measures the real ones on the shipped adapter.
         static let placeholder = Cutoffs(write: 0.9, leave: 0.1)
+
+        /// The pair a step judges by when it writes neither cut-off. The v2
+        /// write was measured on the v2.1 adapter (judge-v2/CUTOFFS.md). No
+        /// leave value met that rule, so the v2 leave is still the placeholder.
+        static func defaults(for format: Format) -> Cutoffs {
+            switch format {
+            case .v1: return placeholder
+            case .v2: return Cutoffs(write: 0.89, leave: 0.1)
+            }
+        }
     }
 
     /// One question and its answer.

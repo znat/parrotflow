@@ -222,6 +222,46 @@ run_config judge_crossed 'transcription:
 check "a leave cut-off above the write cut-off is refused" \
   "$(printf '%s\n' "$out" | grep -c 'the leave cut-off at or below the write one')" "1"
 
+run_config judge_v1_default 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true'
+
+check "prompt v1 judges at 0.90 and 0.10 when neither cut-off is written" \
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.90, leave below 0.10)|"
+
+V2_ON="prompt v2 on the downloaded adapter, which was trained on v1"
+
+run_config judge_v2_default 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_prompt: v2'
+
+check "prompt v2 judges at its measured write cut-off when neither is written" \
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.89, leave below 0.10, $V2_ON)|"
+
+run_config judge_v2_written 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_prompt: v2
+    term_judge_write: 0.95'
+
+check "a written cut-off wins over the v2 default" \
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.95, leave below 0.10, $V2_ON)|"
+
+run_config judge_v2_line 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_prompt: v2
+  pipeline:
+    - {stage: vocabulary, term_judge_leave: 0.05}'
+
+check "a step line takes the v2 write default from the block's prompt" \
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.89, leave below 0.05, $V2_ON)|"
+
 # --- an option on the wrong stage ---------------------------------------------
 #
 # Refused, not dropped. A switch that loads and does nothing is somebody

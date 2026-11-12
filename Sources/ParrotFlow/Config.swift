@@ -2056,12 +2056,12 @@ struct Config: Decodable, Equatable {
                 )
                 options.caps = try c.decodeIfPresent(VocabularyPass.Caps.self, forKey: .caps)
                 options.termJudge = try c.decodeIfPresent(Bool.self, forKey: .termJudge)
-                options.judgeCutoffs = try PipelineEntry.judgeCutoffs(
-                    from: c, write: .termJudgeWrite, leave: .termJudgeLeave,
-                    named: "transcription.vocabulary.term_judge"
-                )
                 options.judgePrompt = try PipelineEntry.judgePrompt(
                     from: c, at: .termJudgePrompt, named: "transcription.vocabulary.term_judge_prompt"
+                )
+                (options.judgeWrite, options.judgeLeave) = try PipelineEntry.judgeCutoffs(
+                    from: c, write: .termJudgeWrite, leave: .termJudgeLeave,
+                    format: options.judgePrompt, named: "transcription.vocabulary.term_judge"
                 )
                 options.judgeAdapter = try PipelineEntry.judgeAdapter(from: c, at: .termJudgeAdapter)
                 // Same range and the same refusal as the old home: a sound
@@ -2299,12 +2299,12 @@ struct Config: Decodable, Equatable {
                         from: c, at: .slotFloor,
                         named: "pipeline.vocabulary.slot_floor")
                     vocabulary.termJudge = try c.decodeIfPresent(Bool.self, forKey: .termJudge)
-                    vocabulary.judgeCutoffs = try Self.judgeCutoffs(
-                        from: c, write: .termJudgeWrite, leave: .termJudgeLeave,
-                        named: "pipeline.vocabulary.term_judge"
-                    )
                     vocabulary.judgePrompt = try Self.judgePrompt(
                         from: c, at: .termJudgePrompt, named: "pipeline.vocabulary.term_judge_prompt"
+                    )
+                    (vocabulary.judgeWrite, vocabulary.judgeLeave) = try Self.judgeCutoffs(
+                        from: c, write: .termJudgeWrite, leave: .termJudgeLeave,
+                        format: vocabulary.judgePrompt, named: "pipeline.vocabulary.term_judge"
                     )
                     vocabulary.judgeAdapter = try Self.judgeAdapter(from: c, at: .termJudgeAdapter)
                     // Two spellings, `review: false` and `review: <model>`,
@@ -2340,23 +2340,26 @@ struct Config: Decodable, Equatable {
                 ]),
             ]
 
-            /// `term_judge_write:` and `term_judge_leave:`, nil when neither is
-            /// written. The one left out keeps its placeholder.
+            /// `term_judge_write:` and `term_judge_leave:`, each nil when not
+            /// written. A half written alone is checked against the default
+            /// of `format` for the other.
             static func judgeCutoffs<K: CodingKey>(
-                from c: KeyedDecodingContainer<K>, write: K, leave: K, named key: String
-            ) throws -> TermJudge.Cutoffs? {
+                from c: KeyedDecodingContainer<K>, write: K, leave: K,
+                format: TermJudge.Format?, named key: String
+            ) throws -> (write: Double?, leave: Double?) {
                 let writes = try c.decodeIfPresent(Double.self, forKey: write)
                 let leaves = try c.decodeIfPresent(Double.self, forKey: leave)
-                guard writes != nil || leaves != nil else { return nil }
-                let w = writes ?? TermJudge.Cutoffs.placeholder.write
-                let l = leaves ?? TermJudge.Cutoffs.placeholder.leave
+                guard writes != nil || leaves != nil else { return (nil, nil) }
+                let base = TermJudge.Cutoffs.defaults(for: format ?? .v1)
+                let w = writes ?? base.write
+                let l = leaves ?? base.leave
                 guard (0...1).contains(w), (0...1).contains(l), l <= w else {
                     throw ConfigError.invalidValue(
                         key: "\(key)_write and \(key)_leave", value: "\(w) and \(l)",
                         expected: "two P(yes) from 0 to 1, the leave cut-off at or below the write one"
                     )
                 }
-                return TermJudge.Cutoffs(write: w, leave: l)
+                return (writes, leaves)
             }
 
             /// `term_judge_adapter:`, `~` expanded. Nil when not written or blank.
