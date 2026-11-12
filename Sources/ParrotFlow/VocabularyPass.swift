@@ -1330,11 +1330,29 @@ enum VocabularyPass {
         case full
     }
 
-    /// What the two free rules settle.
-    ///
-    /// One entry per change. `true` writes the term, `false` writes back what
-    /// the decoder wrote, `nil` is still open. Exactly the shape `settling`
-    /// takes, and exactly what `taught` already does for a spelling lesson.
+    /// What the two free rules settle about one change.
+    enum Settled: Equatable {
+        case open
+        /// The slot model refused the reading.
+        case refused
+        /// A span that glues to the term, on the sound path.
+        case glued
+        /// The heard word is in neither word list. The term judge may still
+        /// ask about it.
+        case unseen
+
+        /// `true` writes the term, `false` writes back what the decoder wrote,
+        /// `nil` is still open. The shape `taught` has for a spelling lesson.
+        var decided: Bool? {
+            switch self {
+            case .open: return nil
+            case .refused: return false
+            case .glued, .unseen: return true
+            }
+        }
+    }
+
+    /// What the two free rules settle, one entry per change.
     ///
     /// The rules, in the order they are asked, which is the order they were
     /// measured in:
@@ -1367,8 +1385,8 @@ enum VocabularyPass {
     static func settle(
         _ changes: [Change], in text: String, by policy: [Standing: Gating],
         gate: SlotGate?, language: String
-    ) -> [Bool?] {
-        changes.map { change -> Bool? in
+    ) -> [Settled] {
+        changes.map { change -> Settled in
             // A place where several terms share the heard word is never
             // settled here. Both readings are names, so the word lists say
             // "not a word" about either of them, and the spot holds a name
@@ -1376,9 +1394,9 @@ enum VocabularyPass {
             guard change.group.count < 2 else {
                 Log.write("vocabulary gate: \"\(change.was)\" opens"
                     + " \(change.group.joined(separator: "/")) — left to the portraits")
-                return nil
+                return .open
             }
-            guard let allowed = policy[change.standing] else { return nil }
+            guard let allowed = policy[change.standing] else { return .open }
             // The reading that is actually going in, not the canonical term.
             // `Precy's -> Praisy's` keeps its possessive; asking about
             // `Praisy` made `dropsPossessive` read it as one being thrown
@@ -1392,25 +1410,26 @@ enum VocabularyPass {
                 // sentence tests see the place. Under `.full` nothing has been
                 // written yet and the glue still decides, which is what keeps
                 // `Ghost E -> Ghostty` on the sound path.
-                if allowed == .lists, Vocabulary.glues(heard: change.was, term: change.now) {
+                let glued = Vocabulary.glues(heard: change.was, term: change.now)
+                if allowed == .lists, glued {
                     Log.write("vocabulary gate: \"\(change.was)\" -> \"\(change.now)\""
                         + " glues to the term — the rule's write is left to the sentence")
-                    return nil
+                    return .open
                 }
                 Log.write("vocabulary gate: \"\(change.was)\" -> \"\(change.now)\""
                     + " is in neither word list — written, not asked")
-                return true
+                return glued ? .glued : .unseen
             }
-            guard allowed == .full, let gate else { return nil }
+            guard allowed == .full, let gate else { return .open }
             guard let reading = try? gate.read(in: text, at: change.range, language: language)
-            else { return nil }
+            else { return .open }
             switch reading.route {
             case .decline:
                 Log.write("vocabulary gate: \"\(change.was)\" -> \"\(change.now)\""
                     + " — the spot wants \(reading.tag), which cannot hold a name; refused")
-                return false
+                return .refused
             case .open:
-                return nil
+                return .open
             }
         }
     }

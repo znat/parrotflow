@@ -565,6 +565,9 @@ enum CheckConfigCommand {
         if step.vocabulary.termJudge == true {
             let cut = step.vocabulary.judgeCutoffs
             var what = String(format: "write at %.2f, leave below %.2f", cut.write, cut.leave)
+            if let band = step.vocabulary.wordListCutoffs {
+                what += String(format: "; word lists write at %.2f, leave below %.2f", band.write, band.leave)
+            }
             let format = step.vocabulary.judgePrompt ?? .v1
             if format != .v1 { what += ", prompt \(format.rawValue)" }
             if step.vocabulary.judgeRivals == true {

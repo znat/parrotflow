@@ -304,6 +304,12 @@ enum ConfigSchema {
             key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
                 "Experimental: the heard word stays below this P(yes). Between the two, the"
                     + " pill asks.", default: 0.1),
+            key("term_judge_wordlist_write", .range(Bounds(min: 0, max: 1)),
+                "Experimental: asks the judge about a heard word in neither word list, written at or"
+                    + " above this P(yes). Unset with term_judge_wordlist_leave, no question."),
+            key("term_judge_wordlist_leave", .range(Bounds(min: 0, max: 1)),
+                "Experimental: the heard word in neither word list stays below this P(yes)."
+                    + " The unset one of the pair takes term_judge_write or term_judge_leave."),
             key("term_judge_prompt", .choice(TermJudge.Format.allCases.map(\.rawValue)),
                 "Experimental: the prompt the adapter was trained on. v2 lists definitions and"
                     + " the names the heard word could be.", default: "v1"),
@@ -380,6 +386,10 @@ enum ConfigSchema {
                     "vocabulary: the term judge's write cut-off. 0.9, or 0.89 with prompt v2."),
                 key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
                     "vocabulary: the term judge's leave cut-off.", default: 0.1),
+                key("term_judge_wordlist_write", .range(Bounds(min: 0, max: 1)),
+                    "vocabulary: the write cut-off for a word in neither word list."),
+                key("term_judge_wordlist_leave", .range(Bounds(min: 0, max: 1)),
+                    "vocabulary: the leave cut-off for a word in neither word list."),
                 key("term_judge_prompt", .choice(TermJudge.Format.allCases.map(\.rawValue)),
                     "vocabulary: the term judge's prompt, v1 or v2.", default: "v1"),
                 key("term_judge_rivals", .bool,

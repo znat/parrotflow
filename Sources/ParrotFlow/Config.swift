@@ -2033,6 +2033,8 @@ struct Config: Decodable, Equatable {
                 case termJudge = "term_judge"
                 case termJudgeWrite = "term_judge_write"
                 case termJudgeLeave = "term_judge_leave"
+                case termJudgeWordListWrite = "term_judge_wordlist_write"
+                case termJudgeWordListLeave = "term_judge_wordlist_leave"
                 case termJudgePrompt = "term_judge_prompt"
                 case termJudgeRivals = "term_judge_rivals"
                 case termJudgeAdapter = "term_judge_adapter"
@@ -2062,6 +2064,14 @@ struct Config: Decodable, Equatable {
                 )
                 options.judgeLeave = try PipelineEntry.judgeCutoff(
                     from: c, at: .termJudgeLeave, named: "transcription.vocabulary.term_judge_leave"
+                )
+                options.judgeWordListWrite = try PipelineEntry.judgeCutoff(
+                    from: c, at: .termJudgeWordListWrite,
+                    named: "transcription.vocabulary.term_judge_wordlist_write"
+                )
+                options.judgeWordListLeave = try PipelineEntry.judgeCutoff(
+                    from: c, at: .termJudgeWordListLeave,
+                    named: "transcription.vocabulary.term_judge_wordlist_leave"
                 )
                 options.judgePrompt = try PipelineEntry.judgePrompt(
                     from: c, at: .termJudgePrompt, named: "transcription.vocabulary.term_judge_prompt"
@@ -2243,6 +2253,8 @@ struct Config: Decodable, Equatable {
                 case termJudge = "term_judge"
                 case termJudgeWrite = "term_judge_write"
                 case termJudgeLeave = "term_judge_leave"
+                case termJudgeWordListWrite = "term_judge_wordlist_write"
+                case termJudgeWordListLeave = "term_judge_wordlist_leave"
                 case termJudgePrompt = "term_judge_prompt"
                 case termJudgeRivals = "term_judge_rivals"
                 case termJudgeAdapter = "term_judge_adapter"
@@ -2310,6 +2322,14 @@ struct Config: Decodable, Equatable {
                     vocabulary.judgeLeave = try Self.judgeCutoff(
                         from: c, at: .termJudgeLeave, named: "pipeline.vocabulary.term_judge_leave"
                     )
+                    vocabulary.judgeWordListWrite = try Self.judgeCutoff(
+                        from: c, at: .termJudgeWordListWrite,
+                        named: "pipeline.vocabulary.term_judge_wordlist_write"
+                    )
+                    vocabulary.judgeWordListLeave = try Self.judgeCutoff(
+                        from: c, at: .termJudgeWordListLeave,
+                        named: "pipeline.vocabulary.term_judge_wordlist_leave"
+                    )
                     vocabulary.judgePrompt = try Self.judgePrompt(
                         from: c, at: .termJudgePrompt, named: "pipeline.vocabulary.term_judge_prompt"
                     )
@@ -2343,6 +2363,7 @@ struct Config: Decodable, Equatable {
                 ("vocabulary", [
                     .nearMisses, .bySound, .gate, .slotGate, .portrait,
                     .lowercaseRefused, .slotFloor, .termJudge, .termJudgeWrite, .termJudgeLeave,
+                    .termJudgeWordListWrite, .termJudgeWordListLeave,
                     .termJudgePrompt, .termJudgeRivals, .termJudgeAdapter,
                     .review, .maxSlots, .maxReadings, .maxPerSlot, .maxPerTerm,
                 ]),

@@ -307,6 +307,28 @@ run_config judge_v2_line 'transcription:
 check "a step line takes the v2 write default from the block's prompt" \
   "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.89, leave below 0.05, $V2_ON)|"
 
+run_config judge_wordlist 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_prompt: v2
+    term_judge_wordlist_write: 0.10'
+
+check "a word-list band is named, its leave from the usual pair" \
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.89, leave below 0.10; word lists write at 0.10, leave below 0.10, $V2_ON)|"
+
+run_config judge_wordlist_crossed 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_wordlist_write: 0.05'
+
+check "a crossed word-list band is refused" \
+  "$(printf '%s\n' "$out" | grep -c 'term_judge_wordlist_leave 0.1 is above term_judge_wordlist_write 0.05')" "1"
+check "and fails the check" "$([ "$code" -ne 0 ] && echo failed)" "failed"
+check "and the word lists write without the judge" \
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.90, leave below 0.10)|"
+
 # --- an option on the wrong stage ---------------------------------------------
 #
 # Refused, not dropped. A switch that loads and does nothing is somebody

@@ -328,7 +328,9 @@ one KEEP or REVERT each, at about 900 ms a dictation and an Ollama on the
 machine. What decides now is free and local to the app:
 
 1. **The two word lists.** A word neither `NSSpellChecker` nor the sentence
-   tokenizer has ever seen is not a word you meant. Write the term.
+   tokenizer has ever seen is not a word you meant. Write the term. With
+   `term_judge_wordlist_write:` written, the term judge is asked first. See
+   [configuration](configuration.md).
 2. **The slot's part of speech.** Mask the span, take the ten words the
    sentence model would put there, tag them. A spot that wants a verb or a
    preposition cannot hold a name. Refuse it.

@@ -146,6 +146,11 @@ struct Pipeline: Equatable, Codable {
         /// through `judgeCutoffs`.
         var judgeWrite: Double?
         var judgeLeave: Double?
+        /// Written `term_judge_wordlist_write:` and `term_judge_wordlist_leave:`,
+        /// the pair for a place the word lists would write. Read it through
+        /// `wordListCutoffs`.
+        var judgeWordListWrite: Double?
+        var judgeWordListLeave: Double?
         /// Written `term_judge_prompt:`. Nil is `v1`.
         var judgePrompt: TermJudge.Format?
         /// Written `term_judge_rivals:`. Off until written true, and read only
@@ -162,13 +167,29 @@ struct Pipeline: Equatable, Codable {
             return (judgeWrite ?? base.write, judgeLeave ?? base.leave)
         }
 
-        /// What `Pipeline.validate()` says when the pair crosses, nil when it does not.
+        /// What is written for a place the word lists would write, the unwritten
+        /// one from the usual pair. Nil when neither is written.
+        private var effectiveWordListCutoffs: (write: Double, leave: Double)? {
+            guard judgeWordListWrite != nil || judgeWordListLeave != nil else { return nil }
+            let base = judgeCutoffs
+            return (judgeWordListWrite ?? base.write, judgeWordListLeave ?? base.leave)
+        }
+
+        /// What `Pipeline.validate()` says when a pair crosses, nil when neither does.
         var crossedCutoffs: String? {
+            var crossed: [String] = []
             let (write, leave) = effectiveCutoffs
-            guard leave > write else { return nil }
-            return "term_judge_leave \(leave) is above term_judge_write \(write)"
-                + " (prompt \((judgePrompt ?? .v1).rawValue)). The leave cut-off must be at or"
-                + " below the write one. Until it is, the judge uses the prompt's defaults"
+            if leave > write {
+                crossed.append("term_judge_leave \(leave) is above term_judge_write \(write)"
+                    + " (prompt \((judgePrompt ?? .v1).rawValue)). The leave cut-off must be at or"
+                    + " below the write one. Until it is, the judge uses the prompt's defaults")
+            }
+            if let band = effectiveWordListCutoffs, band.leave > band.write {
+                crossed.append("term_judge_wordlist_leave \(band.leave) is above"
+                    + " term_judge_wordlist_write \(band.write). The leave cut-off must be at or below"
+                    + " the write one. Until it is, the word lists write without asking the judge")
+            }
+            return crossed.isEmpty ? nil : crossed.joined(separator: ". ")
         }
 
         /// The pair the judge uses. A crossed pair is refused and not used:
@@ -177,6 +198,13 @@ struct Pipeline: Equatable, Codable {
             let (write, leave) = effectiveCutoffs
             guard leave <= write else { return .defaults(for: judgePrompt ?? .v1) }
             return TermJudge.Cutoffs(write: write, leave: leave)
+        }
+
+        /// The pair for a place the word lists would write. Nil, the default, writes
+        /// it without asking, and so does a crossed pair.
+        var wordListCutoffs: TermJudge.Cutoffs? {
+            guard let band = effectiveWordListCutoffs, band.leave <= band.write else { return nil }
+            return TermJudge.Cutoffs(write: band.write, leave: band.leave)
         }
 
         /// What `slot_floor:` said, in either spelling.
@@ -213,6 +241,8 @@ struct Pipeline: Equatable, Codable {
                 termJudge: termJudge ?? base.termJudge,
                 judgeWrite: judgeWrite ?? base.judgeWrite,
                 judgeLeave: judgeLeave ?? base.judgeLeave,
+                judgeWordListWrite: judgeWordListWrite ?? base.judgeWordListWrite,
+                judgeWordListLeave: judgeWordListLeave ?? base.judgeWordListLeave,
                 judgePrompt: judgePrompt ?? base.judgePrompt,
                 judgeRivals: judgeRivals ?? base.judgeRivals,
                 judgeAdapter: judgeAdapter ?? base.judgeAdapter
@@ -1213,7 +1243,7 @@ struct Pipeline: Equatable, Codable {
         // a rule that is 4/4 where the models measured were 0/4.
         let language = Pipeline.language(of: text, config: config)
         let gatedAt = Date()
-        let settled: [Bool?]
+        let settled: [VocabularyPass.Settled]
         if step.vocabulary.isOn(\.gate) {
             // `slot_gate: false` passes no gate at all, which is the path a
             // machine without the 283 MB model already takes: the word lists
@@ -1226,23 +1256,29 @@ struct Pipeline: Equatable, Codable {
                 language: language)
             span?.close("\(changes.count) change(s)")
         } else {
-            settled = [Bool?](repeating: nil, count: changes.count)
+            settled = [VocabularyPass.Settled](repeating: .open, count: changes.count)
         }
         var decided: [Bool?] = changes.indices.map { index in
-            index < taught.count && taught[index] ? false : settled[index]
+            index < taught.count && taught[index] ? false : settled[index].decided
         }
-        // The term judge, on the places the word lists left open. Whatever it
-        // does not judge goes on to the sentence gate as before.
+        // The term judge, on the places the free gates left open, and on the
+        // places the word lists wrote when `term_judge_wordlist_*` is written.
+        // A word-list write stands unless the judge answers. Whatever it does
+        // not judge goes on to the sentence gate as before.
         var judged = [TermJudge.Judgement?](repeating: nil, count: changes.count)
         var judgeSeconds = 0.0
         if step.vocabulary.termJudge == true, #available(macOS 14, *) {
             let judgedAt = Date()
             let span = Trace.current?.open("term_judge", kind: .part)
-            let open = decided.map { $0 == nil }
+            let cutoffs: [TermJudge.Cutoffs?] = changes.indices.map { index in
+                if decided[index] == nil { return step.vocabulary.judgeCutoffs }
+                if settled[index] == .unseen, decided[index] == true { return step.vocabulary.wordListCutoffs }
+                return nil
+            }
             let asking: TermJudge.Asking
             if step.vocabulary.judgePrompt == .v2 {
-                // The rivals of each open place outside a group, by spelling and by sound.
-                let asked = changes.indices.filter { open[$0] && changes[$0].group.count <= 1 }
+                // The rivals of each place asked outside a group, by spelling and by sound.
+                let asked = changes.indices.filter { cutoffs[$0] != nil && changes[$0].group.count <= 1 }
                 let spans = asked.map { TermJudge.marked(changes[$0], in: text)?.span ?? "" }
                 let alike = step.vocabulary.isOn(\.bySound)
                     ? await VocabularyPass.alike(
@@ -1260,8 +1296,7 @@ struct Pipeline: Equatable, Codable {
                 asking = .v1(vocabulary: Array(config.vocabulary.terms.keys))
             }
             let result = await TermJudge.judge(
-                changes, open: open, in: text, asking: asking,
-                by: SentenceReadings.shared, cutoffs: step.vocabulary.judgeCutoffs
+                changes, cutoffs: cutoffs, in: text, asking: asking, by: SentenceReadings.shared
             )
             judged = result.judged
             judgeSeconds = Date().timeIntervalSince(judgedAt)

@@ -234,12 +234,16 @@ enum TermJudgeCommand {
         expect(TermJudge.span(of: quoted), "sod", "the span loses the marks training stripped")
         var group = second
         group.group = ["Zod", "Sodium"]
-        let places = await TermJudge.judge([second, second, group], open: [true, false, true], in: two,
-                                           asking: .v1(vocabulary: vocabulary), by: scorer, cutoffs: cutoffs)
+        let places = await TermJudge.judge([second, second, group], cutoffs: [cutoffs, nil, cutoffs], in: two,
+                                           asking: .v1(vocabulary: vocabulary), by: scorer)
         expect(places.judged.map { $0.map { "\($0.verdict)" } ?? "old" }, ["ask", "old", "old"],
-               "only an open place outside a group is judged")
-        let failed = await TermJudge.judge([second, second], open: [true, true], in: two,
-                                           asking: .v1(vocabulary: ["Zod"]), by: scorer, cutoffs: cutoffs)
+               "only a place with cut-offs, outside a group, is judged")
+        let banded = await TermJudge.judge([second, second], cutoffs: [cutoffs, TermJudge.Cutoffs(write: 0.5, leave: 0.2)],
+                                           in: two, asking: .v1(vocabulary: vocabulary), by: scorer)
+        expect(banded.judged.map { $0.map { "\($0.verdict)" } ?? "old" }, ["ask", "write"],
+               "each place is read by its own cut-offs")
+        let failed = await TermJudge.judge([second, second], cutoffs: [cutoffs, cutoffs], in: two,
+                                           asking: .v1(vocabulary: ["Zod"]), by: scorer)
         expect(failed.judged.allSatisfy { $0 == nil } && failed.failure != nil, true,
                "a scorer failure leaves every place to the old gates")
         return failures + (await v2Cases())
@@ -305,9 +309,9 @@ enum TermJudgeCommand {
                ["Kaelan", "Kaelin"], "a member spelled as the heard word is not asked")
 
         let scorer = FakeScorer(answers: Dictionary(uniqueKeysWithValues: zip(asked.map(\.prompt), [0.95, 0.02])))
-        let judged = await TermJudge.judge([place], open: [true], in: kaylin,
+        let judged = await TermJudge.judge([place], cutoffs: [cutoffs], in: kaylin,
                                            asking: .v2(definitions: definitions, rivals: [[]]),
-                                           by: scorer, cutoffs: cutoffs)
+                                           by: scorer)
         expect(judged.judged.map { $0.map { "\($0.verdict) \($0.member ?? "-")" } ?? "old" }, ["write Kaelan"],
                "v2 judges a group place")
         return failures

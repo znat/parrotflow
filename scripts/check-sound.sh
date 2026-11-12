@@ -84,6 +84,13 @@ check 0 "nor under v1" \
   "Grok wrote the draft and we ran Grok again on the summary" \
   "$ROOT/tests/pipelines/vocabulary-sound-rival-v1.yaml"
 
+# A word-list place with the judge on and no adapter: written, as with the
+# judge off.
+UNLOADED="$ROOT/tests/pipelines/vocabulary-term-judge-unloaded.yaml"
+check '"We deploy on Vercel every day"' "a word-list place is written when the judge cannot load" \
+  "We deploy on Versal every day" "$UNLOADED" judged
+check '""' "and nothing is judged" "We deploy on Versal every day" "$UNLOADED" term_judge
+
 echo
 [ "$failures" -eq 0 ] && echo "$cases/$cases" || echo "$((cases - failures))/$cases"
 exit "$failures"

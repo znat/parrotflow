@@ -657,6 +657,36 @@ over either default. The pair is checked once the step's prompt is known. A
 leave above the write is a config problem, and the judge uses the prompt's
 defaults until it is fixed.
 
+**`term_judge_wordlist_write:` asks the judge about a word in neither word
+list.** Off by default. Such a word, `Yamel` with `Babel` listed, is written
+and never asked. Write either key and the judge asks about it with the same
+prompt as any other place: written at or above `term_judge_wordlist_write`,
+kept as heard below `term_judge_wordlist_leave`, asked between. The key you do
+not write takes `term_judge_write` or `term_judge_leave`. If the judge gives no
+answer, the word lists write it as before. A span that glues to the term,
+`red rock` for `Redrock`, is never asked.
+
+It is off because no setting passed the rule set before measuring: fewer wrong
+writes while keeping at least 90% of the right ones. Measured on 400 voiced
+dictations of a developer vocabulary with the v2.1 adapter. The word lists
+wrote 95 places there. The table counts the 79 single words; the other 16 glue
+and are never asked:
+
+| setting | right writes | wrong writes | asked | right term left |
+|---|---|---|---|---|
+| off (today) | 38 | 41 | 0 | 0 |
+| `term_judge_wordlist_write: 0.89` | 20 | 5 | 27 | 4 |
+| `term_judge_wordlist_write: 0.5` | 26 | 11 | 15 | 4 |
+| `term_judge_wordlist_write: 0.1` | 34 | 18 | 0 | 4 |
+
+`0.1` removes 23 of the 41 wrong writes and asks nothing. It loses 4 right
+writes the judge is sure about and wrong on, `Pitoche` -> `PyTorch` (0.03) and
+`Kaladli` -> `Calendly` (0.001) among them. 34 of 38 is one write short of 90%.
+On, each such place costs one judge call: 79 more on those 400 dictations,
+and the judge's median time per dictation went from 230 to 241 ms. A leave
+above the write is a config problem, and the word lists write without asking
+until it is fixed.
+
 **`term_judge_prompt: v2` is for a retrained adapter.** The default, `v1`, is
 the prompt the downloaded adapter was trained on. `v2` writes one line per name
 the heard word could be, and marks the place in the sentence:
