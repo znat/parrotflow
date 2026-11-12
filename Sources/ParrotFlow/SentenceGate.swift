@@ -43,6 +43,9 @@ enum SentenceGate {
     /// keeps what was heard, `nil` is still open. Only the open ones are asked
     /// about, so a place the word lists already settled costs nothing.
     ///
+    /// `language` is the dictation's, as `Pipeline.language` detected it. It
+    /// picks the vector centre.
+    ///
     /// `floor` is how far the heard word must win by before `SlotReference`
     /// refuses. It keys off the language of the transcript — see
     /// `Config.Transcription.slotFloor(for:on:)`.
@@ -53,7 +56,7 @@ enum SentenceGate {
     /// same way either way, so one half off leaves the other deciding alone.
     static func settle(
         _ changes: [VocabularyPass.Change], in text: String, given settled: [Bool?],
-        floor: Double, slot: Bool = true, portrait: Bool = true,
+        floor: Double, language: String, slot: Bool = true, portrait: Bool = true,
         terms: [String: Config.Vocabulary.Term] = [:]
     ) async -> Settled {
         var changes = changes
@@ -136,7 +139,7 @@ enum SentenceGate {
                 guard portrait else { continue }
                 looked += 1
                 let verdict = await TermPortrait.shared.reads(
-                    group: change.group, change.was, in: near
+                    group: change.group, change.was, in: near, language: language
                 )
                 switch verdict {
                 case .write(let member):
@@ -162,7 +165,7 @@ enum SentenceGate {
                 // portrait existed.
                 guard portrait else { continue }
                 let read = await TermPortrait.shared.reads(
-                    change.was, in: near, as: term
+                    change.was, in: near, as: term, language: language
                 )
                 looked += 1
                 if read == .refuses {
@@ -192,7 +195,8 @@ enum SentenceGate {
             if slot, !names {
                 do {
                     let gap = try await SlotReference.gap(
-                        term: change.now, heard: change.was, at: change.range, in: text
+                        term: change.now, heard: change.was, at: change.range, in: text,
+                        language: language
                     )
                     refuses = gap < -floor
                 } catch {
@@ -203,7 +207,7 @@ enum SentenceGate {
                 }
             }
             let read = portrait
-                ? await TermPortrait.shared.reads(change.was, in: near, as: term)
+                ? await TermPortrait.shared.reads(change.was, in: near, as: term, language: language)
                 : TermPortrait.Verdict.nothing
 
             switch (refuses, read) {

@@ -1,0 +1,40 @@
+Tu peux m'envoyer les slides avant la réunion de demain ?
+Le build a encore planté parce que le cache n'était pas à jour.
+On devrait sans doute décaler le point du matin à dix heures et demie.
+Ma sœur vient nous voir le week-end prochain avec ses enfants.
+La machine à café du troisième étage est encore en panne.
+Je trouve que la nouvelle maquette est beaucoup plus claire que l'ancienne.
+Relis la pull request quand tu as une minute, s'il te plaît.
+Le train avait presque quarante minutes de retard ce matin.
+On va déjeuner au restaurant thaï au coin de la rue ?
+La migration de la base a pris plus de temps que prévu.
+Elle a couru le marathon en un peu moins de quatre heures.
+Rappelle-moi d'appeler le dentiste lundi.
+Les chiffres du trimestre sont meilleurs que l'an dernier.
+J'ai oublié mon parapluie au bureau, donc je suis rentré trempé.
+Il faut changer les clés d'API avant l'audit.
+Il a passé tout l'après-midi à chercher une condition de course.
+Le jardin aura besoin d'eau s'il ne pleut pas ce soir.
+Notre vol pour Lisbonne part à sept heures du soir.
+Les tests passent en local mais échouent sur la CI.
+J'ai beaucoup aimé le livre que tu m'as prêté le mois dernier.
+Tu peux vérifier la facture avant qu'on l'envoie ?
+Les enfants veulent encore des pizzas pour le dîner.
+Le serveur n'avait plus d'espace disque cette nuit.
+On recrute deux ingénieurs de plus pour l'équipe plateforme.
+La batterie de mon ordinateur tient à peine trois heures maintenant.
+Le musée est fermé le mardi pendant l'hiver.
+Ajoute une nouvelle tentative avec un délai croissant à l'étape d'envoi.
+Je serai absent du jeudi au lundi.
+La soupe manque un peu de sel et de poivre.
+L'équipe a livré le nouveau parcours d'accueil la semaine dernière.
+Le compte rendu de la réunion est dans le dossier partagé.
+Je suis passé à un bureau debout et mon dos va mieux.
+Le déploiement s'est fait sans aucune erreur cette fois.
+On a regardé un vieux film et on s'est endormis au milieu.
+Le client a demandé le remboursement de son abonnement annuel.
+Éteins la lumière de la cuisine avant de partir.
+La mémoire continue de grimper après chaque requête.
+Dis-moi si tu as besoin d'autre chose de ma part.
+Les places pour le concert sont parties en dix minutes à peine.
+J'ai réécrit l'analyseur pour qu'il gère les guillemets imbriqués.

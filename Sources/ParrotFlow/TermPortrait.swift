@@ -208,16 +208,6 @@ actor TermPortrait {
 
     // MARK: - the answer
 
-    /// How typical this sentence is of the term, or nil if the term has no
-    /// portrait yet.
-    ///
-    /// `span` is the word standing where the term would go — what was heard,
-    /// not the term. It is left out of the vector, so what is measured is the
-    /// sentence around it.
-    func score(of span: String, in sentence: String, for term: String) async throws -> Double? {
-        try await read(span, in: sentence, as: term)?.own
-    }
-
     /// What the term's own sentences say about this one.
     enum Verdict {
         /// This is where the term lives.
@@ -243,7 +233,11 @@ actor TermPortrait {
     }
 
     /// How this sentence reads, or nil if the term has no portrait yet.
-    func read(_ span: String, in sentence: String, as term: String) async throws -> Reading? {
+    /// `language` is the dictation's, as the pipeline detected it. It picks
+    /// the vector centre.
+    func read(
+        _ span: String, in sentence: String, as term: String, language: String
+    ) async throws -> Reading? {
         guard let summary = try await summary(for: term) else { return nil }
         // The same cut the portrait was built with. Without it a sentence
         // holding both spellings scores its own term as context — the shape
@@ -251,7 +245,9 @@ actor TermPortrait {
         let near = Self.context(
             of: span, in: sentence, cutting: Self.rivals(of: term, in: TermUses.load()[term] ?? [])
         ) ?? sentence
-        let vector = try await SentenceReadings.shared.vector(.around, of: span, in: near)
+        let vector = try await SentenceReadings.shared.vector(
+            .around, of: span, in: near, language: language
+        )
         let own = WordVectors.cosine(vector, summary.centre) / summary.tightness
 
         // A counter centre built from fewer than `floorMinimum` rows replaces
@@ -288,9 +284,11 @@ actor TermPortrait {
         return Reading(verdict: verdict, own: own, against: against, floor: summary.floor)
     }
 
-    func reads(_ span: String, in sentence: String, as term: String) async -> Verdict {
+    func reads(
+        _ span: String, in sentence: String, as term: String, language: String
+    ) async -> Verdict {
         do {
-            guard let reading = try await read(span, in: sentence, as: term) else {
+            guard let reading = try await read(span, in: sentence, as: term, language: language) else {
                 return .nothing
             }
             if let against = reading.against {
@@ -348,12 +346,14 @@ actor TermPortrait {
     /// `span` is the word standing at the place — what was heard, not any
     /// member's spelling.
     func read(
-        group members: [String], _ span: String, in sentence: String
+        group members: [String], _ span: String, in sentence: String, language: String
     ) async throws -> GroupReading {
         let stored = TermUses.load()
         let rivals = Self.rivals(of: members, in: stored)
         let near = Self.context(of: span, in: sentence, cutting: rivals) ?? sentence
-        let vector = try await SentenceReadings.shared.vector(.around, of: span, in: near)
+        let vector = try await SentenceReadings.shared.vector(
+            .around, of: span, in: near, language: language
+        )
 
         var standing: [Standing] = []
         var candidates: [SoundGroup.Candidate] = []
@@ -401,10 +401,10 @@ actor TermPortrait {
     /// The group path is the only thing deciding a group place, so an error
     /// here has to leave the transcript exactly as it arrived.
     func reads(
-        group members: [String], _ span: String, in sentence: String
+        group members: [String], _ span: String, in sentence: String, language: String
     ) async -> SoundGroup.Verdict {
         do {
-            let reading = try await read(group: members, span, in: sentence)
+            let reading = try await read(group: members, span, in: sentence, language: language)
             let said = reading.members.map { member in
                 let score = member.score.map { String(format: "%.3f", $0) } ?? "—"
                 let how = member.unknown ? " (unknown)" : (member.stands ? "" : " (out)")
@@ -453,7 +453,9 @@ actor TermPortrait {
             guard let near = Self.context(of: use.span, in: use.said, cutting: rivals) else {
                 continue
             }
-            vectors.append(try await SentenceReadings.shared.vector(.around, of: use.span, in: near))
+            vectors.append(try await SentenceReadings.shared.vector(
+                .around, of: use.span, in: near, language: WordVectors.language(of: use.said)
+            ))
         }
         guard !vectors.isEmpty else { return nil }
         let (middle, tightness) = Self.middle(of: vectors)
@@ -501,7 +503,9 @@ actor TermPortrait {
             guard let near = Self.context(of: row.span, in: row.said, cutting: rivals) else {
                 continue
             }
-            vectors.append(try await SentenceReadings.shared.vector(.around, of: row.span, in: near))
+            vectors.append(try await SentenceReadings.shared.vector(
+                .around, of: row.span, in: near, language: WordVectors.language(of: row.said)
+            ))
         }
         guard !vectors.isEmpty else { return nil }
         let (centre, tightness) = Self.middle(of: vectors)
@@ -697,7 +701,9 @@ actor TermPortrait {
                 continue
             }
             vectors.append(
-                try await SentenceReadings.shared.vector(.around, of: use.span, in: near)
+                try await SentenceReadings.shared.vector(
+                    .around, of: use.span, in: near, language: WordVectors.language(of: use.said)
+                )
             )
         }
         guard vectors.count >= minimum else { throw Thin(term: term, left: vectors.count) }
@@ -719,7 +725,9 @@ actor TermPortrait {
                     continue
                 }
                 against.append(
-                    try await SentenceReadings.shared.vector(.around, of: use.span, in: near)
+                    try await SentenceReadings.shared.vector(
+                        .around, of: use.span, in: near, language: WordVectors.language(of: use.said)
+                    )
                 )
             }
             let (middleOf, spread) = middle(of: against)

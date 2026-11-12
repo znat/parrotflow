@@ -703,12 +703,15 @@ $PF --vector-centre <sentences.txt> <out.f32>              # the mean state the 
 The slot test and the term portraits compare vectors read from the sentence
 model, Qwen3-1.7B Base: its states after block 24 of 28, with `<|endoftext|>`
 put in front and never pooled, averaged over the word's tokens (or, with
-`--around`, every other token), minus a fixed centre, then normalised. The
-centre is `built-in/data/portrait-centre.f32`, the mean state of the 40
-invented sentences in `portrait-centre.txt` beside it.
-`--vector-centre built-in/data/portrait-centre.txt <out>` rebuilds it byte for
-byte; a new centre needs its sha256 in `WordVectors.centreSHA256`, and changes
-every portrait. `scripts/check-word-vector.sh` compares the Swift vectors with
+`--around`, every other token), minus a fixed centre, then normalised. There
+is one centre per language, `built-in/data/portrait-centre-<language>.f32`:
+the mean state of the 40 invented sentences in the `.txt` beside it, English
+and French. A dictation is read with the centre of the language the pipeline
+detected for it; any other language uses the English one. `--portrait` detects
+on the sentence it is given, and `--slot-gap` takes `--lang`.
+`--vector-centre built-in/data/portrait-centre-fr.txt <out>` rebuilds one byte
+for byte; a new centre needs its sha256 in `WordVectors.centreSHA256`, and
+changes every portrait. `scripts/check-word-vector.sh` compares the Swift vectors with
 `scripts/word-vector-reference.py`, the same function through mlx-lm.
 
 `--prune-retired <folder>` runs the launch's removal of retired model caches on

@@ -16,14 +16,19 @@ extension SentenceReadings {
         let tokens: Int
     }
 
-    func vector(_ side: WordVectors.Side, of word: String, in sentence: String) async throws -> [Float] {
-        try await pooled(side, of: word, in: sentence).vector
+    /// `language` picks the centre. See `WordVectors.language(of:)`.
+    func vector(
+        _ side: WordVectors.Side, of word: String, in sentence: String, language: String
+    ) async throws -> [Float] {
+        try await pooled(side, of: word, in: sentence, language: language).vector
     }
 
-    func pooled(_ side: WordVectors.Side, of word: String, in sentence: String) async throws -> Pooled {
+    func pooled(
+        _ side: WordVectors.Side, of word: String, in sentence: String, language: String
+    ) async throws -> Pooled {
         let context = try await context()
         guard let states else { throw WordVectors.Failure.noStates }
-        let centre = try WordVectors.centre.get()
+        let centre = try WordVectors.centre(for: language)
         let ids = context.tokenizer.encode(text: sentence, addSpecialTokens: false)
         guard let span = WordVectors.span(of: word, in: sentence, using: context.tokenizer, ids: ids)
         else { throw WordVectors.Failure.spanNotFound(word: word, in: sentence) }
@@ -44,7 +49,7 @@ extension SentenceReadings {
     }
 
     /// The mean over `sentences` of each one's mean token state, sink left
-    /// out and nothing subtracted. What `WordVectors.centre` was made with.
+    /// out and nothing subtracted. What `WordVectors.centre(for:)` was made with.
     func meanState(of sentences: [String]) async throws -> [Float] {
         let context = try await context()
         guard let states else { throw WordVectors.Failure.noStates }

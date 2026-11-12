@@ -450,7 +450,8 @@ and refused when it sits closer to the second. There is no threshold to set:
 the two are compared directly, and a difference under 0.032 says nothing either
 way. The sentences are read by the sentence model, the same Qwen3-1.7B that
 reads the boundaries: its states after block 24, averaged over every word but
-the term's.
+the term's, minus a fixed centre for the sentence's language (English or
+French; any other language uses the English one).
 
 This is what separates "how this is a better stack for us" from "BetterStack
 paged me again at three": both look like sentences BetterStack lives in, and

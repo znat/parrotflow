@@ -5,6 +5,7 @@
     {
       "sentence": "I deploy my app on Vercel.",
       "word": "Vercel",
+      "lang": "en",
       "tokens": 9,
       "inside": {
         "taken": [
@@ -47,6 +48,7 @@
     {
       "sentence": "The old house looked ghostly in the fog.",
       "word": "ghostly",
+      "lang": "en",
       "tokens": 10,
       "inside": {
         "taken": [
@@ -90,6 +92,7 @@
     {
       "sentence": "I gave to the Red Cross again last year.",
       "word": "Red Cross",
+      "lang": "en",
       "tokens": 10,
       "inside": {
         "taken": [
@@ -133,6 +136,7 @@
     {
       "sentence": "Mik is reviewing the pull request this afternoon.",
       "word": "Mik",
+      "lang": "en",
       "tokens": 10,
       "inside": {
         "taken": [
@@ -176,6 +180,7 @@
     {
       "sentence": "Zylbersztejn is hard for any decoder to hear.",
       "word": "Zylbersztejn",
+      "lang": "en",
       "tokens": 13,
       "inside": {
         "taken": [
@@ -222,6 +227,7 @@
     {
       "sentence": "Let us praise the team for shipping on time.",
       "word": "praise",
+      "lang": "en",
       "tokens": 10,
       "inside": {
         "taken": [
@@ -259,6 +265,55 @@
           -0.001,
           0.0254,
           0.0134
+        ]
+      }
+    },
+    {
+      "sentence": "Nous avons d\u00e9ploy\u00e9 le site sur Vercel ce matin.",
+      "word": "Vercel",
+      "lang": "fr",
+      "tokens": 15,
+      "inside": {
+        "taken": [
+          8,
+          9,
+          10
+        ],
+        "head": [
+          -0.0073,
+          0.0287,
+          -0.0171,
+          0.0065,
+          0.0124,
+          -0.0146,
+          -0.0053,
+          -0.0328
+        ]
+      },
+      "around": {
+        "taken": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          11,
+          12,
+          13,
+          14
+        ],
+        "head": [
+          -0.0025,
+          0.0132,
+          0.0182,
+          -0.0129,
+          -0.0374,
+          -0.0158,
+          0.0013,
+          -0.0094
         ]
       }
     }

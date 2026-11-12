@@ -19,7 +19,9 @@ enum WordVectorCommand {
         let side: WordVectors.Side = around ? .around : .word
         let result = Blocking.run { () async -> Result<SentenceReadings.Pooled, Error> in
             do {
-                return .success(try await SentenceReadings.shared.pooled(side, of: word, in: sentence))
+                return .success(try await SentenceReadings.shared.pooled(
+                    side, of: word, in: sentence, language: WordVectors.language(of: sentence)
+                ))
             } catch {
                 return .failure(error)
             }
@@ -39,7 +41,7 @@ enum WordVectorCommand {
     }
 
     /// `--vector-centre <sentences.txt> <out.f32>`: the mean state of each
-    /// line, averaged, as float32. How `WordVectors.centre` is made.
+    /// line, averaged, as float32. How `WordVectors.centre(for:)` is made.
     static func centre(from path: String, to out: String) -> Int32 {
         guard let text = try? String(contentsOfFile: path, encoding: .utf8) else {
             print("✗ cannot read \(path)")

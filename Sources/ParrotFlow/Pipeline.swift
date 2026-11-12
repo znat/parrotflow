@@ -1292,7 +1292,7 @@ struct Pipeline: Equatable, Codable {
             let left = changes.indices.filter { judged[$0] == nil }
             let settledBySentence = await SentenceGate.settle(
                 left.map { changes[$0] }, in: text, given: left.map { decided[$0] },
-                floor: config.transcription.slotFloor(for: language, on: step),
+                floor: config.transcription.slotFloor(for: language, on: step), language: language,
                 slot: step.vocabulary.isOn(\.slotGate), portrait: step.vocabulary.isOn(\.portrait),
                 terms: config.vocabulary.terms
             )

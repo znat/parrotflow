@@ -29,7 +29,7 @@ enum SlotGapCommand {
                 let right = String(sentence[found.upperBound...])
                 let words = try await SlotReference.expected(left: left, right: right)
                 let gap = try await SlotReference.gap(
-                    term: term, heard: heard, left: left, right: right
+                    term: term, heard: heard, left: left, right: right, language: language
                 )
                 return .success((gap, words))
             } catch {

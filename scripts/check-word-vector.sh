@@ -8,7 +8,7 @@
 # the word covers, which tokens each side takes, the sink, the centre, and the
 # mean before it is normalised.
 #
-# tests/word-vector-cases.json holds six sentences and the first eight
+# tests/word-vector-cases.json holds seven sentences and the first eight
 # components of each vector. Same weights, same runtime, so a disagreement is
 # Swift's packing and nothing else. Regenerate it with
 # scripts/word-vector-reference.py.

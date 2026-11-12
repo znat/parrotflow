@@ -15,10 +15,10 @@ import MLXLMCommon
 /// 24 portrait cases. `<|endoftext|>` goes in front and is never pooled: the
 /// model parks a huge-norm state on position 0, and without the prefix that is
 /// the sentence's first word. Block 24 and not the last: the last layer's
-/// spread is ten times narrower. And `centre` is subtracted before the vector
-/// is normalised. On a 348-row bench of real dictations this tied
-/// Qwen3-Embedding 0.6B, AUC 0.867 against 0.869, so that model is no longer
-/// downloaded.
+/// spread is ten times narrower. And a centre per language is subtracted
+/// before the vector is normalised. On a 348-row bench of real dictations this
+/// tied Qwen3-Embedding 0.6B, AUC 0.867 against 0.869, so that model is no
+/// longer downloaded.
 enum WordVectors {
 
     /// Blocks run before the states are read.
@@ -54,24 +54,51 @@ enum WordVectors {
 
     // MARK: - the centre
 
-    /// The mean state of the 40 invented sentences in
-    /// built-in/data/portrait-centre.txt, the centre the bench measured.
-    /// `--vector-centre` rebuilds it byte for byte.
-    static let centreSHA256 = "183aa5c5fe7c388a36246c6d971fd6c32080102a4ffe59e677d7d18a3603f582"
+    /// One centre per language: the mean state of 40 invented sentences in
+    /// built-in/data/portrait-centre-<language>.txt. `--vector-centre`
+    /// rebuilds each byte for byte. With the English centre alone, French
+    /// scored 25/19/20 right/wrong/quiet on the dev-pack bench against 43/16/5
+    /// for Qwen3-Embedding; with its own, 42/16/6.
+    static let centreSHA256 = [
+        "en": "183aa5c5fe7c388a36246c6d971fd6c32080102a4ffe59e677d7d18a3603f582",
+        "fr": "d809d132aadb16b198c2c6a53f887fb2a01116ed9630d24446c8dbd01869adc1",
+    ]
+
+    /// A language with no centre of its own reads with this one.
+    static let fallbackLanguage = "en"
 
     /// Part of the portrait cache's name, so a new centre rebuilds every
     /// portrait.
-    static var centreTag: String { String(centreSHA256.prefix(8)) }
+    static var centreTag: String {
+        centreSHA256.sorted { $0.key < $1.key }.map { $0.key + $0.value.prefix(8) }.joined(separator: "-")
+    }
 
-    static let centre: Result<[Float], Error> = Result {
-        let data = try Data(contentsOf: centreURL)
+    /// The language a sentence is read in, among those with a centre.
+    static func language(of text: String) -> String {
+        DictationLanguage.detect(text, allowed: centreSHA256.keys.sorted(), fallback: fallbackLanguage)
+    }
+
+    static func centre(for language: String) throws -> [Float] {
+        guard let found = centres[language] ?? centres[fallbackLanguage] else {
+            throw Failure.centre("for \(language) is missing")
+        }
+        return try found.get()
+    }
+
+    private static let centres = Dictionary(uniqueKeysWithValues: centreSHA256.map { language, sum in
+        (language, Result { try loadCentre(language, sum: sum) })
+    })
+
+    private static func loadCentre(_ language: String, sum: String) throws -> [Float] {
+        let url = centreURL(language)
+        let data = try Data(contentsOf: url)
         let got = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        guard got == centreSHA256 else { throw Failure.centre("at \(centreURL.path) fails its sha256") }
+        guard got == sum else { throw Failure.centre("at \(url.path) fails its sha256") }
         return data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
     }
 
-    static var centreURL: URL {
-        let name = "portrait-centre.f32"
+    static func centreURL(_ language: String) -> URL {
+        let name = "portrait-centre-\(language).f32"
         if !Permissions.isRunningFromBuildDirectory,
            let bundled = Bundle.main.resourceURL?.appendingPathComponent(name),
            FileManager.default.fileExists(atPath: bundled.path) {
