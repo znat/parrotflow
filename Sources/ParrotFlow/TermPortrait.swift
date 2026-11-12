@@ -196,11 +196,8 @@ actor TermPortrait {
     /// Keyed by the model, because the numbers are only comparable within one
     /// set of weights. A model change invalidates every summary and no
     /// sentence.
-    ///
-    /// Beside the uses it was built from when `PARROTFLOW_CONFIG_DIR` is set,
-    /// so a check script never rewrites the app's own cache.
     private static var cacheURL: URL {
-        (ConfigStore.isOverridden ? ConfigStore.directory : AppVariant.supportDirectory)
+        ConfigStore.textCacheDirectory
             .appendingPathComponent(
                 "portraits-qwen3-1.7b-base-4bit-l\(WordVectors.layer)-\(WordVectors.centreTag).json"
             )

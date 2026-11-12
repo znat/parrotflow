@@ -168,9 +168,8 @@ outside the repo. Set `PF_EVIDENCE_ROOT` to put the timestamped dir elsewhere.
 Cleanup never touches it.
 
 Per call, `pf.sh` writes `NN-<label>.cmd` (the exact command line), `.out`
-(stdout), `.err` (stderr: the app's `NSLog` lines land here), `.exit`, and
-`.log` (the lines added to `~/Library/Logs/ParrotFlow.log` during the call;
-the live release app writes to the same file, so some may be its lines). Per run,
+(stdout), `.err` (stderr), `.exit`, and `.log` (the lines added to
+`<scratch>/logs/ParrotFlow.log` during the call). Per run,
 `start.sh` writes `run.env` and `state-before.txt`. `finish.sh` writes
 `state-after.txt`, `state-diff.txt`, `scratch-contents.txt`, `cleanup.txt`,
 and `scratch-recordings/` if a trace was written.
@@ -184,26 +183,12 @@ A proof needs:
   recording, hotkeys, or paste can only be proved by the user (see
   `features/live-dictation.md`).
 - `state-diff.txt`. It shows what the run changed outside the scratch dir.
-  Expected: release log lines added. A run with the vocabulary stage may also
-  change the mtime of `phonemes-multilingual-g2p.json` in the release support
-  dir block (see below). Nothing else should come from you. Lines in the Dev
-  log and `live` trace rows are the user dictating.
+  Expected: nothing from you. Lines added to either live log and `live`
+  trace rows are the running apps and the user dictating.
 
 Side effects that no env var or flag redirects. Each is also listed next to
 the command in its feature file.
 
-- **Release log.** Every call except `--version` appends to
-  `~/Library/Logs/ParrotFlow.log`, the live release app's log: a
-  `build: unstamped` line, then what the command logs, often with your text in
-  it. Almost every flag loads the config at start, so the first call of a run
-  seeds the scratch dir and adds about 33 `config: wrote ...` lines.
-  The same lines go to the unified log through `NSLog`. `logging.text: false`
-  does not stop them. The file truncates itself at 1 MB, so a line count can
-  go down.
-- **Phoneme cache.** The vocabulary stage's sound pass (`--pipeline` without
-  `--no-prompts`, `--transcribe` without `--no-vocab`) can rewrite
-  `~/Library/Application Support/ParrotFlow/phonemes-multilingual-g2p.json`,
-  the live release app's cache, when it meets an uncached word.
 - **Model loads.** `--transcribe` starts background loads from
   `~/Library/Application Support/ParrotFlow/models/` and loads the speech
   model from `~/Library/Application Support/FluidAudio/Models/`. A missing
@@ -213,8 +198,13 @@ the command in its feature file.
   fixture with `command:` run Python from the scratch dir.
 
 Redirected by the scratch config: `config.yaml`, `vocabulary.yaml`,
-`transforms/`, `voice/`, `vocabulary-uses.yaml`, and `recordings/`
-(`trace.jsonl`, `spans.jsonl`), as long as `audio.output_dir` is unset.
+`transforms/`, `voice/`, `vocabulary-uses.yaml`, `recordings/`
+(`trace.jsonl`, `spans.jsonl`) as long as `audio.output_dir` is unset, the
+log (`logs/ParrotFlow.log`, and nothing to the unified log), and the phoneme
+and portrait caches. The bare binary has no bundle id, so the log is named
+`ParrotFlow.log`. Almost every flag loads the config at start, so the first
+call of a run seeds the scratch dir and logs about 33 `config: wrote ...`
+lines. A cold phoneme cache makes the first sound pass of a run slower.
 
 ## Cleanup
 

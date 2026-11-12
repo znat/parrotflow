@@ -1,15 +1,21 @@
 import Foundation
 
-/// Appends to `~/Library/Logs/ParrotFlow.log`.
+/// Appends to `~/Library/Logs/ParrotFlow.log`, or to `logs/` inside
+/// `PARROTFLOW_CONFIG_DIR` when that is set.
 ///
 /// A menu bar app has no terminal to print to, and `NSLog` output is awkward to
 /// retrieve from the unified log. Since most of what goes wrong here is
 /// permissions and hotkey registration — both invisible at the moment they
 /// fail — a plain file you can `tail -f` is worth the few lines.
 enum Log {
-    static let fileURL: URL = FileManager.default
-        .homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Logs/\(AppVariant.logFileName)")
+    /// A run under a scratch config dir writes nothing to the shared log or
+    /// to the unified log: its input can be someone's real dictations.
+    private static let isScratch = ConfigStore.isOverridden
+
+    static let fileURL: URL = isScratch
+        ? ConfigStore.directory.appendingPathComponent("logs/\(AppVariant.logFileName)")
+        : FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/\(AppVariant.logFileName)")
 
     /// `config.logging.text`. True until a config has actually loaded, so
     /// nothing written before then — including a config that fails to parse
@@ -46,7 +52,7 @@ enum Log {
         // Behind the guard, not before it. The unified log outlives the
         // process and `log show` reads it back, so a line carrying dictated
         // text has to respect `logging.text` at this sink too.
-        NSLog("[ParrotFlow] %@", message)
+        if !isScratch { NSLog("[ParrotFlow] %@", message) }
         queue.async {
             guard let data = line.data(using: .utf8) else { return }
             let fm = FileManager.default

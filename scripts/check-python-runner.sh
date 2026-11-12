@@ -18,7 +18,7 @@ BIN="$ROOT/.build/release/ParrotFlow"
 WORK="$(mktemp -d -t parrotflow-runner)"
 trap 'rm -rf "$WORK"' EXIT
 export HOME="$WORK/home" CFFIXED_USER_HOME="$WORK/home" PARROTFLOW_CONFIG_DIR="$WORK/config"
-mkdir -p "$HOME/Library/Logs" "$PARROTFLOW_CONFIG_DIR"
+mkdir -p "$PARROTFLOW_CONFIG_DIR"
 
 pass=0; total=0; failed=""
 
@@ -101,10 +101,10 @@ YAML
 run() {  # run <transform names> [PATH] -> the out: line
   { cat "$WORK/fixture.yaml"; echo "pipeline:"; for name in $1; do echo "  - transform: $name"; done; } \
     > "$WORK/run.yaml"
-  rm -f "$HOME"/Library/Logs/*.log
+  rm -f "$PARROTFLOW_CONFIG_DIR"/logs/*.log
   PATH="${2:-$PATH}" "$BIN" --pipeline "$WORK/run.yaml" "x" 2>/dev/null | sed -n 's/^out:  //p'
 }
-log() { cat "$HOME"/Library/Logs/*.log 2>/dev/null; }
+log() { cat "$PARROTFLOW_CONFIG_DIR"/logs/*.log 2>/dev/null; }
 nopid() { sed -E 's/ pid=[0-9]+//g'; }
 
 echo "env, argv and cwd per call"

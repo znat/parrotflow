@@ -3197,8 +3197,7 @@ struct Config: Decodable, Equatable {
     /// needs it once the words have landed — it stays off until you ask for
     /// it, for calibration or for `--transcribe`.
     struct Logging: Codable, Equatable {
-        /// The line-by-line log at `~/Library/Logs/ParrotFlow.log` — see
-        /// `Log`. On by default.
+        /// The line-by-line log at `Log.fileURL`. On by default.
         var text: Bool = true
         /// Keep each dictation's recording on disk, in `audio.output_dir`.
         /// Off by default: nothing written, nothing left behind.
@@ -3848,6 +3847,12 @@ enum ConfigStore {
 
     static var fileURL: URL {
         directory.appendingPathComponent("config.yaml")
+    }
+
+    /// For caches built from dictated words. Beside the config when
+    /// `overrideVariable` is set, so a check script never writes the app's own.
+    static var textCacheDirectory: URL {
+        isOverridden ? directory : AppVariant.supportDirectory
     }
 
     /// Recordings and `trace.jsonl`, unless `audio.output_dir` says otherwise.

@@ -54,9 +54,9 @@ Preconditions:
 
 - The trace and `spans.jsonl` go to `<config dir>/recordings/`, so the scratch
   dir, unless the config sets `audio.output_dir`. Do not set it.
-- No redirect for these: one `build: unstamped` line plus the pipeline lines
-  in `~/Library/Logs/ParrotFlow.log`; the vocabulary sound pass may rewrite
-  `~/Library/Application Support/ParrotFlow/phonemes-multilingual-g2p.json`.
+- One `build: unstamped` line plus the pipeline lines go to
+  `<scratch>/logs/ParrotFlow.log`. The vocabulary sound pass writes its
+  phoneme cache to `<scratch>/phonemes-multilingual-g2p.json`.
 - It starts background loads of the slot model and the sentence model from
   `~/Library/Application Support/ParrotFlow/models/`. A model missing there is
   downloaded (283 MB, 935 MB). Check that `parrotflow-syrinx-fp16` and

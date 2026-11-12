@@ -44,6 +44,11 @@ how the check scripts score the binary without inheriting whatever this machine
 happens to have configured. The app reads it too, so do not export it from your
 shell profile.
 
+With `PARROTFLOW_CONFIG_DIR` set, the log goes to `<dir>/logs/ParrotFlow.log`
+instead of `~/Library/Logs`, and nothing goes to the unified log. The phoneme
+and portrait caches move into `<dir>` too. So a run on real dictations leaves no
+copy of them in the shared log or caches.
+
 ### `--check-config`
 
 Validates the YAML and prints what the app would use — not what the file says,

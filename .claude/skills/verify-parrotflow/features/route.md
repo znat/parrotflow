@@ -58,5 +58,5 @@ Preconditions:
   It reads the user's live release config and rewrites its
   `transforms/built-in/`. Do not run it in a verification. Route single
   sentences through `pf.sh`.
-- Each call writes 1 to 3 lines to `~/Library/Logs/ParrotFlow.log`, plus about
+- Each call writes 1 to 3 lines to `<scratch>/logs/ParrotFlow.log`, plus about
   33 if it is the first call of the run.

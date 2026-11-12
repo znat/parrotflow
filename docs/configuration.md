@@ -195,7 +195,7 @@ after the same backup. See [cli.md](cli.md#--upgrade-config).
 | Recordings | `~/.config/parrotflow/recordings` — empty unless `logging.audio: true`, and moved by `audio.output_dir` |
 | Trace | `~/.config/parrotflow/recordings/trace.jsonl` |
 | Timeline | `~/.config/parrotflow/recordings/spans.jsonl` — one per dictation, rotating at 64 MB; off with `logging.spans: false` |
-| Log | `~/Library/Logs/ParrotFlow.log` — off with `logging.text: false` |
+| Log | `~/Library/Logs/ParrotFlow.log` — off with `logging.text: false`; `<dir>/logs/` under `PARROTFLOW_CONFIG_DIR` |
 | The built-in transforms | `~/.config/parrotflow/transforms/built-in/` — refreshed from the app on every launch, not yours to edit in place |
 | Voice prompts | `~/.config/parrotflow/voice/<name>.md` — yours, replacing the built-in; the built-in copies are in `voice/built-in/`. See [Prompts](#prompts) |
 | Models | `~/Library/Application Support/ParrotFlow/models/` — `ParrotFlow Dev/models/` for the dev build |
@@ -1111,7 +1111,7 @@ so there is one folder to know about rather than two. Not in
 The dev build uses `~/.config/parrotflow-dev/recordings`, like everything else
 it keeps separate. `PARROTFLOW_CONFIG_DIR` moves this too, so a check script
 running the binary against a config in `/tmp` writes its trace there and not
-into yours.
+into yours. It moves the log to `<dir>/logs/` the same way.
 
 Recordings are off by default — see [`logging`](#logging). What is normally in
 this folder is one trace file.

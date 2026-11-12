@@ -47,8 +47,8 @@ Preconditions:
   bare binary reads `built-in/` from the repo at run time, so a script change
   needs no rebuild.
 - It runs the Python script once per case from the scratch dir and writes
-  about 170 lines to `~/Library/Logs/ParrotFlow.log` (each rewrite's before
-  and after). No redirect.
+  about 170 lines to `<scratch>/logs/ParrotFlow.log` (each rewrite's before
+  and after).
 - A `prompt:` transform (`grammar`, for one) calls Ollama once per case, plus
   a warm-up call. Check `doctor.sh --ollama` first and ask the user if the
   model is not loaded. Do not run two at once.

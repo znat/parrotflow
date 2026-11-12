@@ -52,23 +52,19 @@ Preconditions:
   and ends `out:  our app is deployed on Versailles`.
 - **Proof.** Keep `NN-pipeline-vocabulary.out` and `.exit`. Run `finish.sh`
   and keep `state-diff.txt`. Measured on the first call of a run: about 37
-  new lines in `~/Library/Logs/ParrotFlow.log`, and nothing else. The phoneme
-  cache can also change when the sentence has an uncached word (see Gotchas);
-  read the release support dir block of `state-diff.txt` before you claim a
-  log-only run.
+  new lines in `<scratch>/logs/ParrotFlow.log`.
 
 ## Gotchas
 
-- Each call appends to `~/Library/Logs/ParrotFlow.log`, the release app's log.
-  About 2 to 5 lines: `build: unstamped`, plus the vocabulary and pipeline
-  lines, with your sentence in them. The first call of a run adds about 33
-  `config: wrote ...` lines, because the binary loads (and seeds) the config
-  at start even for `--pipeline`. No env var redirects the log. The bare
-  binary has no bundle id, so it runs as the release variant.
-- Without `--no-prompts` the vocabulary stage runs its sound pass. It can
-  rewrite `~/Library/Application Support/ParrotFlow/phonemes-multilingual-g2p.json`,
-  the release app's phoneme cache, when a word is not cached yet. No env var
-  redirects it. It never downloads; it only loads the model from
+- Each call appends to `<scratch>/logs/ParrotFlow.log`. About 2 to 5 lines:
+  `build: unstamped`, plus the vocabulary and pipeline lines, with your
+  sentence in them. The first call of a run adds about 33 `config: wrote ...`
+  lines, because the binary loads (and seeds) the config at start even for
+  `--pipeline`. The bare binary has no bundle id, so it runs as the release
+  variant.
+- Without `--no-prompts` the vocabulary stage runs its sound pass. Its phoneme
+  cache is `<scratch>/phonemes-multilingual-g2p.json`, cold on each new run.
+  It never downloads; it only loads the model from
   `~/.cache/fluidaudio/Models/kokoro`.
 - The vocabulary stage logs `sentence gate: the sentence model's word vectors
   are not ready yet; skipped`. That is normal for a one-shot run: nothing loads it in the

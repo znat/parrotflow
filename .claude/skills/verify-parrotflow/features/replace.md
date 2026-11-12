@@ -46,9 +46,8 @@ Preconditions:
 
 - `--replace` loads the config. On a fresh scratch dir that copies `built-in/`
   in and writes about 34 lines (`config: wrote ...`) to
-  `~/Library/Logs/ParrotFlow.log`, the release app's log. Later calls in the
-  same run write about 10. The log has your sentence in it. No redirect:
-  `logging.text: false` is applied after those lines are written.
+  `<scratch>/logs/ParrotFlow.log`. Later calls in the same run write about
+  10. The log has your sentence in it.
 - It executes Python from the scratch dir: `transforms/built-in/numbers/en.py`,
   `dates/en.py`, `money/en.py`, `disfluency/disfluency.py`. Python then leaves
   `__pycache__/` there, and the next config load prunes it and logs
