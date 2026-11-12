@@ -172,7 +172,14 @@ actor SentenceReadings {
 
     /// The load in flight, if any. Actor isolation stops a torn read of
     /// `loaded`, not two callers both finding it nil across the same `await`.
-    private var loading: Task<ModelContext, Error>?
+    private var loading: Task<Built, Error>?
+
+    /// The model and the states over it, made in one task. Every caller that
+    /// shares the load gets both, before any of them can load an adapter.
+    private struct Built {
+        let context: ModelContext
+        let states: Qwen3States?
+    }
 
     /// True once the weights are in memory.
     ///
@@ -244,17 +251,15 @@ actor SentenceReadings {
         progress: (@Sendable (String) -> Void)? = nil
     ) async throws -> ModelContext {
         if let loaded { return loaded }
-        if let loading { return try await loading.value }
+        if let loading { return adopt(try await loading.value) }
 
-        let task = Task<ModelContext, Error> { try await Self.build(progress: progress) }
+        let task = Task<Built, Error> { try await Self.build(progress: progress) }
         loading = task
         defer { loading = nil }
         do {
-            let built = try await task.value
-            loaded = built
-            buildStates(over: built.model)
+            let context = adopt(try await task.value)
             ModelDownloads.report(Self.download.id, .installed)
-            return built
+            return context
         } catch {
             ModelDownloads.report(
                 Self.download.id,
@@ -264,9 +269,18 @@ actor SentenceReadings {
         }
     }
 
-    /// Only while no adapter is loaded: built before the judge's LoRA, the
-    /// states were measured to never see it. A failure is logged and left for
-    /// the next `warm`.
+    /// Whichever sharer of the load resumes first takes it, so `states` is set
+    /// in the same step as `loaded`, before any caller holds the model.
+    private func adopt(_ built: Built) -> ModelContext {
+        if loaded == nil {
+            loaded = built.context
+            states = built.states
+        }
+        return loaded ?? built.context
+    }
+
+    /// The retry after a failed build. Only while no adapter is loaded: built
+    /// before the judge's LoRA, the states were measured to never see it.
     private func buildStates(over model: any LanguageModel) {
         guard states == nil else { return }
         guard judge == nil else {
@@ -274,12 +288,16 @@ actor SentenceReadings {
                 + " they are built at the next launch")
             return
         }
+        states = Self.makeStates(over: model)
+    }
+
+    /// A failure is logged and left for the next `warm`.
+    private static func makeStates(over model: any LanguageModel) -> Qwen3States? {
         do {
-            states = try Qwen3States(
-                directory: Self.cache.directory, sharing: model, layers: WordVectors.layer
-            )
+            return try Qwen3States(directory: cache.directory, sharing: model, layers: WordVectors.layer)
         } catch {
             Log.write("sentence readings: no word vectors yet — \(error.localizedDescription)")
+            return nil
         }
     }
 
@@ -292,7 +310,7 @@ actor SentenceReadings {
 
     private static func build(
         progress: (@Sendable (String) -> Void)?
-    ) async throws -> ModelContext {
+    ) async throws -> Built {
         try await cache.ensure(progress: progress)
         // 1.9s of load after the download, with the boundary stage standing
         // aside throughout. Reported, so the wait has a name.
@@ -302,7 +320,7 @@ actor SentenceReadings {
             throw Failure.notQwen(String(describing: type(of: context.model)))
         }
         MLXModelCache.limitBufferPool()
-        return context
+        return Built(context: context, states: makeStates(over: context.model))
     }
 
     // MARK: - scoring
