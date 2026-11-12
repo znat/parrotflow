@@ -1142,7 +1142,15 @@ struct Pipeline: Equatable, Codable {
         // is the wider question, and a second slot over the same words would
         // be a question nobody can answer twice.
         let groups = SoundGroup.groups(terms: config.vocabulary.terms, uses: TermUses.load())
-        let opened = VocabularyPass.groupSlots(in: text, groups: groups)
+        var opened = VocabularyPass.groupSlots(in: text, groups: groups)
+        // v1 skips a group place and leaves it to the portraits, so only v2 opens these.
+        if step.vocabulary.judgePrompt == .v2, step.vocabulary.isOn(\.bySound) {
+            let spoken = Pipeline.language(of: text, config: config)
+            opened += await VocabularyPass.rivalSlots(
+                in: text, sounds: config.vocabularySounds(in: spoken), ears: ears,
+                voice: Phonemes.voice(for: spoken), language: spoken, floor: config.soundBelow,
+                claimed: parts.map(\.range) + opened.map(\.range))
+        }
         if !opened.isEmpty {
             parts = parts.filter { part in
                 !opened.contains { $0.range.overlaps(part.range) }

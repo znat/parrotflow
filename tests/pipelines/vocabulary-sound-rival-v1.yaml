@@ -1,0 +1,11 @@
+# `vocabulary-sound-rival.yaml` under the v1 prompt. v1 skips a group place,
+# so a heard listed term opens no place here.
+#
+languages: [en]
+vocabulary:
+  terms:
+    Grok: {definition: xAI's chatbot model}
+    Groq: {definition: fast AI inference provider}
+    Kubernetes:
+pipeline:
+  - vocabulary

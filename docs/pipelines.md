@@ -474,6 +474,8 @@ With `term_judge: true` it also publishes `vocabulary.term_judge`, one
 `vocabulary.term_judge_ms`. A place asks one question. With
 `term_judge_prompt: v2`, a group place asks one per member, and a written group
 place says which member: `write Kaelin`.
+Under `v2`, a heard word that is one listed term and sounds like another
+listed term opens a group place of the two.
 
 ## Transforms
 

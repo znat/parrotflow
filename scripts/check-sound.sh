@@ -60,6 +60,18 @@ check 1 "the French rendering is"  \
 check 1 "and the English one, in English" \
   "I asked Quen about the model" "$LANG_FIXTURE"
 
+# A heard word that is one listed term and sounds like another: `Grok`, `Groq`.
+RIVAL_FIXTURE="$ROOT/tests/pipelines/vocabulary-sound-rival.yaml"
+check 2 "a listed term that sounds like another opens a place each time" \
+  "Grok wrote the draft and we ran Grok again on the summary" "$RIVAL_FIXTURE"
+check 1 "so does the other spelling" \
+  "The batch jobs run on Groq now" "$RIVAL_FIXTURE"
+check 0 "a listed term no other term sounds like opens none" \
+  "We run it on Kubernetes now" "$RIVAL_FIXTURE"
+check 0 "and under v1 none opens" \
+  "Grok wrote the draft and we ran Grok again on the summary" \
+  "$ROOT/tests/pipelines/vocabulary-sound-rival-v1.yaml"
+
 echo
 [ "$failures" -eq 0 ] && echo "$cases/$cases" || echo "$((cases - failures))/$cases"
 exit "$failures"

@@ -665,6 +665,12 @@ Exactly one member at or above `term_judge_write`, and every other below
 `term_judge_leave`, writes that member. Every member below `term_judge_leave`
 keeps the heard word. Anything else asks.
 
+With `v2`, a heard word that is already one listed term opens a group place
+when the sound matcher reaches another listed term from it at `sound_below`.
+"Grok" with `Groq` also listed asks about `Groq`. A listed term no other term
+sounds like opens nothing. `v1` opens no such place, because it leaves a group
+place to the portrait.
+
 `term_judge_adapter: <folder>` loads a local adapter in place of the download.
 Its `adapter_config.json` must name the sentence model in `base_model` and
 `base_revision`, and `adapters.safetensors` must be there to read; no sha256

@@ -595,6 +595,49 @@ enum VocabularyPass {
         return built
     }
 
+    /// Every place where the heard word is already one listed term and the
+    /// sound matcher reaches another from it at `floor`: "Grok" with `Groq`
+    /// listed. `phonemeParts` skips a word that is its own term, so without
+    /// this the other term is never asked about.
+    ///
+    /// Shaped like a `groupSlots` place, the heard term among the members. A
+    /// span overlapping `claimed` is left alone, and so is a term inside a
+    /// wider one.
+    static func rivalSlots(
+        in text: String, sounds: [(term: String, form: String, phonemes: String?)],
+        ears: Ears, voice: String, language: String, floor: Float,
+        claimed: [Range<String.Index>]
+    ) async -> [Slot] {
+        var found: [(at: Range<String.Index>, term: String)] = []
+        for term in Set(sounds.map(\.term)) {
+            found += TermPortrait.places(of: term, in: text).map { ($0, term) }
+        }
+        found.sort { left, right in
+            if left.at.lowerBound != right.at.lowerBound { return left.at.lowerBound < right.at.lowerBound }
+            if left.at.upperBound != right.at.upperBound { return left.at.upperBound > right.at.upperBound }
+            return left.term < right.term
+        }
+        var taken = claimed
+        var held: [(at: Range<String.Index>, term: String)] = []
+        for place in found where !taken.contains(where: { $0.overlaps(place.at) }) {
+            taken.append(place.at)
+            held.append(place)
+        }
+        let reached = await alike(held.map { String(text[$0.at]) }, sounds: sounds, ears: ears,
+                                  voice: voice, language: language, floor: floor)
+        return zip(held, reached).compactMap { place, terms in
+            let rivals = terms.subtracting([place.term]).sorted().prefix(SoundGroup.ceiling - 1)
+            guard !rivals.isEmpty else { return nil }
+            let members = ([place.term] + rivals).sorted()
+            let heard = String(text[place.at])
+            let options = SoundGroup.offered(heard, of: members)
+            Log.write("vocabulary sound: \"\(heard)\" is \(place.term) and sounds like "
+                + rivals.joined(separator: "/") + "; a place between them")
+            return Slot(range: place.at, options: options, terms: members,
+                        owner: options.dropFirst().first, standing: .sound, group: members)
+        }
+    }
+
     // MARK: - Fuzzy renderings
 
     /// How far from a `heard:` rendering a word may sit and still match it.
