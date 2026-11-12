@@ -28,11 +28,11 @@ FIXTURE="$ROOT/tests/pipelines/vocabulary-sound.yaml"
 failures=0
 cases=0
 check() {
-  local want="$1" name="$2" text="$3" fixture="${4:-$FIXTURE}"
+  local want="$1" name="$2" text="$3" fixture="${4:-$FIXTURE}" var="${5:-slots}"
   local got
   cases=$((cases + 1))
   got="$("$BIN" --pipeline "$fixture" "$text" --app "" --quiet --vars 2>/dev/null \
-    | sed -n 's/.*vocabulary\.slots = //p')"
+    | sed -n "s/.*vocabulary\\.$var = //p")"
   if [ "$got" = "$want" ]; then
     printf '✓ %s\n' "$name"
   else
@@ -64,11 +64,18 @@ check 1 "and the English one, in English" \
 RIVAL_FIXTURE="$ROOT/tests/pipelines/vocabulary-sound-rival.yaml"
 check 2 "a listed term that sounds like another opens a place each time" \
   "Grok wrote the draft and we ran Grok again on the summary" "$RIVAL_FIXTURE"
+check 2 "and each counts as a proposal" \
+  "Grok wrote the draft and we ran Grok again on the summary" "$RIVAL_FIXTURE" count
+check 2 "max_per_term caps them" \
+  "Grok, then Grok, then Grok again" "$RIVAL_FIXTURE"
 check 1 "so does the other spelling" \
   "The batch jobs run on Groq now" "$RIVAL_FIXTURE"
 check 0 "a listed term no other term sounds like opens none" \
   "We run it on Kubernetes now" "$RIVAL_FIXTURE"
-check 0 "and under v1 none opens" \
+check 0 "none opens without term_judge_rivals" \
+  "Grok wrote the draft and we ran Grok again on the summary" \
+  "$ROOT/tests/pipelines/vocabulary-sound-rival-off.yaml"
+check 0 "nor under v1" \
   "Grok wrote the draft and we ran Grok again on the summary" \
   "$ROOT/tests/pipelines/vocabulary-sound-rival-v1.yaml"
 

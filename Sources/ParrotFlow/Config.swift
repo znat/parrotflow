@@ -2034,6 +2034,7 @@ struct Config: Decodable, Equatable {
                 case termJudgeWrite = "term_judge_write"
                 case termJudgeLeave = "term_judge_leave"
                 case termJudgePrompt = "term_judge_prompt"
+                case termJudgeRivals = "term_judge_rivals"
                 case termJudgeAdapter = "term_judge_adapter"
             }
 
@@ -2065,6 +2066,7 @@ struct Config: Decodable, Equatable {
                 options.judgePrompt = try PipelineEntry.judgePrompt(
                     from: c, at: .termJudgePrompt, named: "transcription.vocabulary.term_judge_prompt"
                 )
+                options.judgeRivals = try c.decodeIfPresent(Bool.self, forKey: .termJudgeRivals)
                 options.judgeAdapter = try PipelineEntry.judgeAdapter(from: c, at: .termJudgeAdapter)
                 // Same range and the same refusal as the old home: a sound
                 // floor outside 0 to 1 silences the sound path on every
@@ -2242,6 +2244,7 @@ struct Config: Decodable, Equatable {
                 case termJudgeWrite = "term_judge_write"
                 case termJudgeLeave = "term_judge_leave"
                 case termJudgePrompt = "term_judge_prompt"
+                case termJudgeRivals = "term_judge_rivals"
                 case termJudgeAdapter = "term_judge_adapter"
             }
 
@@ -2310,6 +2313,7 @@ struct Config: Decodable, Equatable {
                     vocabulary.judgePrompt = try Self.judgePrompt(
                         from: c, at: .termJudgePrompt, named: "pipeline.vocabulary.term_judge_prompt"
                     )
+                    vocabulary.judgeRivals = try c.decodeIfPresent(Bool.self, forKey: .termJudgeRivals)
                     vocabulary.judgeAdapter = try Self.judgeAdapter(from: c, at: .termJudgeAdapter)
                     // Two spellings, `review: false` and `review: <model>`,
                     // and neither reaches anything now. Read in both shapes so
@@ -2339,7 +2343,7 @@ struct Config: Decodable, Equatable {
                 ("vocabulary", [
                     .nearMisses, .bySound, .gate, .slotGate, .portrait,
                     .lowercaseRefused, .slotFloor, .termJudge, .termJudgeWrite, .termJudgeLeave,
-                    .termJudgePrompt, .termJudgeAdapter,
+                    .termJudgePrompt, .termJudgeRivals, .termJudgeAdapter,
                     .review, .maxSlots, .maxReadings, .maxPerSlot, .maxPerTerm,
                 ]),
             ]

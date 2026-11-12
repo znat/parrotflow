@@ -212,6 +212,26 @@ check "term_judge: true loads" "$code" "0"
 check "and is named with its cut-offs, the one not written at its placeholder" \
   "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.80, leave below 0.10)|"
 
+run_config judge_rivals 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_prompt: v2
+    term_judge_rivals: true'
+
+check "term_judge_rivals: true loads" "$code" "0"
+check "and is named on the line with v2" \
+  "$(steps | grep -c 'prompt v2, rivals on')" "1"
+
+run_config judge_rivals_v1 'transcription:
+  languages: [en]
+  pipeline:
+    - {stage: vocabulary, term_judge: true, term_judge_rivals: true}'
+
+check "term_judge_rivals: on a v1 step loads" "$code" "0"
+check "and says it is ignored" \
+  "$(steps | grep -c 'rivals ignored without v2')" "1"
+
 run_config judge_crossed 'transcription:
   languages: [en]
   vocabulary:

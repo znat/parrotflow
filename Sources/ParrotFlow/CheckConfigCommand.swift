@@ -567,6 +567,9 @@ enum CheckConfigCommand {
             var what = String(format: "write at %.2f, leave below %.2f", cut.write, cut.leave)
             let format = step.vocabulary.judgePrompt ?? .v1
             if format != .v1 { what += ", prompt \(format.rawValue)" }
+            if step.vocabulary.judgeRivals == true {
+                what += format == .v2 ? ", rivals on" : ", rivals ignored without v2"
+            }
             if let folder = step.vocabulary.judgeAdapter {
                 what += ", adapter \(folder)"
             } else if format != .v1 {

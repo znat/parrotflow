@@ -148,6 +148,10 @@ struct Pipeline: Equatable, Codable {
         var judgeLeave: Double?
         /// Written `term_judge_prompt:`. Nil is `v1`.
         var judgePrompt: TermJudge.Format?
+        /// Written `term_judge_rivals:`. Off until written true, and read only
+        /// with `v2`: a heard word that is one listed term opens a place when
+        /// it sounds like another — see `VocabularyPass.rivalSlots`.
+        var judgeRivals: Bool?
         /// Written `term_judge_adapter:`, a local adapter folder in place of
         /// the download, `~` expanded.
         var judgeAdapter: String?
@@ -210,6 +214,7 @@ struct Pipeline: Equatable, Codable {
                 judgeWrite: judgeWrite ?? base.judgeWrite,
                 judgeLeave: judgeLeave ?? base.judgeLeave,
                 judgePrompt: judgePrompt ?? base.judgePrompt,
+                judgeRivals: judgeRivals ?? base.judgeRivals,
                 judgeAdapter: judgeAdapter ?? base.judgeAdapter
             )
         }
@@ -1052,6 +1057,7 @@ struct Pipeline: Equatable, Codable {
         // near miss has to raise this or that stage never runs.
         var nearMisses = 0
         var bySound = 0
+        var rivals = 0
         // Where this stage's time goes, split at its two model calls. The
         // stage's own `ms` is one number for all of it, so it cannot tell a
         // pronunciation the model has never been asked for from a term
@@ -1062,7 +1068,7 @@ struct Pipeline: Equatable, Codable {
         var gateSeconds = 0.0
         func result(_ text: String, _ vars: [String: Scope.Value]) -> StageResult {
             let wrote: [String: Scope.Value] = [
-                "count": .int(exact.count + nearMisses + bySound),
+                "count": .int(exact.count + nearMisses + bySound + rivals),
                 "changes": .string(exact.changes),
                 "before": .string(handed),
                 "protected": .string(exact.protected),
@@ -1144,12 +1150,15 @@ struct Pipeline: Equatable, Codable {
         let groups = SoundGroup.groups(terms: config.vocabulary.terms, uses: TermUses.load())
         var opened = VocabularyPass.groupSlots(in: text, groups: groups)
         // v1 skips a group place and leaves it to the portraits, so only v2 opens these.
-        if step.vocabulary.judgePrompt == .v2, step.vocabulary.isOn(\.bySound) {
+        if step.vocabulary.judgePrompt == .v2, step.vocabulary.judgeRivals == true,
+           step.vocabulary.isOn(\.bySound) {
             let spoken = Pipeline.language(of: text, config: config)
-            opened += await VocabularyPass.rivalSlots(
+            let rival = await VocabularyPass.rivalSlots(
                 in: text, sounds: config.vocabularySounds(in: spoken), ears: ears,
                 voice: Phonemes.voice(for: spoken), language: spoken, floor: config.soundBelow,
-                claimed: parts.map(\.range) + opened.map(\.range))
+                claimed: parts.map(\.range) + opened.map(\.range), perTerm: caps.perTerm)
+            rivals = rival.count
+            opened += rival
         }
         if !opened.isEmpty {
             parts = parts.filter { part in
@@ -1170,6 +1179,7 @@ struct Pipeline: Equatable, Codable {
         // spells names into it on runs where nothing was even offered.
         var census = "vocabulary: \(slots.count) slot(s) from \(parts.count) proposal(s)"
         if bySound > 0 { census += " (\(bySound) by sound)" }
+        if rivals > 0 { census += " + \(rivals) between listed terms" }
         // Which of the two halves is on, not just that the gate is: a place
         // decided by the portrait alone reads nothing like one both tests saw.
         let reading = [
@@ -1236,12 +1246,12 @@ struct Pipeline: Equatable, Codable {
                     ? await VocabularyPass.alike(
                         spans, sounds: config.vocabularySounds(in: language), ears: ears,
                         voice: Phonemes.voice(for: language), language: language, floor: config.soundBelow)
-                    : spans.map { _ in [] }
+                    : spans.map { _ in [:] }
                 var rivals = [[String]](repeating: [], count: changes.count)
                 for (at, index) in asked.enumerated() {
                     rivals[index] = TermJudge.rivals(
                         of: spans[at], candidate: TermJudge.term(of: changes[index]),
-                        terms: config.vocabulary.terms.keys, alike: alike[at])
+                        terms: config.vocabulary.terms.keys, alike: Set(alike[at].keys))
                 }
                 asking = .v2(definitions: config.vocabulary.terms.compactMapValues(\.definition), rivals: rivals)
             } else {

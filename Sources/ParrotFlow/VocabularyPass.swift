@@ -600,13 +600,14 @@ enum VocabularyPass {
     /// listed. `phonemeParts` skips a word that is its own term, so without
     /// this the other term is never asked about.
     ///
-    /// Shaped like a `groupSlots` place, the heard term among the members. A
-    /// span overlapping `claimed` is left alone, and so is a term inside a
-    /// wider one.
+    /// Shaped like a `groupSlots` place, the heard term among the members and
+    /// the closest-sounding others up to `SoundGroup.ceiling`. A span
+    /// overlapping `claimed` is left alone, and so is a term inside a wider
+    /// one. `perTerm` is `Caps.perTerm`.
     static func rivalSlots(
         in text: String, sounds: [(term: String, form: String, phonemes: String?)],
         ears: Ears, voice: String, language: String, floor: Float,
-        claimed: [Range<String.Index>]
+        claimed: [Range<String.Index>], perTerm: Int
     ) async -> [Slot] {
         var found: [(at: Range<String.Index>, term: String)] = []
         for term in Set(sounds.map(\.term)) {
@@ -625,8 +626,10 @@ enum VocabularyPass {
         }
         let reached = await alike(held.map { String(text[$0.at]) }, sounds: sounds, ears: ears,
                                   voice: voice, language: language, floor: floor)
-        return zip(held, reached).compactMap { place, terms in
-            let rivals = terms.subtracting([place.term]).sorted().prefix(SoundGroup.ceiling - 1)
+        let built = zip(held, reached).compactMap { place, scores -> Slot? in
+            let rivals = scores.filter { $0.key != place.term }
+                .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+                .prefix(SoundGroup.ceiling - 1).map(\.key)
             guard !rivals.isEmpty else { return nil }
             let members = ([place.term] + rivals).sorted()
             let heard = String(text[place.at])
@@ -636,6 +639,7 @@ enum VocabularyPass {
             return Slot(range: place.at, options: options, terms: members,
                         owner: options.dropFirst().first, standing: .sound, group: members)
         }
+        return capped(built, in: text, to: perTerm)
     }
 
     // MARK: - Fuzzy renderings
@@ -849,14 +853,15 @@ enum VocabularyPass {
         var model: [String: String] = [:]
     }
 
-    /// The terms each span sounds like at `floor`, by the two ears and the
-    /// written pronunciations `phonemeParts` compares. `ears` is what
-    /// `phonemeParts` already read; only the words it lacks are asked.
+    /// The terms each span sounds like at `floor`, with the best score any ear
+    /// gave each, by the two ears and the written pronunciations
+    /// `phonemeParts` compares. `ears` is what `phonemeParts` already read;
+    /// only the words it lacks are asked.
     static func alike(
         _ spans: [String], sounds: [(term: String, form: String, phonemes: String?)],
         ears: Ears, voice: String, language: String, floor: Float
-    ) async -> [Set<String>] {
-        guard !spans.isEmpty, !sounds.isEmpty else { return spans.map { _ in [] } }
+    ) async -> [[String: Float]] {
+        guard !spans.isEmpty, !sounds.isEmpty else { return spans.map { _ in [:] } }
         let words = spans + sounds.map(\.form)
         var espeak = ears.espeak, model = ears.model
         let unread = words.filter { espeak[$0] == nil }
@@ -868,12 +873,14 @@ enum VocabularyPass {
             model.merge(await NeuralPhonemes.of(unheard, language: neural)) { known, _ in known }
         }
         return spans.map { span in
-            var terms: Set<String> = []
+            var terms: [String: Float] = [:]
             for ear in [espeak, model] {
                 guard let heard = ear[span], !heard.isEmpty else { continue }
-                for entry in sounds where !terms.contains(entry.term) {
-                    let forms = [ear[entry.form], entry.phonemes].compactMap { $0 }
-                    if forms.contains(where: { reachable(heard, $0, over: floor) }) { terms.insert(entry.term) }
+                for entry in sounds {
+                    for form in [ear[entry.form], entry.phonemes].compactMap({ $0 })
+                    where reachable(heard, form, over: floor) {
+                        terms[entry.term] = max(terms[entry.term] ?? 0, Phonemes.similarity(heard, form))
+                    }
                 }
             }
             return terms

@@ -665,11 +665,16 @@ Exactly one member at or above `term_judge_write`, and every other below
 `term_judge_leave`, writes that member. Every member below `term_judge_leave`
 keeps the heard word. Anything else asks.
 
-With `v2`, a heard word that is already one listed term opens a group place
-when the sound matcher reaches another listed term from it at `sound_below`.
-"Grok" with `Groq` also listed asks about `Groq`. A listed term no other term
-sounds like opens nothing. `v1` opens no such place, because it leaves a group
-place to the portrait.
+`term_judge_rivals: true` (default `false`, read only with `v2`) also asks
+about a heard word that is already one listed term. It opens a group place when
+the sound matcher reaches another listed term from it at `sound_below`: "Grok"
+with `Groq` also listed asks about `Groq`. The closest-sounding terms are
+offered first, and `max_per_term` caps these places too. A listed term no other
+term sounds like opens nothing. `v1` ignores the key, because it leaves a group
+place to the portrait. It is off by default because it is costly: on 426
+dictations of a 518-term developer vocabulary at `sound_below: 0.60`, it opened
+73 places in 66 of them and added 98 questions. It wrote nothing, and 3 of its
+4 questions to the person were about a word that was already right.
 
 `term_judge_adapter: <folder>` loads a local adapter in place of the download.
 Its `adapter_config.json` must name the sentence model in `base_model` and
