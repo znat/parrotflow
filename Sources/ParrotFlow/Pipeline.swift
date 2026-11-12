@@ -1149,6 +1149,12 @@ struct Pipeline: Equatable, Codable {
         // be a question nobody can answer twice.
         let groups = SoundGroup.groups(terms: config.vocabulary.terms, uses: TermUses.load())
         var opened = VocabularyPass.groupSlots(in: text, groups: groups)
+        if !opened.isEmpty {
+            parts = parts.filter { part in
+                !opened.contains { $0.range.overlaps(part.range) }
+            }
+        }
+        let ordinary = VocabularyPass.slots(in: text, from: parts, caps: caps)
         // v1 skips a group place and leaves it to the portraits, so only v2 opens these.
         if step.vocabulary.judgePrompt == .v2, step.vocabulary.judgeRivals == true,
            step.vocabulary.isOn(\.bySound) {
@@ -1156,16 +1162,12 @@ struct Pipeline: Equatable, Codable {
             let rival = await VocabularyPass.rivalSlots(
                 in: text, sounds: config.vocabularySounds(in: spoken), ears: ears,
                 voice: Phonemes.voice(for: spoken), language: spoken, floor: config.soundBelow,
-                claimed: parts.map(\.range) + opened.map(\.range), perTerm: caps.perTerm)
+                claimed: parts.map(\.range) + opened.map(\.range), perTerm: caps.perTerm,
+                spent: ordinary)
             rivals = rival.count
             opened += rival
         }
-        if !opened.isEmpty {
-            parts = parts.filter { part in
-                !opened.contains { $0.range.overlaps(part.range) }
-            }
-        }
-        let slots = (opened + VocabularyPass.slots(in: text, from: parts, caps: caps))
+        let slots = (opened + ordinary)
             .sorted { $0.range.lowerBound < $1.range.lowerBound }
         // Two numbers on every run. How many places one sentence offers is the
         // measure of how much this stage is being asked to decide, so it has

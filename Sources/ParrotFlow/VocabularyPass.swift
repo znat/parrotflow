@@ -420,7 +420,10 @@ enum VocabularyPass {
     /// whose readings all collapse to the decoder's own is not a question and is
     /// dropped anyway — letting it spend a term's budget on the way out would
     /// cost a real place for nothing.
-    private static func capped(_ slots: [Slot], in text: String, to limit: Int) -> [Slot] {
+    /// `spent` are places already kept, charged before any of `slots`.
+    private static func capped(
+        _ slots: [Slot], in text: String, to limit: Int, spent: [Slot] = []
+    ) -> [Slot] {
         guard limit >= 1, !slots.isEmpty else { return slots }
         let ranked = slots.indices.sorted { left, right in
             if slots[left].standing != slots[right].standing {
@@ -429,6 +432,7 @@ enum VocabularyPass {
             return slots[left].range.lowerBound < slots[right].range.lowerBound
         }
         var used: [String: Int] = [:]
+        for slot in spent { for term in slot.terms { used[term, default: 0] += 1 } }
         var keep = Set<Int>()
         for index in ranked {
             let slot = slots[index]
@@ -603,11 +607,11 @@ enum VocabularyPass {
     /// Shaped like a `groupSlots` place, the heard term among the members and
     /// the closest-sounding others up to `SoundGroup.ceiling`. A span
     /// overlapping `claimed` is left alone, and so is a term inside a wider
-    /// one. `perTerm` is `Caps.perTerm`.
+    /// one. `perTerm` is `Caps.perTerm`, shared with the `spent` places.
     static func rivalSlots(
         in text: String, sounds: [(term: String, form: String, phonemes: String?)],
         ears: Ears, voice: String, language: String, floor: Float,
-        claimed: [Range<String.Index>], perTerm: Int
+        claimed: [Range<String.Index>], perTerm: Int, spent: [Slot]
     ) async -> [Slot] {
         var found: [(at: Range<String.Index>, term: String)] = []
         for term in Set(sounds.map(\.term)) {
@@ -639,7 +643,7 @@ enum VocabularyPass {
             return Slot(range: place.at, options: options, terms: members,
                         owner: options.dropFirst().first, standing: .sound, group: members)
         }
-        return capped(built, in: text, to: perTerm)
+        return capped(built, in: text, to: perTerm, spent: spent)
     }
 
     // MARK: - Fuzzy renderings

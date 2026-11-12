@@ -68,6 +68,11 @@ check 2 "and each counts as a proposal" \
   "Grok wrote the draft and we ran Grok again on the summary" "$RIVAL_FIXTURE" count
 check 2 "max_per_term caps them" \
   "Grok, then Grok, then Grok again" "$RIVAL_FIXTURE"
+# "Grock" is an ordinary place for Grok and "Grogue" a rule's for Groq, so the
+# second "Grok" finds both terms at their budget.
+check 3 "and share it with the ordinary places" \
+  "Grock said Grogue, then Grok, then Grok again" \
+  "$ROOT/tests/pipelines/vocabulary-sound-rival-budget.yaml"
 check 1 "so does the other spelling" \
   "The batch jobs run on Groq now" "$RIVAL_FIXTURE"
 check 0 "a listed term no other term sounds like opens none" \
