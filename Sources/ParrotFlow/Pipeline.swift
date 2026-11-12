@@ -157,6 +157,10 @@ struct Pipeline: Equatable, Codable {
         /// with `v2`: a heard word that is one listed term opens a place when
         /// it sounds like another — see `VocabularyPass.rivalSlots`.
         var judgeRivals: Bool?
+        /// Written `refuse_small_words:`. Off until written true: a sound
+        /// place whose heard word syrinx tags as a function word is refused —
+        /// see `VocabularyPass.SmallWords`.
+        var refuseSmallWords: Bool?
         /// Written `term_judge_adapter:`, a local adapter folder in place of
         /// the download, `~` expanded.
         var judgeAdapter: String?
@@ -245,6 +249,7 @@ struct Pipeline: Equatable, Codable {
                 judgeWordListLeave: judgeWordListLeave ?? base.judgeWordListLeave,
                 judgePrompt: judgePrompt ?? base.judgePrompt,
                 judgeRivals: judgeRivals ?? base.judgeRivals,
+                refuseSmallWords: refuseSmallWords ?? base.refuseSmallWords,
                 judgeAdapter: judgeAdapter ?? base.judgeAdapter
             )
         }
@@ -848,8 +853,7 @@ struct Pipeline: Equatable, Codable {
         case .input:
             return readInputBox(on: text, scope: scope)
         case .vocabulary:
-            return await settleVocabulary(step, on: text, config: config, scope: scope,
-                                        )
+            return await settleVocabulary(step, on: text, config: config, scope: scope, parses: parses)
         case .contextSpelling:
             return await ContextSpelling.apply(to: text, scope: scope)
         case .transform:
@@ -1064,7 +1068,7 @@ struct Pipeline: Equatable, Codable {
     /// substitutions are gathered, which gates run, and which variables come
     /// back.
     private func settleVocabulary(
-        _ step: Step, on text: String, config: Config, scope: Scope,
+        _ step: Step, on text: String, config: Config, scope: Scope, parses: ParseCache
     ) async -> StageResult {
         // The exact pass, first and inside this stage. It was a `replacements`
         // stage of its own and had to be listed above this one by hand; a
@@ -1251,10 +1255,15 @@ struct Pipeline: Equatable, Codable {
             // settle what they settle and the slot is never asked. Read inside
             // the branch so `gate: false` does not load it either.
             let span = Trace.current?.open("slot_gate", kind: .part)
+            // Loaded beside the slot model: one after the other, a fresh process missed the 2 s wait.
+            let readsSmall = step.vocabulary.refuseSmallWords == true && changes.contains { $0.standing == .sound }
+            async let parsed = readsSmall
+                ? parses.field(for: text, language: language, stage: "vocabulary", vectors: false) : nil
             let slot = step.vocabulary.isOn(\.slotGate) ? await Vocabulary.shared.slotGate() : nil
+            let small = await parsed.map { VocabularyPass.SmallWords(parse: $0, terms: config.vocabulary.terms.keys) }
             settled = VocabularyPass.settle(
                 changes, in: text, by: [.sound: .full, .rule: .lists], gate: slot,
-                language: language, judgesUnseen: judgesUnseen)
+                language: language, judgesUnseen: judgesUnseen, smallWords: small)
             span?.close("\(changes.count) change(s)")
         } else {
             settled = [VocabularyPass.Settled](repeating: .open, count: changes.count)

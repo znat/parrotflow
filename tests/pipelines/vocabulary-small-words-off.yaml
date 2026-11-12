@@ -1,0 +1,16 @@
+# vocabulary-small-words.yaml without `refuse_small_words`. Every place it
+# refuses stays open here. Run by scripts/check-sound.sh.
+#
+languages: [en]
+vocabulary:
+  sound_below: 0.60
+  gate_sentence: false
+  terms:
+    Go: {definition: programming language by Google}
+    Ray: {definition: person, our data engineer}
+    Bun: {definition: JavaScript runtime}
+    Okun: {definition: person, our designer}
+    Will: {definition: person, our product manager}
+    Wil: {definition: person, our support lead}
+pipeline:
+  - {stage: vocabulary, term_judge_prompt: v2, term_judge_rivals: true}

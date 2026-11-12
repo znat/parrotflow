@@ -642,6 +642,21 @@ and score the other, which is why `built-in/config.example.yaml` does not write
 them out. `slot_gate: false` downloads nothing. The portrait reads its vectors
 from the sentence model, so `portrait: true` loads that model.
 
+**`refuse_small_words: true` is experimental and off by default.** A short
+term can sound like a function word: "So" like `Go`, "Hey" like `Ray`, "But"
+like `Bun`, at 0.60 to 0.67. At the start of a sentence the slot gate lets them
+through, so the judge or the pill gets asked. With this key, the parser tags the
+heard word in its sentence. A sound match on one word tagged as a conjunction,
+an interjection, a pronoun, a determiner, a preposition, an auxiliary or a
+particle is refused, and the log says which. A word spelled as a listed term is
+never refused, and neither is a rule's write. Numbers are left alone: "trois"
+is how `D3` is heard. "So" is not caught: the parser tags it as an adverb, like
+"really", and a misheard name at the start of a sentence can be tagged that way
+too. On 400 invented dictations of a 518-term developer vocabulary at
+`sound_below: 0.60`, with the v2 judge, it refused 121 places. 117 of them were
+already refused by the slot gate or left by the judge. It closed 4 of the 80
+places left open and changed no written word.
+
 **`term_judge: true` is experimental and off by default.** The term judge, a
 20 MB adapter on the sentence model, answers each place the word lists leave
 open. At or above `term_judge_write` (0.9) the term is written. Below

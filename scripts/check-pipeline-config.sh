@@ -232,6 +232,24 @@ check "term_judge_rivals: on a v1 step loads" "$code" "0"
 check "and says it is ignored" \
   "$(steps | grep -c 'rivals ignored without v2')" "1"
 
+run_config small_words 'transcription:
+  languages: [en]
+  vocabulary:
+    refuse_small_words: true'
+
+check "refuse_small_words: true loads" "$code" "0"
+check "and is named on the step's line" \
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, small words refused|"
+
+run_config small_words_step 'transcription:
+  languages: [en]
+  pipeline:
+    - {stage: vocabulary, refuse_small_words: true}'
+
+check "refuse_small_words: on a step loads" "$code" "0"
+check "and is named on that step's line" \
+  "$(steps | grep -c 'small words refused')" "1"
+
 run_config judge_crossed 'transcription:
   languages: [en]
   vocabulary:

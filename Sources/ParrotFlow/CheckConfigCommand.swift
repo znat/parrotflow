@@ -580,7 +580,8 @@ enum CheckConfigCommand {
             }
             judge = ", term judge on (\(what))"
         }
-        return "slot \(slot ? "on" : "off"), portrait \(portrait ? "on" : "off")\(judge)\(lowercase)"
+        let small = step.vocabulary.refuseSmallWords == true ? ", small words refused" : ""
+        return "slot \(slot ? "on" : "off"), portrait \(portrait ? "on" : "off")\(small)\(judge)\(lowercase)"
     }
 
     /// Why the step's local adapter would be refused at load, if it would be.

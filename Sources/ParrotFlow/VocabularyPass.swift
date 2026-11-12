@@ -1352,6 +1352,40 @@ enum VocabularyPass {
         }
     }
 
+    /// A function word sounds like a short term at 0.60 to 0.67, over the
+    /// sound floor, and the slot gate passes it at the start of a sentence.
+    /// `NUM` is left out: "trois" is how `D3` is heard. `ADV` too: a misheard
+    /// name that opens a sentence, "Praisey", is tagged ADV like "So".
+    struct SmallWords {
+        static let kinds: [String: String] = [
+            "CCONJ": "a conjunction", "SCONJ": "a conjunction", "INTJ": "an interjection",
+            "PRON": "a pronoun", "DET": "a determiner", "ADP": "a preposition",
+            "AUX": "an auxiliary", "PART": "a particle",
+        ]
+        let parse: ParseField
+        let terms: Set<String>
+
+        init(parse: ParseField, terms: some Sequence<String>) {
+            self.parse = parse
+            self.terms = Set(terms.map { $0.lowercased() })
+        }
+
+        /// The word and what it is, when the span is one written word and every
+        /// parsed word in it is a function word. Nil for a word spelled as a
+        /// listed term.
+        func kind(of change: Change, in text: String) -> (word: String, kind: String)? {
+            let heard = change.was.trimmingCharacters(in: .whitespaces)
+            guard !heard.contains(where: \.isWhitespace),
+                  !terms.contains(SlotGate.bare(heard).lowercased()) else { return nil }
+            let from = text.distance(from: text.startIndex, to: change.range.lowerBound)
+            let to = text.distance(from: text.startIndex, to: change.range.upperBound)
+            let covered = parse.words.filter { $0.at < to && $0.at + $0.len > from && $0.upos != "PUNCT" }
+            guard let first = covered.first, let kind = Self.kinds[first.upos],
+                  covered.allSatisfy({ Self.kinds[$0.upos] != nil }) else { return nil }
+            return (covered.map(\.text).joined(), kind)
+        }
+    }
+
     static func logUnseen(_ change: Change) {
         Log.write("vocabulary gate: \"\(change.was)\" -> \"\(change.now)\""
             + " is in neither word list — written, not asked")
@@ -1390,11 +1424,19 @@ enum VocabularyPass {
     ///
     /// `judgesUnseen`: the term judge will ask about an `.unseen` place, so its
     /// line is logged after the judge, not here.
+    ///
+    /// `smallWords`, when given, refuses a `.full` place whose heard word is a
+    /// function word before anything else is asked.
     static func settle(
         _ changes: [Change], in text: String, by policy: [Standing: Gating],
-        gate: SlotGate?, language: String, judgesUnseen: Bool
+        gate: SlotGate?, language: String, judgesUnseen: Bool, smallWords: SmallWords?
     ) -> [Settled] {
         changes.map { change -> Settled in
+            if policy[change.standing] == .full, let small = smallWords?.kind(of: change, in: text) {
+                Log.write("vocabulary gate: \"\(change.was)\" -> \"\(change.now)\" — \"\(small.word)\" is"
+                    + " \(small.kind) here, a small word no term hides behind; refused")
+                return .refused
+            }
             // A place where several terms share the heard word is never
             // settled here. Both readings are names, so the word lists say
             // "not a word" about either of them, and the spot holds a name

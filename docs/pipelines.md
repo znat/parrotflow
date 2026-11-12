@@ -338,6 +338,11 @@ machine. What decides now is free and local to the app:
    the word was heard, and whether this sentence looks like the ones the term
    was confirmed in. `slot_gate:` and `portrait:` below switch them.
 
+**`refuse_small_words: true` asks one question before these.** Off by default.
+A sound match whose heard word the parser tags as a function word is refused:
+"Hey" is not `Ray`. A rule's write is never refused. See
+[configuration](configuration.md).
+
 **Everything they leave open keeps what arrived.** A `replacements` rule has
 already written its term, so an open place ships the term. A near miss or a
 sound match has written nothing, so an open place ships the word that was

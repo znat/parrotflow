@@ -28,10 +28,10 @@ FIXTURE="$ROOT/tests/pipelines/vocabulary-sound.yaml"
 failures=0
 cases=0
 check() {
-  local want="$1" name="$2" text="$3" fixture="${4:-$FIXTURE}" var="${5:-slots}"
+  local want="$1" name="$2" text="$3" fixture="${4:-$FIXTURE}" var="${5:-slots}" flag="${6:-}"
   local got
   cases=$((cases + 1))
-  got="$("$BIN" --pipeline "$fixture" "$text" --app "" --quiet --vars 2>/dev/null \
+  got="$("$BIN" --pipeline "$fixture" "$text" --app "" --quiet --vars ${flag:+"$flag"} 2>/dev/null \
     | sed -n "s/.*vocabulary\\.$var = //p")"
   if [ "$got" = "$want" ]; then
     printf '✓ %s\n' "$name"
@@ -83,6 +83,21 @@ check 0 "none opens without term_judge_rivals" \
 check 0 "nor under v1" \
   "Grok wrote the draft and we ran Grok again on the summary" \
   "$ROOT/tests/pipelines/vocabulary-sound-rival-v1.yaml"
+
+# A function word that sounds like a short term. `--warm`: a one-shot run does
+# not wait for the parser, and the rule needs its tags.
+SMALL="$ROOT/tests/pipelines/vocabulary-small-words.yaml"
+SMALL_OFF="$ROOT/tests/pipelines/vocabulary-small-words-off.yaml"
+check '"Ray -> Hey"' "an interjection is refused" "Hey. Can you check the logs?" "$SMALL" reverted --warm
+check '""' "and left open without refuse_small_words" "Hey. Can you check the logs?" "$SMALL_OFF" reverted --warm
+check '"Bun -> But"' "a conjunction is refused" "But I like the new build." "$SMALL" reverted --warm
+check '"Ray -> they"' "a pronoun is refused" "Then they said it works." "$SMALL" reverted --warm
+check '""' "an adverb is not refused, so So -> Go stays open" "So I'm working on the release." "$SMALL" reverted --warm
+check '"Okun -> Okay; Go -> so"' "beside the slot gate's own refusal" "Okay, so we ship today." "$SMALL" reverted --warm
+check '"Go -> so"' "which is all that is refused without it" "Okay, so we ship today." "$SMALL_OFF" reverted --warm
+check '""' "a function word spelled as a listed term is not refused" "Will you check the logs?" "$SMALL" reverted --warm
+check 1 "and its place stays open" "Will you check the logs?" "$SMALL" slots --warm
+check 0 "the term itself opens nothing" "Go is fast." "$SMALL" slots --warm
 
 # A word-list place with the judge on and no adapter: written, as with the
 # judge off.

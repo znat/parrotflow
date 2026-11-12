@@ -2037,6 +2037,7 @@ struct Config: Decodable, Equatable {
                 case termJudgeWordListLeave = "term_judge_wordlist_leave"
                 case termJudgePrompt = "term_judge_prompt"
                 case termJudgeRivals = "term_judge_rivals"
+                case refuseSmallWords = "refuse_small_words"
                 case termJudgeAdapter = "term_judge_adapter"
             }
 
@@ -2077,6 +2078,7 @@ struct Config: Decodable, Equatable {
                     from: c, at: .termJudgePrompt, named: "transcription.vocabulary.term_judge_prompt"
                 )
                 options.judgeRivals = try c.decodeIfPresent(Bool.self, forKey: .termJudgeRivals)
+                options.refuseSmallWords = try c.decodeIfPresent(Bool.self, forKey: .refuseSmallWords)
                 options.judgeAdapter = try PipelineEntry.judgeAdapter(from: c, at: .termJudgeAdapter)
                 // Same range and the same refusal as the old home: a sound
                 // floor outside 0 to 1 silences the sound path on every
@@ -2257,6 +2259,7 @@ struct Config: Decodable, Equatable {
                 case termJudgeWordListLeave = "term_judge_wordlist_leave"
                 case termJudgePrompt = "term_judge_prompt"
                 case termJudgeRivals = "term_judge_rivals"
+                case refuseSmallWords = "refuse_small_words"
                 case termJudgeAdapter = "term_judge_adapter"
             }
 
@@ -2334,6 +2337,7 @@ struct Config: Decodable, Equatable {
                         from: c, at: .termJudgePrompt, named: "pipeline.vocabulary.term_judge_prompt"
                     )
                     vocabulary.judgeRivals = try c.decodeIfPresent(Bool.self, forKey: .termJudgeRivals)
+                    vocabulary.refuseSmallWords = try c.decodeIfPresent(Bool.self, forKey: .refuseSmallWords)
                     vocabulary.judgeAdapter = try Self.judgeAdapter(from: c, at: .termJudgeAdapter)
                     // Two spellings, `review: false` and `review: <model>`,
                     // and neither reaches anything now. Read in both shapes so
@@ -2364,7 +2368,7 @@ struct Config: Decodable, Equatable {
                     .nearMisses, .bySound, .gate, .slotGate, .portrait,
                     .lowercaseRefused, .slotFloor, .termJudge, .termJudgeWrite, .termJudgeLeave,
                     .termJudgeWordListWrite, .termJudgeWordListLeave,
-                    .termJudgePrompt, .termJudgeRivals, .termJudgeAdapter,
+                    .termJudgePrompt, .termJudgeRivals, .termJudgeAdapter, .refuseSmallWords,
                     .review, .maxSlots, .maxReadings, .maxPerSlot, .maxPerTerm,
                 ]),
             ]
@@ -3778,6 +3782,7 @@ struct Config: Decodable, Equatable {
     /// parser is loaded at all.
     var readsParse: Bool {
         transforms.contains { $0.parse != .off }
+            || vocabularySteps.contains { $0.vocabulary.refuseSmallWords == true }
     }
 
     /// Whether anything will read the word vectors. Both tests that read the
