@@ -1352,6 +1352,11 @@ enum VocabularyPass {
         }
     }
 
+    static func logUnseen(_ change: Change) {
+        Log.write("vocabulary gate: \"\(change.was)\" -> \"\(change.now)\""
+            + " is in neither word list — written, not asked")
+    }
+
     /// What the two free rules settle, one entry per change.
     ///
     /// The rules, in the order they are asked, which is the order they were
@@ -1382,9 +1387,12 @@ enum VocabularyPass {
     /// `Versailles -> Vercel` fires the same rule in the same sentence and is
     /// *not* settled here: the spell checker knows the word and the lists say
     /// nothing, so it is left to `SentenceGate`.
+    ///
+    /// `judgesUnseen`: the term judge will ask about an `.unseen` place, so its
+    /// line is logged after the judge, not here.
     static func settle(
         _ changes: [Change], in text: String, by policy: [Standing: Gating],
-        gate: SlotGate?, language: String
+        gate: SlotGate?, language: String, judgesUnseen: Bool
     ) -> [Settled] {
         changes.map { change -> Settled in
             // A place where several terms share the heard word is never
@@ -1416,8 +1424,7 @@ enum VocabularyPass {
                         + " glues to the term — the rule's write is left to the sentence")
                     return .open
                 }
-                Log.write("vocabulary gate: \"\(change.was)\" -> \"\(change.now)\""
-                    + " is in neither word list — written, not asked")
+                if glued || !judgesUnseen { logUnseen(change) }
                 return glued ? .glued : .unseen
             }
             guard allowed == .full, let gate else { return .open }

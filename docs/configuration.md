@@ -663,14 +663,19 @@ and never asked. Write either key and the judge asks about it with the same
 prompt as any other place: written at or above `term_judge_wordlist_write`,
 kept as heard below `term_judge_wordlist_leave`, asked between. The key you do
 not write takes `term_judge_write` or `term_judge_leave`. If the judge gives no
-answer, the word lists write it as before. A span that glues to the term,
-`red rock` for `Redrock`, is never asked.
+answer, the word lists write it as before.
+
+These keys leave a glued span alone. That is several heard words that spell the
+term once the spaces go, `red rock` for `Redrock`. Found by sound, the word
+lists still write it without a question. Written by a rule, it was already an
+open place, and the judge asks about it with `term_judge_write` and
+`term_judge_leave`.
 
 It is off because no setting passed the rule set before measuring: fewer wrong
 writes while keeping at least 90% of the right ones. Measured on 400 voiced
 dictations of a developer vocabulary with the v2.1 adapter. The word lists
-wrote 95 places there. The table counts the 79 single words; the other 16 glue
-and are never asked:
+wrote 95 places there. The table counts the 79 single words. The other 16 are
+glued spans found by sound, which these keys leave alone:
 
 | setting | right writes | wrong writes | asked | right term left |
 |---|---|---|---|---|

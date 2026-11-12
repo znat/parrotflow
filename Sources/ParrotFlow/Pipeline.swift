@@ -1243,6 +1243,7 @@ struct Pipeline: Equatable, Codable {
         // a rule that is 4/4 where the models measured were 0/4.
         let language = Pipeline.language(of: text, config: config)
         let gatedAt = Date()
+        let judgesUnseen = step.vocabulary.termJudge == true && step.vocabulary.wordListCutoffs != nil
         let settled: [VocabularyPass.Settled]
         if step.vocabulary.isOn(\.gate) {
             // `slot_gate: false` passes no gate at all, which is the path a
@@ -1253,7 +1254,7 @@ struct Pipeline: Equatable, Codable {
             let slot = step.vocabulary.isOn(\.slotGate) ? await Vocabulary.shared.slotGate() : nil
             settled = VocabularyPass.settle(
                 changes, in: text, by: [.sound: .full, .rule: .lists], gate: slot,
-                language: language)
+                language: language, judgesUnseen: judgesUnseen)
             span?.close("\(changes.count) change(s)")
         } else {
             settled = [VocabularyPass.Settled](repeating: .open, count: changes.count)
@@ -1319,6 +1320,15 @@ struct Pipeline: Equatable, Codable {
                 }
             }
             span?.close("\(judged.compactMap { $0 }.count) of \(changes.count) judged")
+        }
+        // Matched by the same prefix as the line `settle` logs when nothing asks.
+        for index in changes.indices where judgesUnseen && settled[index] == .unseen {
+            guard let judgement = judged[index], let asked = judgement.asked.first else {
+                VocabularyPass.logUnseen(changes[index])
+                continue
+            }
+            Log.write(String(format: "vocabulary gate: \"%@\" -> \"%@\" is in neither word list"
+                + " — asked, P(yes) %.4f, %@", changes[index].was, changes[index].now, asked.yes, judgement.said))
         }
         // The two tests that read the sentence, on whatever the judge left.
         if config.gatesSentence, #available(macOS 14, *) {
