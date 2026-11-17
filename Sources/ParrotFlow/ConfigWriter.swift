@@ -596,7 +596,8 @@ enum ConfigWriter {
         while index < lines.count {
             let line = lines[index]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("#") { index += 1; continue }
+            // Column 0 only: an indented "#" line can be block-scalar text.
+            if line.hasPrefix("#") { index += 1; continue }
             if !line.hasPrefix(" ") && !trimmed.isEmpty { break }
             if !trimmed.isEmpty { lastContent = index }
             index += 1

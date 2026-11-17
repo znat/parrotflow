@@ -127,6 +127,12 @@ fi
 learn "lynn ear" Wrangler
 wants "a new term goes after the last term, below the comment" "$(vocab | tail -4 | head -1)" "Wrangler"
 
+# An indented "#" line inside a block scalar is text, not a comment.
+printf 'terms:\n  Claude:\n    definition: |\n      # heading\n' > "$WORK/vocabulary.yaml"
+learn "rang ler" Wrangler
+wants "a block scalar keeps its # line" "$(vocab | sed -n 4p)" "      # heading"
+wants "and the new term goes after it" "$(vocab | sed -n 5p)" "Wrangler"
+
 # --- a single-line flow mapping keeps its `heard:` list -------------------
 # Greptile found this one too: the writer did not recognise `{...}` on the
 # term's own line, fell through to the legacy-floor branch, and shoved the
