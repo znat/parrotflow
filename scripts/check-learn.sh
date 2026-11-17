@@ -129,6 +129,19 @@ learn "lynn ear" Wrangler
 wants "a new term goes below the comment" \
   "$(vocab | awk '/^#  Old:/ {c=NR} /^  "?Wrangler"?:/ {w=NR} END {print (c && w > c) ? "below" : "above"}')" "below"
 
+# A column-0 comment inside a term's body does not end the body.
+printf 'terms:\n# disabled term\n  Claude:\n# pronunciation notes\n    pronunciations:\n      - heard: cloud\n' > "$WORK/vocabulary.yaml"
+learn clowd Claude
+wants "the rendering joins the existing list" "$(vocab)" "heard: clowd"
+total=$((total + 1))
+if [ "$(vocab | grep -c 'pronunciations:')" = 1 ]; then
+  pass=$((pass + 1)); printf '  ✓ no second pronunciations key\n'
+else
+  failed="$failed
+      no second pronunciations key"
+  printf '  ✗ no second pronunciations key\n%s\n' "$(vocab)"
+fi
+
 # An indented "#" line inside a block scalar is text, not a comment.
 printf 'terms:\n  Claude:\n    definition: |\n      # heading\n' > "$WORK/vocabulary.yaml"
 learn "rang ler" Wrangler
