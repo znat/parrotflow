@@ -227,7 +227,7 @@ enum ConfigWriter {
         while cursor < lines.count {
             let text = lines[cursor]
             let trimmed = text.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty { cursor += 1; continue }
+            if trimmed.isEmpty || text.hasPrefix("#") { cursor += 1; continue }
             guard text.hasPrefix(" "), indentation(of: text).count >= 4 else { break }
             if indentation(of: text).count == 4, trimmed.hasPrefix("kind:") {
                 lines[cursor] = line
@@ -347,7 +347,8 @@ enum ConfigWriter {
         while cursor < lines.count {
             let line = lines[cursor]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty { cursor += 1; continue }
+            // A column-0 comment inside the body does not end it.
+            if trimmed.isEmpty || line.hasPrefix("#") { cursor += 1; continue }
             guard indentation(of: line).count >= bodyIndent else { break }
             if indentation(of: line).count == bodyIndent, trimmed.hasPrefix("pronunciations:") {
                 pronunciationsLine = cursor
@@ -376,7 +377,7 @@ enum ConfigWriter {
             while scan < lines.count {
                 let line = lines[scan]
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
-                if trimmed.isEmpty { scan += 1; continue }
+                if trimmed.isEmpty || line.hasPrefix("#") { scan += 1; continue }
                 guard indentation(of: line).count > bodyIndent else { break }
                 let bare = trimmed.hasPrefix("- ") ? String(trimmed.dropFirst(2)) : trimmed
                 let existing = bare.hasPrefix("heard:")
