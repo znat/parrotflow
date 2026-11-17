@@ -110,6 +110,23 @@ else
   printf '  ✗ the exact rendering it is a substring of still no-ops\n'
 fi
 
+# --- a commented-out term at column 0 does not hide the terms below it ------
+# The writer stopped at `#  Old:` and added a second `Claude:` key above it.
+# Two keys make the whole file unreadable, so the app ran with no vocabulary.
+printf 'terms:\n  Linear:\n#  Old:\n  "Claude": {definition: "Anthropic AI assistant"}\n' > "$WORK/vocabulary.yaml"
+learn cloud Claude
+wants "the term below the comment gets the rendering" "$(vocab)" "heard: cloud"
+total=$((total + 1))
+if [ "$(vocab | grep -c 'Claude')" = 1 ]; then
+  pass=$((pass + 1)); printf '  ✓ no second Claude key\n'
+else
+  failed="$failed
+      no second Claude key"
+  printf '  ✗ no second Claude key\n%s\n' "$(vocab)"
+fi
+learn "lynn ear" Wrangler
+wants "a new term goes after the last term, below the comment" "$(vocab | tail -4 | head -1)" "Wrangler"
+
 # --- a single-line flow mapping keeps its `heard:` list -------------------
 # Greptile found this one too: the writer did not recognise `{...}` on the
 # term's own line, fell through to the legacy-floor branch, and shoved the

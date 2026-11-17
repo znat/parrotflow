@@ -247,7 +247,9 @@ enum ConfigWriter {
         while cursor < lines.count {
             let line = lines[cursor]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty { cursor += 1; continue }
+            // A commented-out term at column 0 does not end `terms:`. Stopping
+            // there hid every term below it, and the writer added a second key.
+            if trimmed.isEmpty || trimmed.hasPrefix("#") { cursor += 1; continue }
             guard line.hasPrefix(" ") else { return nil }
             if indentation(of: line).count == 2, !trimmed.hasPrefix("#"),
                let colon = keyColon(in: trimmed),
@@ -294,25 +296,7 @@ enum ConfigWriter {
             return lines.joined(separator: "\n")
         }
 
-        // Find the term's own line, directly under `terms:`.
-        var start: Int?
-        var cursor = termsIndex + 1
-        while cursor < lines.count {
-            let line = lines[cursor]
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty { cursor += 1; continue }
-            guard line.hasPrefix(" ") else { break }
-            if indentation(of: line).count == 2, !trimmed.hasPrefix("#"),
-               let colon = keyColon(in: trimmed),
-               unquoted(String(trimmed[trimmed.startIndex..<colon]))
-                   .caseInsensitiveCompare(term) == .orderedSame {
-                start = cursor
-                break
-            }
-            cursor += 1
-        }
-
-        guard let start else {
+        guard let start = termLine(for: term, in: lines, under: termsIndex) else {
             // A new term: append at the end of `terms:`.
             let insertAt = endOfBlock(in: lines, from: termsIndex)
             lines.insert(contentsOf: newTerm(term, entry: entry), at: insertAt)
@@ -359,7 +343,7 @@ enum ConfigWriter {
         var blockEnd = start
         var pronunciationsLine: Int?
         var heardRange: ClosedRange<Int>?
-        cursor = start + 1
+        var cursor = start + 1
         while cursor < lines.count {
             let line = lines[cursor]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
@@ -612,6 +596,7 @@ enum ConfigWriter {
         while index < lines.count {
             let line = lines[index]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("#") { index += 1; continue }
             if !line.hasPrefix(" ") && !trimmed.isEmpty { break }
             if !trimmed.isEmpty { lastContent = index }
             index += 1
