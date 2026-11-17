@@ -115,7 +115,8 @@ fi
 # Two keys make the whole file unreadable, so the app ran with no vocabulary.
 printf 'terms:\n  Linear:\n#  Old:\n  "Claude": {definition: "Anthropic AI assistant"}\n' > "$WORK/vocabulary.yaml"
 learn cloud Claude
-wants "the term below the comment gets the rendering" "$(vocab)" "heard: cloud"
+claude_entry() { vocab | awk '/^  "?Claude"?:/ {f=1; print; next} /^[^ ]|^  [^ ]/ {f=0} f'; }
+wants "the term below the comment gets the rendering" "$(claude_entry)" "heard: cloud"
 total=$((total + 1))
 if [ "$(vocab | grep -c 'Claude')" = 1 ]; then
   pass=$((pass + 1)); printf '  ✓ no second Claude key\n'
@@ -125,13 +126,16 @@ else
   printf '  ✗ no second Claude key\n%s\n' "$(vocab)"
 fi
 learn "lynn ear" Wrangler
-wants "a new term goes after the last term, below the comment" "$(vocab | tail -4 | head -1)" "Wrangler"
+wants "a new term goes below the comment" \
+  "$(vocab | awk '/^#  Old:/ {c=NR} /^  "?Wrangler"?:/ {w=NR} END {print (c && w > c) ? "below" : "above"}')" "below"
 
 # An indented "#" line inside a block scalar is text, not a comment.
 printf 'terms:\n  Claude:\n    definition: |\n      # heading\n' > "$WORK/vocabulary.yaml"
 learn "rang ler" Wrangler
 wants "a block scalar keeps its # line" "$(vocab | sed -n 4p)" "      # heading"
-wants "and the new term goes after it" "$(vocab | sed -n 5p)" "Wrangler"
+wants "and the new term goes after it" "$(vocab | sed -n 5p)" "  Wrangler:"
+got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>&1)"
+wants "and the file reads back as two terms" "$got" "2 terms in vocabulary.yaml"
 
 # --- a single-line flow mapping keeps its `heard:` list -------------------
 # Greptile found this one too: the writer did not recognise `{...}` on the
