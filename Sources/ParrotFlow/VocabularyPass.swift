@@ -384,14 +384,17 @@ enum VocabularyPass {
     }
 
     /// Each place an `expect:` spelling matches, as a proposal, like
-    /// `heardParts`. A match made only of small words of `language` is
-    /// skipped.
+    /// `heardParts`, the spelling of most words first. A match made only of
+    /// small words of `language` is skipped.
     static func expectedParts(
         in text: String, spellings: [ExpectedSpelling], language: String, claimed: [Part]
     ) -> [Part] {
         var found: [Part] = []
         var taken = claimed.map(\.range)
-        for spelling in spellings {
+        let widest = spellings.sorted {
+            ($0.words.count, $1.term, $1.spelling) > ($1.words.count, $0.term, $0.spelling)
+        }
+        for spelling in widest {
             guard let pattern = spelling.pattern else { continue }
             for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
                 guard let range = Range(match.range, in: text),
@@ -400,7 +403,7 @@ enum VocabularyPass {
                           ExpectedSpelling.normalised(String(text[range]), plural: false), in: language)
                 else { continue }
                 found.append(Part(
-                    range: range, decoded: String(text[range]), other: spelling.term,
+                    range: range, decoded: String(text[range]), other: spelling.written(over: String(text[range])),
                     term: spelling.term, standing: .rule
                 ))
                 taken.append(range)
