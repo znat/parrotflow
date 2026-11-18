@@ -20,8 +20,9 @@
 #   "J'ai installé l'ubuntou sur le portable."  French, after l'
 #   "Le serveur est parti."                     nothing: "est" is refused
 #
-# With no adapter that answers v2, nothing opens and every sentence comes back
-# as it was.
+# With no adapter that answers v2, no `expect:` place opens and nothing is
+# written. "clawed code" still sounds like `Claude Code`, so the sound path
+# opens its own place, which the old gates leave as heard.
 #
 languages: [en, fr]
 vocabulary:

@@ -15,14 +15,15 @@ struct ExpectedSpelling: Equatable {
     let lang: String?
     /// `normalised(spelling)`: what the pattern matches.
     let words: [String]
-    let pattern: NSRegularExpression?
+    /// `form(of: spelling)`.
+    let form: String
 
     init(term: String, spelling: String, lang: String?) {
         self.term = term
         self.spelling = spelling
         self.lang = lang
         words = Self.normalised(spelling)
-        pattern = Self.pattern(of: words)
+        form = Self.form(of: spelling)
     }
 
     /// Lowercase, edge punctuation trimmed, `’` read as `'`, a leading `l'`
@@ -76,6 +77,8 @@ struct ExpectedSpelling: Equatable {
     static func read(_ terms: [String: Config.Vocabulary.Term]) -> (kept: [ExpectedSpelling], notices: [String]) {
         var candidates: [ExpectedSpelling] = []
         var refused: [String] = []
+        var spelled: [String: String] = [:]
+        for name in terms.keys.sorted() where spelled[form(of: name)] == nil { spelled[form(of: name)] = name }
         for name in terms.keys.sorted() {
             for said in terms[name]?.expect ?? [] {
                 let one = ExpectedSpelling(term: name, spelling: said.spelling, lang: said.lang)
@@ -86,7 +89,7 @@ struct ExpectedSpelling: Equatable {
                     why = "only small words"
                 } else if let lang = said.lang, !DictationLanguage.supported.contains(lang) {
                     why = "\(lang) is not a language the app dictates in"
-                } else if let other = terms.keys.sorted().first(where: { one.matches($0) }) {
+                } else if let other = [one.key, one.key + "s"].lazy.compactMap({ spelled[$0] }).first {
                     why = other == name ? "the term itself" : "the spelling of \(other)"
                 } else {
                     why = nil
@@ -100,7 +103,7 @@ struct ExpectedSpelling: Equatable {
         }
         let kept = candidates.filter { one in
             let rival = candidates.first {
-                $0.term != one.term && ($0.matches(one.spelling) || one.matches($0.spelling))
+                $0.term != one.term && ($0.reaches(one.form) || one.reaches($0.form))
                     && ($0.lang == nil || one.lang == nil || $0.lang == one.lang)
             }
             if let rival { refused.append("\(one.term)/\(one.spelling) (also expected for \(rival.term))") }
@@ -118,14 +121,18 @@ struct ExpectedSpelling: Equatable {
         return (kept, notices)
     }
 
-    /// Whether the pattern matches all of `text`, as written or with its edge
-    /// punctuation and a leading `l'` or `d'` dropped.
-    func matches(_ text: String) -> Bool {
-        guard let pattern else { return false }
-        return [text, Self.normalised(text, plural: false).joined(separator: " ")].contains { form in
-            let all = NSRange(form.startIndex..., in: form)
-            return pattern.firstMatch(in: form, range: all)?.range == all
-        }
+    /// The words as one string: what the pattern matches, without its plural `s`.
+    var key: String { words.joined(separator: " ") }
+
+    /// `text` lowercased, edge punctuation, a leading `l'` or `d'` and a
+    /// trailing `'s` dropped, a final `s` kept.
+    static func form(of text: String) -> String { normalised(text, plural: false).joined(separator: " ") }
+
+    /// Whether the pattern matches all of a text whose `form(of:)` is `form`.
+    /// Compared as strings: a regex run per term added 0.6 s to loading 506
+    /// terms with 106 spellings.
+    func reaches(_ form: String) -> Bool {
+        form == key || form == key + "s"
     }
 
     /// What a place writes: the term, with the plural `s` the match carried
@@ -140,7 +147,8 @@ struct ExpectedSpelling: Equatable {
     /// Case-insensitive. Covers the word and its plural `s`; a possessive
     /// `'s` and a leading `l'` or `d'` stay outside. Never inside a word
     /// such as "O'Neill".
-    private static func pattern(of words: [String]) -> NSRegularExpression? {
+    /// Built when asked: 106 patterns took 70 ms, on every config load.
+    var pattern: NSRegularExpression? {
         let body = words.map { word in
             word.split(separator: "'", omittingEmptySubsequences: false)
                 .map { NSRegularExpression.escapedPattern(for: String($0)) }

@@ -394,7 +394,8 @@ enum VocabularyPass {
         let widest = spellings.sorted {
             ($0.words.count, $1.term, $1.spelling) > ($1.words.count, $0.term, $0.spelling)
         }
-        for spelling in widest {
+        let lowered = text.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+        for spelling in widest where spelling.words.first.map(lowered.contains) ?? false {
             guard let pattern = spelling.pattern else { continue }
             for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
                 guard let range = Range(match.range, in: text),
