@@ -128,7 +128,7 @@ steps() {
 # The term judge is on by default and asks v2, which the downloaded adapter answers.
 V2_ON="prompt v2"
 V1_ON="prompt v1; the downloaded adapter is v2, so the old gates decide"
-JUDGE=", term judge on (write at 0.89, leave below 0.10, $V2_ON)"
+JUDGE=", term judge on (write at 0.70, leave below 0.02, $V2_ON)"
 
 run_config gates_default 'transcription:
   languages: [en, fr]
@@ -222,8 +222,8 @@ run_config judge_on 'transcription:
     term_judge_write: 0.8'
 
 check "term_judge: true loads" "$code" "0"
-check "and is named with its cut-offs, the one not written at its placeholder" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.80, leave below 0.10, $V2_ON)|"
+check "and is named with its cut-offs, the one not written at its default" \
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.80, leave below 0.02, $V2_ON)|"
 
 run_config judge_rivals 'transcription:
   languages: [en]
@@ -274,7 +274,7 @@ check "a leave cut-off above the write cut-off is refused" \
   "$(printf '%s\n' "$out" | grep -c 'The leave cut-off must be at or below the write one')" "1"
 check "and fails the check" "$([ "$code" -ne 0 ] && echo failed)" "failed"
 check "and the judge runs the prompt's defaults, not the crossed pair" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.89, leave below 0.10, $V2_ON)|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.70, leave below 0.02, $V2_ON)|"
 
 run_config judge_out_of_range 'transcription:
   languages: [en]
@@ -313,7 +313,7 @@ run_config judge_v2_default 'transcription:
     term_judge_prompt: v2'
 
 check "prompt v2 judges at its measured write cut-off when neither is written" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.89, leave below 0.10, $V2_ON)|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.70, leave below 0.02, $V2_ON)|"
 
 run_config judge_v2_written 'transcription:
   languages: [en]
@@ -323,7 +323,7 @@ run_config judge_v2_written 'transcription:
     term_judge_write: 0.95'
 
 check "a written cut-off wins over the v2 default" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.95, leave below 0.10, $V2_ON)|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.95, leave below 0.02, $V2_ON)|"
 
 run_config judge_v2_line 'transcription:
   languages: [en]
@@ -334,7 +334,7 @@ run_config judge_v2_line 'transcription:
     - {stage: vocabulary, term_judge_leave: 0.05}'
 
 check "a step line takes the v2 write default from the block's prompt" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.89, leave below 0.05, $V2_ON)|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.70, leave below 0.05, $V2_ON)|"
 
 run_config judge_wordlist 'transcription:
   languages: [en]
@@ -344,19 +344,19 @@ run_config judge_wordlist 'transcription:
     term_judge_wordlist_write: 0.10'
 
 check "a word-list band is named, its leave from the usual pair" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.89, leave below 0.10; word lists write at 0.10, leave below 0.10, $V2_ON)|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.70, leave below 0.02; word lists write at 0.10, leave below 0.02, $V2_ON)|"
 
 run_config judge_wordlist_crossed 'transcription:
   languages: [en]
   vocabulary:
     term_judge: true
-    term_judge_wordlist_write: 0.05'
+    term_judge_wordlist_write: 0.01'
 
 check "a crossed word-list band is refused" \
-  "$(printf '%s\n' "$out" | grep -c 'term_judge_wordlist_leave 0.1 is above term_judge_wordlist_write 0.05')" "1"
+  "$(printf '%s\n' "$out" | grep -c 'term_judge_wordlist_leave 0.02 is above term_judge_wordlist_write 0.01')" "1"
 check "and fails the check" "$([ "$code" -ne 0 ] && echo failed)" "failed"
 check "and the word lists write without the judge" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.89, leave below 0.10, $V2_ON)|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.70, leave below 0.02, $V2_ON)|"
 
 # --- an option on the wrong stage ---------------------------------------------
 #

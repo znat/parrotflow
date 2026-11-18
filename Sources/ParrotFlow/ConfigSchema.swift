@@ -300,11 +300,11 @@ enum ConfigSchema {
                     + " spelling among them.",
                 default: true),
             key("term_judge_write", .range(Bounds(min: 0, max: 1)),
-                "The term is written at or above this P(yes). 0.89 with term_judge_prompt v2,"
+                "The term is written at or above this P(yes). 0.7 with term_judge_prompt v2,"
                     + " 0.9 with v1."),
             key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
-                "The heard word stays below this P(yes). Between the two, the pill asks.",
-                default: 0.1),
+                "The heard word stays below this P(yes). Between the two, the pill asks. 0.02 with"
+                    + " term_judge_prompt v2, 0.1 with v1."),
             key("term_judge_wordlist_write", .range(Bounds(min: 0, max: 1)),
                 "Experimental: asks the judge about a heard word in neither word list, written at or"
                     + " above this P(yes). Unset with term_judge_wordlist_leave, no question."),

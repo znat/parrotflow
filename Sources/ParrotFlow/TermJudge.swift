@@ -76,12 +76,13 @@ enum TermJudge {
         static let placeholder = Cutoffs(write: 0.9, leave: 0.1)
 
         /// The pair a step judges by when it writes neither cut-off. The v2
-        /// write was measured on the v2.1 adapter (judge-v2/CUTOFFS.md). No
-        /// leave value met that rule, so the v2 leave is still the placeholder.
+        /// pair was measured with the v2.1 adapter on one speaker's real
+        /// places and on invented pack places cut to sound >= 0.85
+        /// (judge-v2/V29-RESULT.md).
         static func defaults(for format: Format) -> Cutoffs {
             switch format {
             case .v1: return placeholder
-            case .v2: return Cutoffs(write: 0.89, leave: 0.1)
+            case .v2: return Cutoffs(write: 0.7, leave: 0.02)
             }
         }
     }
