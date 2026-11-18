@@ -56,10 +56,11 @@ expect "the right base with other bytes is refused" 1 \
   "adapter_config.json does not match its sha256" "$WORK/right-base"
 
 CACHE="$HOME/Library/Application Support/ParrotFlow/models/term-judge"
-PUBLISHED="$(sed -n 's/.*"adapters.safetensors": "\([0-9a-f]*\)".*/\1/p' "$ROOT/Sources/ParrotFlow/SentenceReadings+Judge.swift")"
+# The v1 adapter at ef04c03, which the app replaces on its next load.
+OLD_REVISION="31f7d2e1c2c1854910f67f4b951266ec2b5b308465d9b3efc860a75b2331cfbc"
 if [ -f "$CACHE/adapters.safetensors" ] \
-  && [ "$(shasum -a 256 "$CACHE/adapters.safetensors" | cut -d' ' -f1)" != "$PUBLISHED" ]; then
-  echo "- the download at $CACHE is an older revision, the copy cases are skipped"
+  && [ "$(shasum -a 256 "$CACHE/adapters.safetensors" | cut -d' ' -f1)" = "$OLD_REVISION" ]; then
+  echo "- the download at $CACHE is the older v1 revision, the copy cases are skipped"
 elif [ -f "$CACHE/adapters.safetensors" ]; then
   cp -R "$CACHE" "$WORK/copy"
   expect "a copy of the download passes" 0 "base and sha256 match" "$WORK/copy"

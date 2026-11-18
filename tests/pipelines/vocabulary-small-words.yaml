@@ -27,5 +27,7 @@ vocabulary:
     Okun: {definition: person, our designer}
     Will: {definition: person, our product manager}
     Wil: {definition: person, our support lead}
+# The judge is off, so the checks read the places and not its verdicts:
+# under `--warm` it would load and decide them.
 pipeline:
-  - {stage: vocabulary, term_judge_prompt: v2, term_judge_rivals: true, refuse_small_words: true}
+  - {stage: vocabulary, term_judge: false, term_judge_prompt: v2, term_judge_rivals: true, refuse_small_words: true}
