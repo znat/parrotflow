@@ -1,8 +1,9 @@
 # A learned spelling opens a place for the term judge. It does not write.
 #
 # `Claude` was learned as "cloud". When the judge can answer, "cloud" is
-# written at or above `term_judge_write`, asked about between the two
-# cut-offs, and kept below `term_judge_leave`. Needs the sentence model and a
+# written at or above `term_judge_write` and kept below `term_judge_leave`.
+# Between the two it stays "cloud" and `--vars` shows `ask`; in the app, the
+# pill asks. Needs the sentence model and a
 # v2 adapter, so this fixture is not in `make test`. By hand, with a scratch
 # config:
 #

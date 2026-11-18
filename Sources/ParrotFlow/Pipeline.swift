@@ -1073,15 +1073,24 @@ struct Pipeline: Equatable, Codable {
     ) async -> StageResult {
         // While the judge can answer, a learned spelling opens a place and
         // writes nothing: on real dictations its exact write was 461 right and
-        // 83 wrong, the judge's 240 right and 1 wrong. A case-only one writes.
+        // 83 wrong, the judge's 240 right and 1 wrong. A case-only spelling and
+        // a pattern still write.
         let handed = text
-        let judging = judge ? await judgeAnswers(step) : false
         let rules = config.vocabularyRules
-        let recases = { (rule: Config.Transcription.Rule) in
-            rule.source.caseInsensitiveCompare(rule.replacement) == .orderedSame
+        let proposable = { (rule: Config.Transcription.Rule) in
+            !rule.isRegex && rule.source.caseInsensitiveCompare(rule.replacement) != .orderedSame
         }
+        // Asked only when there is something to judge: it waits on the
+        // sentence model's actor.
+        var answers: Bool?
+        if judge, !VocabularyPass.heardParts(
+            in: text, rules: rules.filter(proposable), expand: config.expanded, claimed: []
+        ).isEmpty {
+            answers = await judgeAnswers(step)
+        }
+        let proposing = answers == true
         let exact = Replacements.exact(
-            to: text, rules: judging ? rules.filter(recases) : rules, expand: config.expanded
+            to: text, rules: proposing ? rules.filter { !proposable($0) } : rules, expand: config.expanded
         )
         let text = exact.text
 
@@ -1134,9 +1143,9 @@ struct Pipeline: Equatable, Codable {
         // above `vocabulary`, so the text a rule was measured against is the
         // text this stage was handed.
         var parts = VocabularyPass.ruleParts(exact.changes, in: text, before: handed)
-        if judging {
+        if proposing {
             learned = VocabularyPass.heardParts(
-                in: text, rules: rules.filter { !recases($0) }, expand: config.expanded, claimed: parts
+                in: text, rules: rules.filter(proposable), expand: config.expanded, claimed: parts
             )
             parts += learned
         }
@@ -1264,6 +1273,8 @@ struct Pipeline: Equatable, Codable {
         // a rule that is 4/4 where the models measured were 0/4.
         let language = Pipeline.language(of: text, config: config)
         let gatedAt = Date()
+        let judging: Bool
+        if let answers { judging = answers } else { judging = judge ? await judgeAnswers(step) : false }
         let judgesUnseen = judging && step.vocabulary.wordListCutoffs != nil
         let settled: [VocabularyPass.Settled]
         if step.vocabulary.isOn(\.gate) {

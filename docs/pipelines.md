@@ -336,15 +336,17 @@ Ollama, one KEEP or REVERT each, at about 900 ms a dictation. Now:
 3. **The term judge**, a 20 MB adapter on the sentence model, on by default.
    It answers each place the steps above leave open: write, ask, or keep the
    heard word. A learned `heard:` spelling is one of those places. It writes
-   nothing by itself while the judge can answer. See
-   [configuration](configuration.md).
+   nothing by itself while the judge can answer. The default prompt is `v2`,
+   and the downloaded adapter answers `v1` only: a `v2` adapter goes in
+   `term_judge_adapter:`, or `term_judge_prompt: v1` uses the download.
+   Otherwise the old gates decide. See [configuration](configuration.md).
 4. **The two tests that read the sentence** — whether the term belongs where
    the word was heard, and whether this sentence looks like the ones the term
    was confirmed in. `slot_gate:` and `portrait:` below switch them.
 
 **`refuse_small_words: true` asks one question before these.** Off by default.
 A sound match whose heard word the parser tags as a function word is refused:
-"Hey" is not `Ray`. A learned spelling is never refused. See
+"Hey" is not `Ray`. It never refuses a learned spelling. See
 [configuration](configuration.md).
 
 **Everything they leave open keeps what arrived.** A `replacements` rule has
@@ -1190,8 +1192,9 @@ and cannot report it about the wrong string.
 
 Stages add their own on top. The built-in ones publish `vocabulary.count`,
 `vocabulary.changes` and `vocabulary.before` — how many places the vocabulary
-found, the learned spellings it wrote, and the sentence the stage was handed —
-and, for a prompt stage, `model`.
+found, the spellings it wrote as `heard -> term`, and the sentence the stage was
+handed — and, for a prompt stage, `model`. `changes` is a report: a spelling
+the exact pass wrote stays on it even when a gate takes it back.
 Each shipped `numbers` script publishes `count` under its own name, so
 `numbers_en.count` and `numbers_fr.count`, and each `dates` and `money` script
 the same. `sentence_repair.count` is how many boundaries that transform
