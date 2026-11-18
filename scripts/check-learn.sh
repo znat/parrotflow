@@ -300,6 +300,21 @@ printf 'terms:\n  %s: [tas meen]\n' 'Tas"meen' > "$WORK/vocabulary.yaml"
 learn tasmeen 'Tas"meen'
 wants "a double quote in a plain key is a letter too" "$(vocab)" "tas meen, tasmeen"
 
+# --- a term with expect: keeps it -------------------------------------------
+# `expect:` is never written by the app. Learning writes `heard:` beside it, in
+# each shape the key can be written.
+for shape in flow block map; do
+  case "$shape" in
+    flow)  printf 'terms:\n  Gin: {expect: [jin, djin]}\n' ;;
+    block) printf 'terms:\n  Gin:\n    expect:\n      - jin\n      - djin\n' ;;
+    map)   printf 'terms:\n  Gin:\n    expect:\n      en: [jin]\n      fr: [djin]\n' ;;
+  esac > "$WORK/vocabulary.yaml"
+  learn "gin tonic" Gin
+  wants "$shape expect: takes a heard: rendering" "$(vocab)" "heard: gin tonic"
+  got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>&1)"
+  wants "and keeps both expected spellings"     "$got" "1 terms in vocabulary.yaml, 1 matched by sound, 1 by rule, 2 expected spelling(s)"
+done
+
 # --- the result always parses -----------------------------------------------
 got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>&1)"
 rejects "the last file written still parses" "$got" "could not be read"
