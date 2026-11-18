@@ -1098,7 +1098,8 @@ struct Pipeline: Equatable, Codable {
             let heard = VocabularyPass.heardParts(
                 in: text, rules: rules.filter(proposable), expand: config.expanded, claimed: claimed)
             return (heard, VocabularyPass.expectedParts(
-                in: text, spellings: expected, language: spoken, claimed: claimed + heard))
+                in: text, spellings: expected, language: spoken, claimed: claimed + heard,
+                terms: config.vocabulary.terms.keys))
         }
         // Asked only when there is something to judge: it waits on the
         // sentence model's actor.

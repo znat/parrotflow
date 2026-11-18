@@ -385,9 +385,11 @@ enum VocabularyPass {
 
     /// Each place an `expect:` spelling matches, as a proposal, like
     /// `heardParts`, the spelling of most words first. A match made only of
-    /// small words of `language` is skipped.
+    /// small words of `language` is skipped, and so is one inside a listed
+    /// term the text already spells: "Next" in "Next.js".
     static func expectedParts(
-        in text: String, spellings: [ExpectedSpelling], language: String, claimed: [Part]
+        in text: String, spellings: [ExpectedSpelling], language: String, claimed: [Part],
+        terms: some Collection<String>
     ) -> [Part] {
         var found: [Part] = []
         var taken = claimed.map(\.range)
@@ -401,7 +403,8 @@ enum VocabularyPass {
                 guard let range = Range(match.range, in: text),
                       !taken.contains(where: { $0.overlaps(range) }),
                       !ExpectedSpelling.onlySmallWords(
-                          ExpectedSpelling.normalised(String(text[range]), plural: false), in: language)
+                          ExpectedSpelling.normalised(String(text[range]), plural: false), in: language),
+                      !insideTerm(range, in: text, terms: terms)
                 else { continue }
                 found.append(Part(
                     range: range, decoded: String(text[range]), other: spelling.written(over: String(text[range])),
@@ -411,6 +414,18 @@ enum VocabularyPass {
             }
         }
         return found
+    }
+
+    private static func insideTerm(
+        _ range: Range<String.Index>, in text: String, terms: some Collection<String>
+    ) -> Bool {
+        let matched = text[range]
+        return terms.contains { term in
+            term.count > matched.count && term.range(of: matched, options: .caseInsensitive) != nil
+                && Vocabulary.spans(of: term, in: text, ignoringCase: true).contains {
+                    $0.lowerBound <= range.lowerBound && range.upperBound <= $0.upperBound
+                }
+        }
     }
 
     /// Which of the terms standing in the text now were written by a rule, and
