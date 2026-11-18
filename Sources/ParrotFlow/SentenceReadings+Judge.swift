@@ -136,12 +136,12 @@ extension SentenceReadings: JudgeScoring {
     static let judgeDownload = ModelDownload(
         id: "term-judge", name: "Term judge", megabytes: 20, peak: 20,
         group: .language, blocking: false,
-        costOfFailure: "the vocabulary step keeps its old gates"
+        costOfFailure: "every vocabulary place is left as it was heard"
     )
 
     /// Loads the adapter once, for `term_judge: true`: the folder
     /// `term_judge_adapter:` names, else the download. A failure is logged:
-    /// the vocabulary step then keeps its old gates.
+    /// every vocabulary place is then left as it stands.
     func warmJudge(from local: URL? = nil) async {
         guard judge?.directory != (local ?? Self.judgeCache.directory).standardizedFileURL.path else { return }
         do {
@@ -166,7 +166,7 @@ extension SentenceReadings: JudgeScoring {
                 judge = nil
             }
             Log.write("term judge did not load — \(error.localizedDescription);"
-                + " the vocabulary step keeps its old gates")
+                + " every vocabulary place is left as it stands")
         }
     }
 

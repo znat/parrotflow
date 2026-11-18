@@ -51,8 +51,8 @@ enum JudgeCheckCommand {
 
     /// For `--pipeline` with `term_judge: true`: the adapter in
     /// `directory` (`--judge-adapter`, else `term_judge_adapter:`), else the
-    /// download. A failure is printed and the run goes on, so the old gates
-    /// decide.
+    /// download. A failure is printed and the run goes on, and every place is
+    /// left as it stands.
     static func loadForVocabulary(_ directory: String?, if wanted: Bool) {
         guard wanted else { return }
         Blocking.run { () async in

@@ -15,7 +15,7 @@ transforms:
 vocabulary:
   terms:
     Supabase:
-      heard: [super base, superbees]
+      heard: [super base, superbees, supabase]
     Tasmeen:
       heard: [Tasmin]
     "":

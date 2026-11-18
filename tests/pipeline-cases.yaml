@@ -21,10 +21,21 @@
 
 cases:
   # --- the default pipeline, end to end -----------------------------------
+  #
+  # No term judge loads in these fixtures. A `heard:` spelling opens a place and
+  # the text keeps what was heard; a case-only spelling and a pattern still write.
   - name: filler, then a name, then a number
     pipeline: everything
-    input: "um, super base has vingt et un users"
+    input: "um, supabase has vingt et un users"
     expect: Supabase has 21 users
+
+  - name: a learned spelling keeps what was heard when no judge answers
+    pipeline: everything
+    input: "um, super base has vingt et un users"
+    expect: Super base has 21 users
+    expect_vars:
+      vocabulary.changes: ""
+      vocabulary.slots: 1
 
   # The guard from the numbers case set, seen through a pipeline: the script
   # declines the collision itself, and assembly must not flatten that.
@@ -287,10 +298,10 @@ cases:
   - name: every stage's variables survive the stages after it
     pipeline: vars
     input: super base has vingt et un users
-    expect: Supabase has 21 users
+    expect: super base has 21 users
     expect_vars:
       vocabulary.count: 1
-      vocabulary.changed: true
+      vocabulary.changed: false
       numbers_fr.count: 1
       numbers_fr.changed: true
       first.count: 2
@@ -304,7 +315,7 @@ cases:
   - name: a script sees what the stages above it published
     pipeline: vars
     input: super base has vingt et un users
-    expect: Supabase has 21 users
+    expect: super base has 21 users
     expect_vars:
       first.saw: 1
       second.saw: 2
@@ -342,13 +353,13 @@ cases:
       quiet.count: 9
       quiet.changed: false
 
-  # A condition reading a variable rather than the text. The table fires, so
-  # `vocabulary.count` is 1, so the stage gated on it being 0 stands down.
+  # A condition reading a variable rather than the text. The table opens a
+  # place, so `vocabulary.count` is 1, so the stage gated on it being 0 stands down.
   - name: a stage stands down because an earlier stage already did the work
     pipeline: vars-conditions
     app: Ghostty
     input: super base is down
-    expect: Supabase is down
+    expect: unchanged
     expect_vars:
       first.saw: 1
       second.ran: false
@@ -460,7 +471,7 @@ cases:
     pipeline: context
     app: Ghostty com.mitchellh.ghostty
     input: super base has twenty one users
-    expect: Supabase has 21 users
+    expect: super base has 21 users
     expect_vars:
       context.ran: true
       context.ok: false
@@ -474,7 +485,7 @@ cases:
     pipeline: context
     app: Ghostty com.mitchellh.ghostty
     input: super base has twenty one users
-    expect: Supabase has 21 users
+    expect: super base has 21 users
     expect_vars:
       context.changed: false
       vocabulary.count: 1
@@ -489,17 +500,19 @@ cases:
     pipeline: context
     app: Slack com.tinyspeck.slackmacgap
     input: super base has twenty one users
-    expect: Supabase has 21 users
+    expect: super base has 21 users
     expect_vars:
       context.ok: false
       context.changed: false
 
-  - name: the vocabulary stage publishes what its rules wrote
+  # A learned spelling writes nothing until the judge does, so it protects nothing.
+  - name: a learned spelling that wrote nothing protects nothing
     pipeline: replacements
     input: our app is deployed on Versailles
-    expect: our app is deployed on Vercel
+    expect: unchanged
     expect_vars:
-      vocabulary.protected: Vercel
+      vocabulary.protected: ""
+      vocabulary.slots: 1
 
   # A deletion protects nothing — there is no text to leave alone. It is a
   # transform now, so the name stage has nothing to say about the sentence and
@@ -544,7 +557,7 @@ cases:
     pipeline: input
     app: Slack com.tinyspeck.slackmacgap
     input: super base has twenty one users
-    expect: Supabase has 21 users
+    expect: super base has 21 users
     expect_vars:
       input.ran: true
       input.ok: false
@@ -558,45 +571,37 @@ cases:
     pipeline: input
     app: Ghostty com.mitchellh.ghostty
     input: super base has twenty one users
-    expect: Supabase has 21 users
+    expect: super base has 21 users
     expect_vars:
       input.ok: false
       input.changed: false
       vocabulary.count: 1
       numbers_en.ran: true
 
-  # --- the name judge, on what a `replacements` rule did -----------------------
+  # --- where a learned spelling opens a place ---------------------------------
   #
-  # `--pipeline` has no audio, so these are the path that used to have no earlier
-  # text to compare against. `replacements` publishes its input as
-  # `vocabulary.before`, and that is what says which `Vercel` a rule wrote.
-  # `vocabulary.slots` counts the places the stage found. See
-  # tests/pipelines/vocabulary-rules.yaml for why no model is called.
+  # A `heard:` spelling opens a place where it was heard and writes nothing:
+  # the judge decides it. `vocabulary.slots` counts the places. See
+  # tests/pipelines/vocabulary-rules.yaml.
 
-  # The case the fix is for. The rule rewrites one `Versailles`, the decoder had
-  # already written the other `Vercel`, and the term now stands twice. Without
-  # the earlier text this offered nothing and logged that it could not tell them
-  # apart. One slot, on the occurrence the rule made.
-  - name: a rule is attributed when the term it wrote stands twice
+  # The term already stands once in the sentence. That occurrence is not a place.
+  - name: a learned spelling opens a place where it was heard, not where the term stands
     pipeline: vocabulary-rules
     input: a list of possible alternatives for Versailles, such as Vercel
-    expect: a list of possible alternatives for Vercel, such as Vercel
+    expect: unchanged
     expect_vars:
       vocabulary.before: a list of possible alternatives for Versailles, such as Vercel
-      vocabulary.changes: Versailles -> Vercel
+      vocabulary.changes: ""
       vocabulary.slots: 1
 
-  # One occurrence was decidable without the earlier text and still is. Here so
-  # that the path which already worked is held, not only the one that did not.
-  - name: a rule is attributed when the term it wrote stands once
+  - name: a learned spelling heard once opens one place
     pipeline: vocabulary-rules
     input: our app is deployed on Versailles
-    expect: our app is deployed on Vercel
+    expect: unchanged
     expect_vars:
       vocabulary.slots: 1
 
-  # A term the decoder wrote itself is not a substitution. No rule fired, so
-  # there is nothing to offer back and no menu to build.
+  # A term the decoder wrote itself is not a substitution.
   - name: a term nothing rewrote opens no slot
     pipeline: vocabulary-rules
     input: our app is deployed on Vercel
@@ -605,18 +610,12 @@ cases:
       vocabulary.changes: ""
       vocabulary.slots: 0
 
-  # Two renderings of one term in one sentence. The pairs are counted per term,
-  # so together they account for both `Vercel`s standing and each occurrence is
-  # offered its own spelling back. Counted one at a time each accounted for one
-  # of the two, each failed, and the sentence got no menu at all. This is the
+  # Two renderings of one term in one sentence open a place each. This is the
   # live sentence from the 2026-08-09 dictation pass.
-  #
-  # Two slots is the opportunity, not the answer. What the judge picks at them
-  # is a different question and this case says nothing about it.
-  - name: two rules writing one term in one sentence open a slot each
+  - name: two renderings of one term in one sentence open a place each
     pipeline: vocabulary-rules-two-renderings
     input: deployed on Versal against the Versailles Castle
-    expect: deployed on Vercel against the Vercel Castle
+    expect: unchanged
     expect_vars:
       vocabulary.before: deployed on Versal against the Versailles Castle
       vocabulary.slots: 2
@@ -641,11 +640,11 @@ cases:
   - name: a second replacements step republishes its own input
     pipeline: vocabulary-rules-twice
     input: a list of possible alternatives for Versailles, such as Vercel
-    expect: a list of possible alternatives for Vercel, such as Vercel
+    expect: unchanged
     expect_vars:
-      vocabulary.before: a list of possible alternatives for Vercel, such as Vercel
+      vocabulary.before: a list of possible alternatives for Versailles, such as Vercel
       vocabulary.changes: ""
-      vocabulary.slots: 0
+      vocabulary.slots: 1
 
   # --- fuzzy renderings --------------------------------------------------------
   #
@@ -698,14 +697,14 @@ cases:
     expect_vars:
       vocabulary.slots: 0
 
-  # A rule that fired already owns its span, and the term it wrote is not then
-  # matched back against the rendering it came from.
-  - name: a rule that fired is not offered a second time by the fuzzy pass
+  # A learned spelling owns its span, so the fuzzy pass does not open a second
+  # place over it.
+  - name: a learned spelling's place is not offered a second time by the fuzzy pass
     pipeline: vocabulary-fuzzy
     input: our app is deployed on Versal
-    expect: our app is deployed on Vercel
+    expect: unchanged
     expect_vars:
-      vocabulary.changes: Versal -> Vercel
+      vocabulary.changes: ""
       vocabulary.slots: 1
 
   # --- a stage still carrying `review:` --------------------------------------
@@ -713,10 +712,10 @@ cases:
   # The key is retired. It ran the model that kept or reverted each
   # substitution, and there is no model here now. What these two assert is that
   # a config carrying it still loads and still behaves like one without it.
-  - name: a retired review key still writes what the rules matched exactly
+  - name: a retired review key still opens the place a rule matched
     pipeline: review-off
     input: super base is up
-    expect: Supabase is up
+    expect: unchanged
     expect_vars:
       vocabulary.count: 1
       vocabulary.slots: 1

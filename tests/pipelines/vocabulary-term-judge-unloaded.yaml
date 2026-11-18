@@ -1,10 +1,8 @@
 # The term judge on, and its adapter missing.
 #
-# `Versal` is in neither word list and sounds like `Vercel`. With
-# `term_judge_wordlist_write` written, the judge is asked about that place.
-# When the adapter does not load, the word lists write it, as they do with the
-# judge off. Run by scripts/check-sound.sh, because the place comes from the
-# sound path. The judge's own answer needs the adapter, so by hand:
+# `Versal` sounds like `Vercel` and opens a place. With no judge to answer, the
+# place keeps what was heard. Run by scripts/check-sound.sh, because the place
+# comes from the sound path. The judge's own answer needs the adapter, so by hand:
 #
 #   PARROTFLOW_CONFIG_DIR=$(mktemp -d) .build/release/ParrotFlow \
 #     --pipeline tests/pipelines/vocabulary-term-judge-unloaded.yaml \
@@ -19,6 +17,3 @@ pipeline:
     term_judge: true
     term_judge_prompt: v2
     term_judge_adapter: /nonexistent/term-judge
-    term_judge_wordlist_write: 0.10
-    slot_gate: false
-    portrait: false

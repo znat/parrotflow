@@ -266,38 +266,22 @@ enum ConfigSchema {
 
     static var vocabulary: Section {
         Section(source: "Config.Transcription.Vocabulary",
-                keys: Config.Transcription.Vocabulary.CodingKeys.allCases.map(\.stringValue),
+                keys: Config.Transcription.Vocabulary.schemaKeys,
                 fields: [
             key("enabled", .bool, "false is the only way off.", default: true),
             key("sound_below", .range(Bounds(min: 0, max: 1)),
                 "How close a run of words must sound to a term, from 0 to 1. Left out,"
                     + " the value in vocabulary.yaml, else 0.85."),
-            key("gate_sentence", .bool,
-                "Read the sentence before keeping a match. Left out, the value in"
-                    + " vocabulary.yaml, else true."),
             key("asks", .bool,
                 "Ask before typing a name it could not settle. Left out, the value in"
                     + " vocabulary.yaml, else true."),
-            key("slot_floor", slotFloor,
-                "How far the heard word must win by before a rewrite is refused."
-                    + " Built in: 0.20 in English, 0.30 in French."),
             key("near_misses", .bool, "Bench switch: also match a rendering one edit away.",
                 default: true),
             key("by_sound", .bool, "Bench switch: also match words that sound like a term.",
                 default: true),
-            key("gate", .bool, "Bench switch: the word lists and the slot's part of speech.",
-                default: true),
-            key("slot_gate", .bool, "Bench switch: the slot model. false downloads nothing.",
-                default: true),
-            key("portrait", .bool,
-                "Bench switch: a term's own sentences and its counter-examples.",
-                default: true),
-            key("lowercase_refused", .bool,
-                "Bench switch: refuse a term written where the decoder wrote lower case.",
-                default: true),
             key("term_judge", .bool,
-                "The term adapter decides the places the word lists leave open, a learned heard:"
-                    + " spelling among them.",
+                "The term adapter decides every place: write, leave, or ask. false leaves every"
+                    + " place as heard.",
                 default: true),
             key("term_judge_write", .range(Bounds(min: 0, max: 1)),
                 "The term is written at or above this P(yes). 0.7 with term_judge_prompt v2,"
@@ -305,28 +289,26 @@ enum ConfigSchema {
             key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
                 "The heard word stays below this P(yes). Between the two the place stays open, and the"
                     + " pill asks when asks is on. 0.02 with term_judge_prompt v2, 0.1 with v1."),
-            key("term_judge_wordlist_write", .range(Bounds(min: 0, max: 1)),
-                "Experimental: asks the judge about a heard word in neither word list, written at or"
-                    + " above this P(yes). Unset with term_judge_wordlist_leave, no question."),
-            key("term_judge_wordlist_leave", .range(Bounds(min: 0, max: 1)),
-                "Experimental: the heard word in neither word list stays below this P(yes)."
-                    + " The unset one of the pair takes term_judge_write or term_judge_leave."),
             key("term_judge_prompt", .choice(TermJudge.Format.allCases.map(\.rawValue)),
                 "The prompt the adapter was trained on. v2 lists definitions and the names the"
                     + " heard word could be. The downloaded adapter answers v2.", default: "v2"),
             key("term_judge_rivals", .bool,
                 "Experimental, v2 only: a heard word that is one listed term opens a place when it"
                     + " sounds like another listed term.", default: false),
-            key("refuse_small_words", .bool,
-                "Experimental: a heard word the parser tags as a function word (hey, but, they, my)"
-                    + " is never offered as a term.", default: false),
             key("term_judge_adapter", .text,
                 "Experimental: a local adapter folder in place of the download. Its base must"
                     + " match the sentence model."),
             key("caps", .object(caps),
                 "Bench only. Both perSlot and perTerm are required here. On a pipeline"
                     + " step they are max_per_slot and max_per_term."),
-        ])
+        ] + retiredVocabularyKeys)
+    }
+
+    /// The keys of the gates the term judge replaced. Read, and they do nothing.
+    static var retiredVocabularyKeys: [Field] {
+        Pipeline.RetiredVocabularyKey.allCases.map {
+            key($0.rawValue, .anything, "Retired.", deprecated: "no longer does anything — it \($0.did)")
+        }
     }
 
     static var caps: Section {
@@ -351,17 +333,6 @@ enum ConfigSchema {
     }
     static var perTerm: Kind { .wholeRange(Bounds(min: 1)) }
 
-    /// A number for every language, or one per language.
-    static var slotFloor: Kind {
-        let floor = Kind.range(Bounds(min: 0, max: 2, aboveMin: true))
-        return .either([floor, .object(Section(
-            source: "DictationLanguage.supported", keys: DictationLanguage.supported,
-            fields: DictationLanguage.supported.map {
-                key($0, floor, "The floor when the transcript is in this language.")
-            }
-        ))])
-    }
-
     /// A bare stage name, or a mapping that names a stage or a transform.
     static var step: Kind {
         let stages = Kind.choice(Pipeline.stageNames)
@@ -378,29 +349,17 @@ enum ConfigSchema {
                     "Run only in apps this regex matches, on name and bundle id."),
                 key("near_misses", .bool, "vocabulary: also match a rendering one edit away."),
                 key("by_sound", .bool, "vocabulary: also match words that sound like a term."),
-                key("gate", .bool, "vocabulary: the word lists and the slot's part of speech."),
-                key("slot_gate", .bool, "vocabulary: the slot model."),
-                key("portrait", .bool, "vocabulary: a term's own sentences."),
-                key("lowercase_refused", .bool,
-                    "vocabulary: refuse a term where the decoder wrote lower case."),
-                key("slot_floor", slotFloor, "vocabulary: the slot floor, as in the block."),
-                key("term_judge", .bool, "vocabulary: the term adapter decides open places.",
+                key("term_judge", .bool, "vocabulary: the term adapter decides every place.",
                     default: true),
                 key("term_judge_write", .range(Bounds(min: 0, max: 1)),
                     "vocabulary: the term judge's write cut-off. 0.7 with prompt v2, 0.9 with v1."),
                 key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
                     "vocabulary: the term judge's leave cut-off. 0.02 with prompt v2, 0.1 with v1."),
-                key("term_judge_wordlist_write", .range(Bounds(min: 0, max: 1)),
-                    "vocabulary: the write cut-off for a word in neither word list."),
-                key("term_judge_wordlist_leave", .range(Bounds(min: 0, max: 1)),
-                    "vocabulary: the leave cut-off for a word in neither word list."),
                 key("term_judge_prompt", .choice(TermJudge.Format.allCases.map(\.rawValue)),
                     "vocabulary: the term judge's prompt, v1 or v2.", default: "v1"),
                 key("term_judge_rivals", .bool,
                     "vocabulary: v2 only, a listed term that sounds like another opens a place.",
                     default: false),
-                key("refuse_small_words", .bool,
-                    "vocabulary: a heard function word is never offered as a term.", default: false),
                 key("term_judge_adapter", .text,
                     "vocabulary: a local term judge adapter folder."),
                 key("max_per_slot", perSlot, "vocabulary: readings per place. At most 2.",
@@ -423,7 +382,7 @@ enum ConfigSchema {
                 key("max_readings", .integer, "Retired.",
                     deprecated: "nothing reads it. It capped a lettered menu, and there is"
                         + " no menu. Delete the line"),
-            ]
+            ] + retiredVocabularyKeys
         ))])
     }
 

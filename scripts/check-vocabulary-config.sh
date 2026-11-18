@@ -450,7 +450,7 @@ got="$(say 'terms:
   Zod:')"
 rejects "no expect: says nothing"        "$got" "expect"
 
-# Without the judge an expected spelling opens nothing and writes nothing.
+# Without the judge an expected spelling opens a place and writes nothing.
 cat > "$WORK/expected.yaml" <<'YAML'
 languages: [en]
 vocabulary:
@@ -463,8 +463,8 @@ YAML
 out="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --pipeline "$WORK/expected.yaml" "pour me a jin and tonic" \
   --app "" --quiet --vars 2>/dev/null)"
 same "no judge: the text is kept"       "$(printf '%s\n' "$out" | tail -1)" "pour me a jin and tonic"
-wants "and no place opens"               "$out" "vocabulary.slots = 0"
-wants "and nothing is written"           "$out" "vocabulary.count = 0"
+wants "and its place opens"             "$out" "vocabulary.slots = 1"
+wants "and nothing is written"           "$out" 'vocabulary.changes = ""'
 
 printf '\n  %d/%d\n' "$pass" "$total"
 if [ -n "$failed" ]; then

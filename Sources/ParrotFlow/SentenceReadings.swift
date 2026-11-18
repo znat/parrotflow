@@ -53,7 +53,8 @@ actor SentenceReadings {
     static let download = ModelDownload(
         id: "sentence-readings", name: "Qwen3 1.7B Base", megabytes: 935, peak: 935,
         group: .language, blocking: false,
-        costOfFailure: "a sentence a pause cut in two is left as it arrived"
+        costOfFailure: "a sentence a pause cut in two is left as it arrived,"
+            + " and every vocabulary place is left as it was heard"
     )
 
     /// mlx-community has no 4-bit 1.7B Base. This repository is

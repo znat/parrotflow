@@ -733,8 +733,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyConfig()
         // A reload that adds `parse: true`. At launch `warmModels` does it, after speech.
         if announceErrors, config.readsParse, #available(macOS 14, *) {
-            let ownsRow = !config.readsSlots
-                Task.detached(priority: .background) { await SyrinxParser.shared.warm(ownsRow: ownsRow) }
+            Task.detached(priority: .background) { await SyrinxParser.shared.warm() }
         }
         if announceErrors, config.readsReadings, #available(macOS 14, *) {
             Task.detached(priority: .background) { await SentenceReadings.shared.warm() }
@@ -2522,7 +2521,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         downloads.expect(
             SlotModel.download,
             // One package for both: the parser reads its `parse` and `ner`.
-            off: config.readsSlots || config.readsParse ? nil : ModelDownload.gateOff
+            off: config.readsParse ? nil : ModelDownload.gateOff
         )
         downloads.expect(
             SentenceReadings.download,
@@ -2563,10 +2562,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The rest together, once speech is in. None of them blocks a
             // dictation: the stages that read them stand aside until they are
             // in memory.
-            if config.readsSlots { await transcriber.warmSlotModel() }
             if #available(macOS 14, *), config.readsParse {
-                let ownsRow = !config.readsSlots
-                Task.detached(priority: .background) { await SyrinxParser.shared.warm(ownsRow: ownsRow) }
+                Task.detached(priority: .background) { await SyrinxParser.shared.warm() }
             }
             // The boundary readings. 935 MB and a 2s load, and a dictation
             // never waits for either: without this the first few dictations of
@@ -2631,8 +2628,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await SentenceReadings.shared.retryNow() }
         }
         if #available(macOS 14, *), config.readsParse {
-            let ownsRow = !config.readsSlots
-            Task { await SyrinxParser.shared.retryNow(ownsRow: ownsRow) }
+            Task { await SyrinxParser.shared.retryNow() }
         }
         warmModels()
     }
@@ -4436,7 +4432,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 rows, said: sentence, near: word, blocking: soundGroups
             ) {
                 wrote = true
-                rebuildPortrait(for: row.term)
                 switch row {
                 case .use(let right, _, _):
                     // One term put back over another — `Mik` to `Mick` — is a
@@ -4458,51 +4453,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return false
         }
         return wrote
-    }
-
-    /// Builds a term's portrait now, because its uses just changed.
-    ///
-    /// `TermPortrait.summary` caches under a fingerprint of the term's stored
-    /// uses, so recording one invalidates it and the *next* dictation naming
-    /// that term pays the rebuild — one embedding pass per use and per
-    /// counter-example, up to `TermUses.keep` of each.
-    ///
-    /// A correction is the moment the uses changed and the moment nobody is
-    /// waiting, so the work moves here. Nothing waits on it and nothing reads
-    /// the result: if it fails, or the app quits first, the next dictation
-    /// rebuilds exactly as it does today. Calling `summary` and dropping the
-    /// answer *is* the rebuild — it is the same call the dictation would make,
-    /// and it writes the same cache.
-    ///
-    /// **How much this is worth is not measured.** The mechanism is certain —
-    /// the fingerprint changes here and the rebuild lands there — but the size
-    /// is not. It cannot be measured from the CLI: `SentenceGate.settle` stands
-    /// aside whenever the sentence model is not loaded, and in a one-shot
-    /// process they never are, so no `--pipeline` run reaches a portrait at
-    /// all. The archive's 26 slow dictations of 957 arrive in bursts that look
-    /// like a session of corrections, which is the reason to think this
-    /// matters, and `gate_ms` on a running app is what would settle it.
-    ///
-    /// Only where a portrait will be read. `SentenceGate` is the only thing
-    /// that reads one, so with `portrait: false` on the step — or the legacy
-    /// `gate_sentence: false` — this would load the sentence model to answer
-    /// a question nobody asks.
-    private func rebuildPortrait(for term: String) {
-        guard config.readsPortraits else { return }
-        guard #available(macOS 14, *) else { return }
-        Task.detached(priority: .background) {
-            let started = Date()
-            // Nil covers both "too few uses to describe" and "it threw", and
-            // neither is worth a line: nothing was built either way.
-            guard (try? await TermPortrait.shared.summary(for: term)) != nil else { return }
-            // Not "rebuilt". The fingerprint decides whether there was work to
-            // do, and the time says which happened — a rebuild is seconds, a
-            // portrait that was already good is instant.
-            Log.write(String(
-                format: "portrait: %@ is current in %.1fs, so the next dictation does not wait",
-                term, Date().timeIntervalSince(started)
-            ))
-        }
     }
 
     /// The sound groups of the vocabulary as it stands, derived fresh.
@@ -5764,7 +5714,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         [.use(term: term, span: rule.corrected, heard: rule.heard)],
                         said: corrected, near: word, blocking: soundGroups
                     )
-                    rebuildPortrait(for: term)
                 } catch {
                     // A portrait that missed one sentence is worth less than a
                     // correction that refused to save over it.
@@ -6395,11 +6344,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // mention of a name in a field that holds several dictations.
         let at = text.prefix(word.range.lowerBound).split(separator: " ").count
         do {
-            for row in try CorrectionRecording.apply(
+            try CorrectionRecording.apply(
                 rows, said: text, from: .chosen, near: at, blocking: soundGroups
-            ) {
-                rebuildPortrait(for: row.term)
-            }
+            )
             let said = TermUses.narrowed(text, to: word.word)
             if let picked {
                 Log.write("selector: \(picked) belongs in \"\(said)\"")
