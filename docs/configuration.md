@@ -675,9 +675,10 @@ is written by the word lists, as a sound match is, unless
 `term_judge_wordlist_write` or `term_judge_wordlist_leave` is set.
 
 Measured on 584 learned-spelling places in one speaker's real dictations, each
-labelled by hand, with the v2.1 adapter. The exact write was 458 right and 83
-wrong. The judge wrote 264 right and 2 wrong, asked about 69, and left 129
-right terms as heard.
+labelled by hand, with the v2.1 adapter and `term_judge_wordlist_write: 0.10`.
+The exact write was 458 right and 83 wrong. The judge wrote 264 right and 2
+wrong, asked about 69, and left 129 right terms as heard. 22 of those 129 are in
+neither word list, so with the default keys the word lists would write them.
 
 **If the judge cannot answer, nothing changes.** The old gates decide every
 place, a learned spelling is written as before, and the log says why. That is

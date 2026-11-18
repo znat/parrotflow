@@ -1080,9 +1080,9 @@ struct Pipeline: Equatable, Codable {
     ) async -> StageResult {
         // While the judge can answer, a learned spelling opens a place and
         // writes nothing. On 584 labelled places in real dictations, the exact
-        // write was 458 right and 83 wrong; the judge wrote 264 right and 2
-        // wrong, and asked about 69. A case-only spelling and a pattern still
-        // write.
+        // write was 458 right and 83 wrong; the judge, also asked about the
+        // word-list places, wrote 264 right and 2 wrong and asked about 69. A
+        // case-only spelling and a pattern still write.
         let handed = text
         let rules = config.vocabularyRules
         let proposable = { (rule: Config.Transcription.Rule) in
