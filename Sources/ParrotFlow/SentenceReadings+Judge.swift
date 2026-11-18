@@ -61,6 +61,23 @@ extension SentenceReadings: JudgeScoring {
         "adapters.safetensors": "31f7d2e1c2c1854910f67f4b951266ec2b5b308465d9b3efc860a75b2331cfbc",
     ]
 
+    /// The prompt the published adapter was trained on. A v2 adapter is only
+    /// local for now (`term_judge_adapter:`).
+    static let judgeFormat = TermJudge.Format.v1
+
+    /// Why the loaded adapter cannot answer `format`, nil when it can. A local
+    /// folder is taken at its word, as `term_judge_adapter:` always was.
+    func judgeRefusal(for format: TermJudge.Format) -> String? {
+        guard let judge else { return "no adapter loaded" }
+        guard judge.directory != Self.judgeCache.directory.standardizedFileURL.path
+            || format == Self.judgeFormat
+        else {
+            return "the downloaded adapter answers the \(Self.judgeFormat.rawValue) prompt,"
+                + " and this step asks \(format.rawValue)"
+        }
+        return nil
+    }
+
     /// The downloaded adapter, fetched on first use and fetched once more if
     /// the copy on disk fails `verifyJudge`.
     static func judgeDirectory() async throws -> URL {

@@ -3740,13 +3740,13 @@ struct Config: Decodable, Equatable {
 
     /// Whether a `vocabulary` step asks the term judge — see `TermJudge`.
     var judgesTerms: Bool {
-        vocabularySteps.contains { $0.vocabulary.termJudge == true }
+        vocabularySteps.contains { $0.vocabulary.isOn(\.termJudge) }
     }
 
     /// The local adapter the first judging step names, else the first step
     /// that names one, judging or not.
     var judgeAdapter: URL? {
-        (vocabularySteps.first { $0.vocabulary.termJudge == true }?.vocabulary.judgeAdapter
+        (vocabularySteps.first { $0.vocabulary.isOn(\.termJudge) }?.vocabulary.judgeAdapter
             ?? vocabularySteps.lazy.compactMap(\.vocabulary.judgeAdapter).first)
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
     }

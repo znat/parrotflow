@@ -144,7 +144,7 @@ enum CheckConfigCommand {
                     .padding(toLength: width, withPad: " ", startingAt: 0)
                 emit("      \(name)  slot floor \(floors)"
                     + "  \(gates(of: step, config: config))")
-                if step.vocabulary.termJudge == true, let refused = refusedAdapter(of: step) {
+                if step.vocabulary.isOn(\.termJudge), let refused = refusedAdapter(of: step) {
                     emit("  ✗ term_judge_adapter: \(refused); the old gates decide")
                     ok = false
                 }
@@ -562,21 +562,21 @@ enum CheckConfigCommand {
         // already.
         let lowercase = step.vocabulary.isOn(\.lowercaseRefused) ? "" : "  (lowercase refused off)"
         var judge = ""
-        if step.vocabulary.termJudge == true {
+        if step.vocabulary.isOn(\.termJudge) {
             let cut = step.vocabulary.judgeCutoffs
             var what = String(format: "write at %.2f, leave below %.2f", cut.write, cut.leave)
             if let band = step.vocabulary.wordListCutoffs {
                 what += String(format: "; word lists write at %.2f, leave below %.2f", band.write, band.leave)
             }
-            let format = step.vocabulary.judgePrompt ?? .v1
-            if format != .v1 { what += ", prompt \(format.rawValue)" }
+            let format = step.vocabulary.prompt
+            what += ", prompt \(format.rawValue)"
             if step.vocabulary.judgeRivals == true {
                 what += format == .v2 ? ", rivals on" : ", rivals ignored without v2"
             }
             if let folder = step.vocabulary.judgeAdapter {
                 what += ", adapter \(folder)"
-            } else if format != .v1 {
-                what += " on the downloaded adapter, which was trained on v1"
+            } else if format != SentenceReadings.judgeFormat {
+                what += "; the downloaded adapter is \(SentenceReadings.judgeFormat.rawValue), so the old gates decide"
             }
             judge = ", term judge on (\(what))"
         }

@@ -125,13 +125,17 @@ steps() {
   printf '%s\n' "$out" | sed -n 's/^      vocabulary *//p' | tr '\n' '|'
 }
 
+# The term judge is on by default and asks v2, which the downloaded adapter does not answer.
+V2_ON="prompt v2; the downloaded adapter is v1, so the old gates decide"
+JUDGE=", term judge on (write at 0.89, leave below 0.10, $V2_ON)"
+
 run_config gates_default 'transcription:
   languages: [en, fr]
   pipeline:
     - vocabulary'
 
 check "a bare - vocabulary line has both gates on and the built-in floors" \
-  "$(steps)" "slot floor en 0.20  fr 0.30  slot on, portrait on|"
+  "$(steps)" "slot floor en 0.20  fr 0.30  slot on, portrait on$JUDGE|"
 
 run_config gates_slot_off 'transcription:
   languages: [en]
@@ -140,7 +144,7 @@ run_config gates_slot_off 'transcription:
 
 check "slot_gate: false loads" "$code" "0"
 check "and reports the slot gate off, the portrait still on" \
-  "$(steps)" "slot floor en 0.20  slot off, portrait on|"
+  "$(steps)" "slot floor en 0.20  slot off, portrait on$JUDGE|"
 
 run_config gates_portrait_off 'transcription:
   languages: [en]
@@ -149,7 +153,7 @@ run_config gates_portrait_off 'transcription:
 
 check "portrait: false loads" "$code" "0"
 check "and reports the portrait off, the slot gate still on" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait off|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait off$JUDGE|"
 
 run_config gates_both_off 'transcription:
   languages: [en]
@@ -158,7 +162,7 @@ run_config gates_both_off 'transcription:
 
 check "both switches off loads" "$code" "0"
 check "and neither model is read" \
-  "$(steps)" "slot floor en 0.20  slot off, portrait off|"
+  "$(steps)" "slot floor en 0.20  slot off, portrait off$JUDGE|"
 
 run_config gates_file_switch 'transcription:
   languages: [en]
@@ -167,7 +171,7 @@ run_config gates_file_switch 'transcription:
 
 check "gate_sentence: false loads" "$code" "0"
 check "and turns both sentence tests off, naming the key" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait off|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait off$JUDGE|"
 check "and the key is named under the step" \
   "$(printf '%s\n' "$out" | grep -c 'the sentence tests are off')" "1"
 
@@ -183,7 +187,7 @@ check "two vocabulary steps load" "$code" "0"
 # are carried into the block and the second is dropped with its position.
 check "and one line describes the one pass that runs" \
   "$(steps)" \
-  "slot floor en 0.25  fr 0.25  slot on, portrait on|"
+  "slot floor en 0.25  fr 0.25  slot on, portrait on$JUDGE|"
 
 run_config lowercase_default 'transcription:
   languages: [en]
@@ -191,7 +195,7 @@ run_config lowercase_default 'transcription:
     - vocabulary'
 
 check "a bare - vocabulary line writes a refused glued span in lowercase" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on$JUDGE|"
 
 run_config lowercase_off 'transcription:
   languages: [en]
@@ -200,7 +204,15 @@ run_config lowercase_off 'transcription:
 
 check "lowercase_refused: false loads" "$code" "0"
 check "and is named on the step's line" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on  (lowercase refused off)|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on$JUDGE  (lowercase refused off)|"
+
+run_config judge_off 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: false'
+
+check "term_judge: false loads" "$code" "0"
+check "and the step line names no judge" "$(steps)" "slot floor en 0.20  slot on, portrait on|"
 
 run_config judge_on 'transcription:
   languages: [en]
@@ -210,7 +222,7 @@ run_config judge_on 'transcription:
 
 check "term_judge: true loads" "$code" "0"
 check "and is named with its cut-offs, the one not written at its placeholder" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.80, leave below 0.10)|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.80, leave below 0.10, $V2_ON)|"
 
 run_config judge_rivals 'transcription:
   languages: [en]
@@ -226,7 +238,7 @@ check "and is named on the line with v2" \
 run_config judge_rivals_v1 'transcription:
   languages: [en]
   pipeline:
-    - {stage: vocabulary, term_judge: true, term_judge_rivals: true}'
+    - {stage: vocabulary, term_judge: true, term_judge_prompt: v1, term_judge_rivals: true}'
 
 check "term_judge_rivals: on a v1 step loads" "$code" "0"
 check "and says it is ignored" \
@@ -239,7 +251,7 @@ run_config small_words 'transcription:
 
 check "refuse_small_words: true loads" "$code" "0"
 check "and is named on the step's line" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on, small words refused|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, small words refused$JUDGE|"
 
 run_config small_words_step 'transcription:
   languages: [en]
@@ -261,7 +273,7 @@ check "a leave cut-off above the write cut-off is refused" \
   "$(printf '%s\n' "$out" | grep -c 'The leave cut-off must be at or below the write one')" "1"
 check "and fails the check" "$([ "$code" -ne 0 ] && echo failed)" "failed"
 check "and the judge runs the prompt's defaults, not the crossed pair" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.90, leave below 0.10)|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.89, leave below 0.10, $V2_ON)|"
 
 run_config judge_out_of_range 'transcription:
   languages: [en]
@@ -283,17 +295,15 @@ run_config judge_pair_after_merge 'transcription:
 
 check "a pair is checked against the prompt the step runs, not the block's" "$code" "0"
 check "and the step judges at the v1 write with the written leave" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.90, leave below 0.90)|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.90, leave below 0.90, prompt v1)|"
 
 run_config judge_v1_default 'transcription:
   languages: [en]
   vocabulary:
-    term_judge: true'
+    term_judge_prompt: v1'
 
 check "prompt v1 judges at 0.90 and 0.10 when neither cut-off is written" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.90, leave below 0.10)|"
-
-V2_ON="prompt v2 on the downloaded adapter, which was trained on v1"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.90, leave below 0.10, prompt v1)|"
 
 run_config judge_v2_default 'transcription:
   languages: [en]
@@ -345,7 +355,7 @@ check "a crossed word-list band is refused" \
   "$(printf '%s\n' "$out" | grep -c 'term_judge_wordlist_leave 0.1 is above term_judge_wordlist_write 0.05')" "1"
 check "and fails the check" "$([ "$code" -ne 0 ] && echo failed)" "failed"
 check "and the word lists write without the judge" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.90, leave below 0.10)|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.89, leave below 0.10, $V2_ON)|"
 
 # --- an option on the wrong stage ---------------------------------------------
 #
@@ -391,7 +401,7 @@ run_config floor_scalar 'transcription:
 
 check "a bare number loads" "$code" "0"
 check "and applies to every language" \
-  "$(steps)" "slot floor en 0.35  fr 0.35  slot on, portrait on|"
+  "$(steps)" "slot floor en 0.35  fr 0.35  slot on, portrait on$JUDGE|"
 
 run_config floor_map 'transcription:
   languages: [en, fr]
@@ -400,7 +410,7 @@ run_config floor_map 'transcription:
 
 check "a map loads" "$code" "0"
 check "and each language gets its own" \
-  "$(steps)" "slot floor en 0.25  fr 0.45  slot on, portrait on|"
+  "$(steps)" "slot floor en 0.25  fr 0.45  slot on, portrait on$JUDGE|"
 
 run_config floor_map_partial 'transcription:
   languages: [en, fr]
@@ -409,7 +419,7 @@ run_config floor_map_partial 'transcription:
 
 check "a map naming one language loads" "$code" "0"
 check "and the language it misses keeps its built-in floor" \
-  "$(steps)" "slot floor en 0.20  fr 0.45  slot on, portrait on|"
+  "$(steps)" "slot floor en 0.20  fr 0.45  slot on, portrait on$JUDGE|"
 
 run_config floor_bad 'transcription:
   languages: [en]
@@ -438,7 +448,7 @@ run_config floor_idle_language 'transcription:
 
 check "a floor for a language languages: omits loads" "$code" "0"
 check "and the floor that does run is the step's" \
-  "$(steps)" "slot floor en 0.25  slot on, portrait on|"
+  "$(steps)" "slot floor en 0.25  slot on, portrait on$JUDGE|"
 check "and the notice says the other one never runs" \
   "$(printf '%s\n' "$out" | grep -c 'that floor never runs')" "1"
 

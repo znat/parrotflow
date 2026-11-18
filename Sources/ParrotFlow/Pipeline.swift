@@ -138,9 +138,8 @@ struct Pipeline: Equatable, Codable {
         var slotFloor: SlotFloor?
         /// How many places one sentence may offer — see `VocabularyPass.Caps`.
         var caps: VocabularyPass.Caps?
-        /// Written `term_judge:`. Experimental, and off until written true:
-        /// the term adapter decides the places the word lists leave open — see
-        /// `TermJudge`.
+        /// Written `term_judge:`. On until written false: the term adapter
+        /// decides the places the word lists leave open — see `TermJudge`.
         var termJudge: Bool?
         /// Written `term_judge_write:` and `term_judge_leave:`. Read the pair
         /// through `judgeCutoffs`.
@@ -151,7 +150,7 @@ struct Pipeline: Equatable, Codable {
         /// `wordListCutoffs`.
         var judgeWordListWrite: Double?
         var judgeWordListLeave: Double?
-        /// Written `term_judge_prompt:`. Nil is `v1`.
+        /// Written `term_judge_prompt:`. Read it through `prompt`.
         var judgePrompt: TermJudge.Format?
         /// Written `term_judge_rivals:`. Off until written true, and read only
         /// with `v2`: a heard word that is one listed term opens a place when
@@ -165,9 +164,11 @@ struct Pipeline: Equatable, Codable {
         /// the download, `~` expanded.
         var judgeAdapter: String?
 
+        var prompt: TermJudge.Format { judgePrompt ?? .v2 }
+
         /// The written cut-offs, and the step's prompt defaults for the rest.
         private var effectiveCutoffs: (write: Double, leave: Double) {
-            let base = TermJudge.Cutoffs.defaults(for: judgePrompt ?? .v1)
+            let base = TermJudge.Cutoffs.defaults(for: prompt)
             return (judgeWrite ?? base.write, judgeLeave ?? base.leave)
         }
 
@@ -185,7 +186,7 @@ struct Pipeline: Equatable, Codable {
             let (write, leave) = effectiveCutoffs
             if leave > write {
                 crossed.append("term_judge_leave \(leave) is above term_judge_write \(write)"
-                    + " (prompt \((judgePrompt ?? .v1).rawValue)). The leave cut-off must be at or"
+                    + " (prompt \(prompt.rawValue)). The leave cut-off must be at or"
                     + " below the write one. Until it is, the judge uses the prompt's defaults")
             }
             if let band = effectiveWordListCutoffs, band.leave > band.write {
@@ -200,7 +201,7 @@ struct Pipeline: Equatable, Codable {
         /// a config with problems still loads, so this cannot crash on it.
         var judgeCutoffs: TermJudge.Cutoffs {
             let (write, leave) = effectiveCutoffs
-            guard leave <= write else { return .defaults(for: judgePrompt ?? .v1) }
+            guard leave <= write else { return .defaults(for: prompt) }
             return TermJudge.Cutoffs(write: write, leave: leave)
         }
 
@@ -1058,11 +1059,10 @@ struct Pipeline: Equatable, Codable {
     /// not loaded, a sentence model that is not on disk. Losing a gate costs a
     /// name; losing the sentence costs the sentence.
     ///
-    /// **Nothing here calls a model.** Every substitution used to be put to a
-    /// local model, one KEEP or REVERT each, at about 900 ms a dictation. What
-    /// decides now is the two word lists, the slot's part of speech, and the
-    /// two tests that read the sentence — see `VocabularyPass.settle` and
-    /// `SentenceGate`. Every place they leave open keeps what arrived.
+    /// What decides is the two word lists, the slot's part of speech, the term
+    /// judge, and the two tests that read the sentence — see
+    /// `VocabularyPass.settle`, `TermJudge` and `SentenceGate`. Every place they
+    /// leave open keeps what arrived.
     ///
     /// The mechanics are in `VocabularyPass`. This is the wiring: which
     /// substitutions are gathered, which gates run, and which variables come
@@ -1070,14 +1070,17 @@ struct Pipeline: Equatable, Codable {
     private func settleVocabulary(
         _ step: Step, on text: String, config: Config, scope: Scope, parses: ParseCache
     ) async -> StageResult {
-        // The exact pass, first and inside this stage. It was a `replacements`
-        // stage of its own and had to be listed above this one by hand; a
-        // rule's substitution is one of the readings this stage weighs, so the
-        // rules must already have fired. One stage, and the order is no longer
-        // something a config can get wrong.
+        // While the judge can answer, a learned spelling opens a place and
+        // writes nothing: on real dictations its exact write was 461 right and
+        // 83 wrong, the judge's 240 right and 1 wrong. A case-only one writes.
         let handed = text
+        let judging = await judgeAnswers(step)
+        let rules = config.vocabularyRules
+        let recases = { (rule: Config.Transcription.Rule) in
+            rule.source.caseInsensitiveCompare(rule.replacement) == .orderedSame
+        }
         let exact = Replacements.exact(
-            to: text, rules: config.vocabularyRules, expand: config.expanded
+            to: text, rules: judging ? rules.filter(recases) : rules, expand: config.expanded
         )
         let text = exact.text
 
@@ -1100,12 +1103,20 @@ struct Pipeline: Equatable, Codable {
         var soundSeconds = 0.0
         var ears = VocabularyPass.Ears()
         var gateSeconds = 0.0
+        var learned: [VocabularyPass.Part] = []
+        // The learned-spelling places the judge path wrote, as `was -> term`.
+        var learnedWritten: [(was: String, now: String)] = []
         func result(_ text: String, _ vars: [String: Scope.Value]) -> StageResult {
+            let changes = [exact.changes].filter { !$0.isEmpty }
+                + learnedWritten.map { "\($0.was) -> \($0.now)" }
+            let protected = [exact.protected].filter { !$0.isEmpty }
+                + learnedWritten.map(\.now).filter { !exact.protected.components(separatedBy: "; ").contains($0) }
             let wrote: [String: Scope.Value] = [
-                "count": .int(exact.count + nearMisses + bySound + rivals),
-                "changes": .string(exact.changes),
+                "count": .int(exact.count + learned.count + nearMisses + bySound + rivals),
+                "changes": .string(changes.joined(separator: "; ")),
                 "before": .string(handed),
-                "protected": .string(exact.protected),
+                "protected": .string(NSOrderedSet(array: protected).array
+                    .compactMap { $0 as? String }.joined(separator: "; ")),
                 "sound_ms": .int(Int((soundSeconds * 1000).rounded())),
                 "gate_ms": .int(Int((gateSeconds * 1000).rounded())),
             ]
@@ -1121,9 +1132,13 @@ struct Pipeline: Equatable, Codable {
         // From `replacements`, which is the only stage that may edit text
         // above `vocabulary`, so the text a rule was measured against is the
         // text this stage was handed.
-        let rules = exact.changes
-        let beforeRules: String? = handed
-        var parts = VocabularyPass.ruleParts(rules, in: text, before: beforeRules)
+        var parts = VocabularyPass.ruleParts(exact.changes, in: text, before: handed)
+        if judging {
+            learned = VocabularyPass.heardParts(
+                in: text, rules: rules.filter { !recases($0) }, expand: config.expanded, claimed: parts
+            )
+            parts += learned
+        }
 
         // The near misses an exact rule cannot reach. On by default: an exact
         // rule is the narrowest route to a term, and `Praisy`'s list holding
@@ -1190,7 +1205,7 @@ struct Pipeline: Equatable, Codable {
         }
         let ordinary = VocabularyPass.slots(in: text, from: parts, caps: caps)
         // v1 skips a group place and leaves it to the portraits, so only v2 opens these.
-        if step.vocabulary.judgePrompt == .v2, step.vocabulary.judgeRivals == true,
+        if step.vocabulary.prompt == .v2, step.vocabulary.judgeRivals == true,
            step.vocabulary.isOn(\.bySound) {
             let spoken = Pipeline.language(of: text, config: config)
             let rival = await VocabularyPass.rivalSlots(
@@ -1214,6 +1229,7 @@ struct Pipeline: Equatable, Codable {
         // it outlives the dictation, so a diagnostic that is on for everybody
         // spells names into it on runs where nothing was even offered.
         var census = "vocabulary: \(slots.count) slot(s) from \(parts.count) proposal(s)"
+        if !learned.isEmpty { census += " (\(learned.count) learned spelling(s), not written)" }
         if bySound > 0 { census += " (\(bySound) by sound)" }
         if rivals > 0 { census += " + \(rivals) between listed terms" }
         // Which of the two halves is on, not just that the gate is: a place
@@ -1247,7 +1263,7 @@ struct Pipeline: Equatable, Codable {
         // a rule that is 4/4 where the models measured were 0/4.
         let language = Pipeline.language(of: text, config: config)
         let gatedAt = Date()
-        let judgesUnseen = step.vocabulary.termJudge == true && step.vocabulary.wordListCutoffs != nil
+        let judgesUnseen = judging && step.vocabulary.wordListCutoffs != nil
         let settled: [VocabularyPass.Settled]
         if step.vocabulary.isOn(\.gate) {
             // `slot_gate: false` passes no gate at all, which is the path a
@@ -1277,7 +1293,7 @@ struct Pipeline: Equatable, Codable {
         // not judge goes on to the sentence gate as before.
         var judged = [TermJudge.Judgement?](repeating: nil, count: changes.count)
         var judgeSeconds = 0.0
-        if step.vocabulary.termJudge == true, #available(macOS 14, *) {
+        if judging, #available(macOS 14, *) {
             let judgedAt = Date()
             let span = Trace.current?.open("term_judge", kind: .part)
             let cutoffs: [TermJudge.Cutoffs?] = changes.indices.map { index in
@@ -1286,7 +1302,7 @@ struct Pipeline: Equatable, Codable {
                 return nil
             }
             let asking: TermJudge.Asking
-            if step.vocabulary.judgePrompt == .v2 {
+            if step.vocabulary.prompt == .v2 {
                 // The rivals of each place asked outside a group, by spelling and by sound.
                 let asked = changes.indices.filter { cutoffs[$0] != nil && changes[$0].group.count <= 1 }
                 let spans = asked.map { TermJudge.marked(changes[$0], in: text)?.span ?? "" }
@@ -1391,8 +1407,8 @@ struct Pipeline: Equatable, Codable {
                 let change = changes[index]
                 return OpenPlaces.Open(
                     was: change.was, now: change.now,
-                    // What `settling` is about to copy: a rule has already
-                    // written its term over the span, a sound proposal has not.
+                    // What `settling` is about to copy: the exact pass has
+                    // already written its term over the span, a proposal has not.
                     wrote: String(text[change.range]) == change.now,
                     term: term,
                     word: text[..<change.range.lowerBound]
@@ -1445,6 +1461,10 @@ struct Pipeline: Equatable, Codable {
         // settled left exactly as it already stands: a rule substitution keeps
         // the term it wrote, a sound proposal keeps the word that was heard.
         let chosen = VocabularyPass.settling(decided, in: text, changes: writing)
+        learnedWritten = writing.indices.filter { index in
+            decided[index] == true && writing[index].standing == .rule
+                && String(text[writing[index].range]) != writing[index].now
+        }.map { (writing[$0].was, writing[$0].now) }
         // What the stage undid, in the words it put back. Named `reverted`
         // rather than `kept_as_decoded`: every place on this list is a
         // substitution somebody has to answer for.
@@ -1457,7 +1477,7 @@ struct Pipeline: Equatable, Codable {
             "reverted": .string(reverted.joined(separator: "; ")),
             "judged": .string(chosen),
         ]
-        if step.vocabulary.termJudge == true {
+        if step.vocabulary.isOn(\.termJudge) {
             // `was -> term P(yes) verdict`, one per question.
             vars["term_judge"] = .string(zip(changes, judged).flatMap { change, judgement -> [String] in
                 guard let judgement else { return [] }
@@ -1468,6 +1488,17 @@ struct Pipeline: Equatable, Codable {
             vars["term_judge_ms"] = .int(Int((judgeSeconds * 1000).rounded()))
         }
         return result(chosen, vars)
+    }
+
+    /// Whether the term judge answers this step. When it is on and cannot,
+    /// the log says why.
+    private func judgeAnswers(_ step: Step) async -> Bool {
+        guard step.vocabulary.isOn(\.termJudge) else { return false }
+        guard let refusal = await SentenceReadings.shared.judgeRefusal(for: step.vocabulary.prompt)
+        else { return true }
+        Log.write("term judge: not asked — \(refusal); the old gates decide every place,"
+            + " and a learned spelling is written as before")
+        return false
     }
 
     /// Whichever kind of transform the step named.

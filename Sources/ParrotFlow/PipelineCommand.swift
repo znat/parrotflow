@@ -168,9 +168,12 @@ enum PipelineCommand {
         // so the answer is the one a dictation would have got.
         var seed = Scope()
         seed.set("language", .string(Pipeline.language(of: text, config: config)))
-        let judging = steps.first { $0.vocabulary.termJudge == true }
+        // The judge is on by default, so only a written `term_judge: true`, a
+        // local adapter or `--warm` loads it: a fixture must not fetch 955 MB.
+        let judging = steps.first { $0.vocabulary.isOn(\.termJudge) }
+        let adapter = judgeAdapter ?? judging?.vocabulary.judgeAdapter
         JudgeCheckCommand.loadForVocabulary(
-            judgeAdapter ?? judging?.vocabulary.judgeAdapter, if: judging != nil
+            adapter, if: judging.map { $0.vocabulary.termJudge == true || adapter != nil || warm } ?? false
         )
 
         // `--warm`. The sentence gate never makes a dictation wait, so in a

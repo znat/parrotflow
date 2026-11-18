@@ -151,10 +151,11 @@ enum VocabularyPass {
     /// wider span was never measured acoustically, and the spotter scores the
     /// term without scoring the word the decoder wrote.
     enum Standing: Int, Comparable {
-        /// A `replacements` rule already rewrote the text here. Strongest, not
-        /// because the rule is right but because it has already been acted on
-        /// — dropping this slot is the one case where the speaker is left with
-        /// a substitution and no way to refuse it.
+        /// A `heard:` spelling, matched exactly. Strongest: dropping a slot the
+        /// exact pass already wrote leaves the speaker a substitution with no
+        /// way to refuse it. The pass writes a case-only spelling, and every
+        /// spelling when the term judge cannot answer. Otherwise the place is
+        /// only proposed — see `heardParts`.
         case rule = 0
         /// A `heard:` rendering one edit away from what the decoder wrote.
         /// Below a rule because nothing has acted on it yet, and above the
@@ -352,6 +353,33 @@ enum VocabularyPass {
             }
         }
         return parts
+    }
+
+    /// Each place a `heard:` spelling matches, as a proposal. Nothing is
+    /// written. The same match the exact pass makes, and in the same rule
+    /// order: the first rule to reach a span owns it.
+    static func heardParts(
+        in text: String, rules: [Config.Transcription.Rule], expand: (String) -> String?,
+        claimed: [Part]
+    ) -> [Part] {
+        var found: [Part] = []
+        var taken = claimed.map(\.range)
+        for rule in rules where !rule.isRegex && !rule.isDeletion {
+            guard let source = expand(rule.pattern),
+                  let pattern = try? NSRegularExpression(pattern: source, options: [.caseInsensitive])
+            else { continue }
+            for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let range = Range(match.range, in: text),
+                      !taken.contains(where: { $0.overlaps(range) })
+                else { continue }
+                found.append(Part(
+                    range: range, decoded: String(text[range]), other: rule.replacement,
+                    term: rule.replacement, standing: .rule
+                ))
+                taken.append(range)
+            }
+        }
+        return found
     }
 
     /// Which of the terms standing in the text now were written by a rule, and

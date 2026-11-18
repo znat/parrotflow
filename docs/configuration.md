@@ -657,13 +657,29 @@ too. On 400 invented dictations of a 518-term developer vocabulary at
 already refused by the slot gate or left by the judge. It closed 4 of the 80
 places left open and changed no written word.
 
-**`term_judge: true` is experimental and off by default.** The term judge, a
-20 MB adapter on the sentence model, answers each place the word lists leave
-open. At or above `term_judge_write` (0.9) the term is written. Below
-`term_judge_leave` (0.1) the heard word stays. Between the two, the pill asks.
-A group place, where several terms share the heard word, is left to the
-portrait. If the adapter is not loaded, the old gates decide and the log says
-why.
+**`term_judge` is on by default.** The term judge, a 20 MB adapter on the
+sentence model, answers each place the word lists leave open. At or above
+`term_judge_write` (0.89) the term is written. Below `term_judge_leave` (0.1)
+the heard word stays. Between the two, the pill asks. With `v1`, a group place,
+where several terms share the heard word, is left to the portrait.
+`term_judge: false` turns it off.
+
+**A learned spelling opens a place.** A `heard:` entry under a term's
+`pronunciations:` used to write the term wherever that spelling stood, so
+`Claude` heard as "cloud" also turned "the cloud bill went up" into "the Claude
+bill went up". When the judge can answer, a learned spelling writes nothing by
+itself. Each place it matches goes to the judge like any other. Two kinds still
+write without a question. A spelling that differs from its term only in
+capitals, `claude` for `Claude`, is written. A heard word in neither word list
+is written by the word lists, as a sound match is, unless
+`term_judge_wordlist_write` is set. On one speaker's real dictations, the old
+write was 461 right and 83 wrong on these places. The judge wrote 240 right and
+1 wrong, and asked about or left the rest.
+
+**If the judge cannot answer, nothing changes.** The old gates decide every
+place, a learned spelling is written as before, and the log says why. That is
+the case before the adapter has loaded, and when the step asks the downloaded
+adapter a prompt it was not trained on.
 
 The defaults follow `term_judge_prompt`. With `v1` both are placeholders. With
 `v2` the write cut-off is 0.89, measured on the v2.1 adapter, and the leave
@@ -707,9 +723,13 @@ and the judge's median time per dictation went from 230 to 241 ms. A leave
 above the write is a config problem, and the word lists write without asking
 until it is fixed.
 
-**`term_judge_prompt: v2` is for a retrained adapter.** The default, `v1`, is
-the prompt the downloaded adapter was trained on. `v2` writes one line per name
-the heard word could be, and marks the place in the sentence:
+**`term_judge_prompt` is `v2` by default.** The downloaded adapter answers
+`v1` only, so until a `v2` adapter is published, the judge answers a `v2` step
+only with `term_judge_adapter:`. Without one, the old gates decide. Write
+`term_judge_prompt: v1` to judge with the download. No migration writes it: a
+config that wrote `term_judge: true` with neither key now asks `v2`. `v2`
+writes one line per name the heard word could be, and marks the place in the
+sentence:
 
 ```
 Term: Groq — fast inference provider
