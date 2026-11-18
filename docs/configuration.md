@@ -705,7 +705,10 @@ Measured on 85 hand-labelled places in one speaker's dictations (27 meant the
 term, 58 the plain word), with spellings that 6 text-to-speech voices gave at
 least twice. At the defaults, `expect:` raised the right writes from 14 to 19
 and made 1 wrong write. It opened 2 places outside the labelled ones, and the
-judge asked about both.
+judge asked about both. On 447 other dictations of the same speaker it opened
+21 new places: 16 left as heard, 3 asked, 2 written. One write was wrong:
+"next" expected for `Nuxt`, over "next JS". A spelling that is an ordinary
+word costs places like that one.
 
 Some spellings are refused, and `--check-config` names each one. A spelling of
 one letter. A spelling made only of small function words of its language: "est"
