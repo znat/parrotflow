@@ -448,6 +448,9 @@ enum VocabularyPass {
     /// whose readings all collapse to the decoder's own is not a question and is
     /// dropped anyway — letting it spend a term's budget on the way out would
     /// cost a real place for nothing.
+    /// A learned spelling is never dropped, as it never was while its exact
+    /// write stood: it is charged, and only the places after it are cut.
+    ///
     /// `spent` are places already kept, charged before any of `slots`.
     private static func capped(
         _ slots: [Slot], in text: String, to limit: Int, spent: [Slot] = []
@@ -464,7 +467,7 @@ enum VocabularyPass {
         var keep = Set<Int>()
         for index in ranked {
             let slot = slots[index]
-            guard slot.terms.contains(where: { used[$0, default: 0] < limit }) else {
+            guard slot.standing == .rule || slot.terms.contains(where: { used[$0, default: 0] < limit }) else {
                 Log.write("vocabulary pass: \"\(text[slot.range])\" is a"
                     + " \(slot.terms.joined(separator: "/")) reading past max_per_term"
                     + " \(limit); not offered")

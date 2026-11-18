@@ -466,7 +466,9 @@ reaches the list from five directions — a rule that already rewrote the text,
 a fuzzy rendering, the sound-matching pass, the wider spans it builds around a
 split name, and the keyword spotter hearing the name somewhere else in the
 clip. The cap keeps the two best-evidenced places and says in the log which it
-dropped. Raise it when a name really does appear three times in one sentence.
+dropped. A learned `heard:` spelling is never dropped: it counts against the
+cap, and only the other places are cut. Raise it when a name really does appear
+three times in one sentence.
 
 **Order matters, and the app refuses the wrong one.** The stage is given spans
 measured on the text the decoder produced. Put it above everything that edits
