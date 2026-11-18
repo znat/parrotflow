@@ -701,6 +701,12 @@ spaces between them. Like a learned spelling, a heard word in neither word
 list is written by the word lists unless `term_judge_wordlist_write` or
 `term_judge_wordlist_leave` is set.
 
+Measured on 85 hand-labelled places in one speaker's dictations (27 meant the
+term, 58 the plain word), with spellings that 6 text-to-speech voices gave at
+least twice. At the defaults, `expect:` raised the right writes from 14 to 19
+and made 1 wrong write. It opened 2 places outside the labelled ones, and the
+judge asked about both.
+
 Some spellings are refused, and `--check-config` names each one. A spelling of
 one letter. A spelling made only of small function words of its language: "est"
 expected for `Gin` opened a place in most French sentences. A list for every
@@ -718,11 +724,17 @@ cannot answer the step.
 
 The defaults follow `term_judge_prompt`. With `v1` both are placeholders, 0.9
 and 0.1. With `v2` they are 0.7 and 0.02, measured with the v2.1 adapter. They
-were 0.89 and 0.1. On 584 places in one speaker's real dictations, 0.7 / 0.02
-wrote 289 right and 2 wrong, asked 87 times and left 90, against 264 / 2 / 69 /
-129 at 0.89 / 0.1. On invented places with definitions, cut to the places a
-0.85 sound floor opens, 0.7 / 0.02 adds 1 to 3 wrong writes per set and asks
-less. A cut-off you write wins over either default. The pair is checked once
+were 0.89 and 0.1. Measured on the 584 labelled places above (461 meant the
+term, 83 the plain word, 40 mixed), with `term_judge_wordlist_write: 0.10`:
+
+| setting | right writes | wrong writes | asked (term / plain word) | right term left |
+|---|---|---|---|---|
+| 0.89 / 0.1, `sound_below: 0.60` | 265 | 2 | 69 / 1 | 127 |
+| 0.7 / 0.02, `sound_below: 0.85` (the defaults) | 319 | 2 | 80 / 2 | 62 |
+
+On invented places with definitions, cut to the places a 0.85 sound floor
+opens, 0.7 / 0.02 adds 1 to 3 wrong writes per set and asks less. A cut-off
+you write wins over either default. The pair is checked once
 the step's prompt is known. A leave above the write is a config problem, and
 the judge uses the prompt's defaults until it is fixed. So a config that
 writes only `term_judge_leave`, above 0.7, now has a problem. The word lists
