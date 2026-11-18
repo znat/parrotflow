@@ -151,11 +151,12 @@ enum VocabularyPass {
     /// wider span was never measured acoustically, and the spotter scores the
     /// term without scoring the word the decoder wrote.
     enum Standing: Int, Comparable {
-        /// A `heard:` spelling, matched exactly. Strongest: dropping a slot the
-        /// exact pass already wrote leaves the speaker a substitution with no
-        /// way to refuse it. The pass writes a case-only spelling, and every
-        /// spelling when the term judge cannot answer. Otherwise the place is
-        /// only proposed — see `heardParts`.
+        /// A `heard:` spelling, matched exactly, or an `expect:` spelling.
+        /// Strongest: dropping a slot the exact pass already wrote leaves the
+        /// speaker a substitution with no way to refuse it. The pass writes a
+        /// case-only spelling, and every `heard:` spelling when the term judge
+        /// cannot answer. Otherwise the place is only proposed — see
+        /// `heardParts` and `expectedParts`.
         case rule = 0
         /// A `heard:` rendering one edit away from what the decoder wrote.
         /// Below a rule because nothing has acted on it yet, and above the
@@ -375,6 +376,32 @@ enum VocabularyPass {
                 found.append(Part(
                     range: range, decoded: String(text[range]), other: rule.replacement,
                     term: rule.replacement, standing: .rule
+                ))
+                taken.append(range)
+            }
+        }
+        return found
+    }
+
+    /// Each place an `expect:` spelling matches, as a proposal, like
+    /// `heardParts`. A match made only of small words of `language` is
+    /// skipped.
+    static func expectedParts(
+        in text: String, spellings: [ExpectedSpelling], language: String, claimed: [Part]
+    ) -> [Part] {
+        var found: [Part] = []
+        var taken = claimed.map(\.range)
+        for spelling in spellings {
+            guard let pattern = spelling.pattern else { continue }
+            for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let range = Range(match.range, in: text),
+                      !taken.contains(where: { $0.overlaps(range) }),
+                      !ExpectedSpelling.onlySmallWords(
+                          ExpectedSpelling.normalised(String(text[range]), plural: false), in: language)
+                else { continue }
+                found.append(Part(
+                    range: range, decoded: String(text[range]), other: spelling.term,
+                    term: spelling.term, standing: .rule
                 ))
                 taken.append(range)
             }

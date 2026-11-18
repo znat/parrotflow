@@ -399,6 +399,50 @@ wants "a list, a map or a dash does not stop the file" "$got" "4 terms in vocabu
 wants "each one is named"                "$got" "\`definition:\` on Kaelin, Neon, Vercel"
 rejects "and none is counted"            "$got" "with a definition"
 
+# --- expected spellings ------------------------------------------------------
+# `expect:` lists what the recogniser is expected to write for a term, for every
+# language or by language. Each opens a place for the term judge. A spelling of
+# one letter, of small words only, that is the term itself, another listed
+# term, or expected for two terms is refused and named. A bad shape is named
+# and the file still loads.
+got="$(say 'terms:
+  Gin:
+    expect: {en: [jin], fr: [est, djinn]}
+  Claude Code:
+    expect: [clawed code, Claude code, claude]
+  Claude:
+  Vite: {expect: [v, veet]}
+  Vue: {expect: [veet]}
+  Bun: {expect: 3}')"
+wants "a bad expect: does not stop the file" "$got" "6 terms in vocabulary.yaml"
+wants "the kept spellings are counted"   "$got" ", 3 expected spelling(s)"
+wants "a small word is refused"          "$got" "Gin/est (only small words)"
+wants "a letter is refused"              "$got" "Vite/v (one letter)"
+wants "the term itself is refused"       "$got" "Claude Code/Claude code (the term itself)"
+wants "another term is refused"          "$got" "Claude Code/claude (the spelling of Claude)"
+wants "a shared spelling is refused"     "$got" "Vite/veet (also expected for Vue)"
+wants "on both terms"                    "$got" "Vue/veet (also expected for Vite)"
+wants "a bad shape is named"             "$got" "\`expect:\` on Bun is not a list"
+
+got="$(say 'terms:
+  Zod:')"
+rejects "no expect: says nothing"        "$got" "expect"
+
+# Without the judge an expected spelling opens nothing and writes nothing.
+cat > "$WORK/expected.yaml" <<'YAML'
+languages: [en]
+vocabulary:
+  terms:
+    Gin:
+      expect: [jin]
+pipeline:
+  - {stage: vocabulary, term_judge: false, by_sound: false}
+YAML
+out="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --pipeline "$WORK/expected.yaml" "pour me a jin and tonic" \
+  --app "" --quiet --vars 2>/dev/null)"
+wants "no judge: the text is kept"       "$out" "pour me a jin and tonic"
+wants "and no place opens"               "$out" "vocabulary.count = 0"
+
 printf '\n  %d/%d\n' "$pass" "$total"
 if [ -n "$failed" ]; then
   printf '  failed:%s\n' "$failed"

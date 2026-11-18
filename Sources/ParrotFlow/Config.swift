@@ -459,6 +459,16 @@ struct Config: Decodable, Equatable {
             /// A `definition:` the prompt cannot carry: it holds " — ", a
             /// newline or a square bracket. Kept so `notices()` can name it.
             var unreadableDefinition: String?
+            /// Written `expect:` — see `ExpectedSpelling`. Never written by the app.
+            var expect: [Expect] = []
+            /// `expect:` was neither a list nor a map of lists.
+            var unreadableExpect = false
+
+            struct Expect: Equatable {
+                var spelling: String
+                /// Nil: every language.
+                var lang: String?
+            }
 
             /// Just the renderings, for the callers that only want the
             /// spellings — the exact rules, and the "can anything reach this
@@ -487,7 +497,7 @@ struct Config: Decodable, Equatable {
                 if let unreadableDefinition { self.unreadableDefinition = unreadableDefinition }
             }
 
-            enum CodingKeys: String, CodingKey { case floor, heard, pronunciations, kind, definition }
+            enum CodingKeys: String, CodingKey { case floor, heard, pronunciations, kind, definition, expect }
 
             /// Five shapes, because most terms need none of this:
             ///
@@ -496,6 +506,9 @@ struct Config: Decodable, Equatable {
             ///     Praisy: [Prissy, Pressy]              renderings, legacy
             ///     Claude: {floor: off, heard: [cloud]}  renderings, legacy
             ///     Vercel: {pronunciations: [...]}       renderings, with counts
+            ///
+            /// `expect:` is a list for every language, or a map from a
+            /// language to a list: `{en: [clawed code], fr: [clos de]}`.
             init(from decoder: Decoder) throws {
                 if let single = try? decoder.singleValueContainer() {
                     if single.decodeNil() { self.init(); return }
@@ -544,40 +557,39 @@ struct Config: Decodable, Equatable {
                 //
                 // The reverse trap does not exist. `off` is not a number, so
                 // asking for a Float first throws and falls through.
+                var offerBelow: Float?
+                var never = false
                 if let number = (try? c.decodeIfPresent(Float.self, forKey: .floor)) ?? nil {
-                    self.init(offerBelow: number, pronunciations: said, kind: kind,
-                              unreadableKind: unreadableKind, wroteHeard: wroteHeard,
-                              definition: definition, unreadableDefinition: notText)
-                    return
+                    offerBelow = number
+                } else if let flag = (try? c.decodeIfPresent(Bool.self, forKey: .floor)) ?? nil {
+                    // `off` rather than a magic number. The previous spelling was
+                    // `1.0`, which reads as maximum strictness and meant the
+                    // opposite — never fire at all.
+                    // `off` is a YAML 1.1 boolean, not a string — as are `on`,
+                    // `yes` and `no`. Written as `floor: off` it arrives here as
+                    // `false`, and reading it only as a string threw, which took
+                    // the whole file down silently.
+                    never = flag == false
+                } else if let word = (try? c.decodeIfPresent(String.self, forKey: .floor)) ?? nil {
+                    never = word.lowercased() == "off"
                 }
-                // `off` rather than a magic number. The previous spelling was
-                // `1.0`, which reads as maximum strictness and meant the
-                // opposite — never fire at all.
-                // `off` is a YAML 1.1 boolean, not a string — as are `on`,
-                // `yes` and `no`. Written as `floor: off` it arrives here as
-                // `false`, and reading it only as a string threw, which took
-                // the whole file down silently.
-                if let flag = (try? c.decodeIfPresent(Bool.self, forKey: .floor)) ?? nil {
-                    self.init(
-                        offerBelow: nil, never: flag == false,
-                        pronunciations: said, kind: kind, unreadableKind: unreadableKind,
-                        wroteHeard: wroteHeard, definition: definition,
-                        unreadableDefinition: notText
-                    )
-                    return
-                }
-                if let word = (try? c.decodeIfPresent(String.self, forKey: .floor)) ?? nil {
-                    self.init(
-                        offerBelow: nil, never: word.lowercased() == "off",
-                        pronunciations: said, kind: kind, unreadableKind: unreadableKind,
-                        wroteHeard: wroteHeard, definition: definition,
-                        unreadableDefinition: notText
-                    )
-                    return
-                }
-                self.init(offerBelow: nil, pronunciations: said, kind: kind,
+                self.init(offerBelow: offerBelow, never: never, pronunciations: said, kind: kind,
                           unreadableKind: unreadableKind, wroteHeard: wroteHeard,
                           definition: definition, unreadableDefinition: notText)
+                (expect, unreadableExpect) = Self.expected(in: c)
+            }
+
+            private static func expected(in c: KeyedDecodingContainer<CodingKeys>) -> ([Expect], Bool) {
+                guard c.contains(.expect), (try? c.decodeNil(forKey: .expect)) != true else { return ([], false) }
+                if let all = try? c.decode([String].self, forKey: .expect) {
+                    return (all.map { Expect(spelling: $0) }, false)
+                }
+                if let byLanguage = try? c.decode([String: [String]].self, forKey: .expect) {
+                    return (byLanguage.sorted { $0.key < $1.key }.flatMap { lang, said in
+                        said.map { Expect(spelling: $0, lang: lang.lowercased()) }
+                    }, false)
+                }
+                return ([], true)
             }
 
             /// One entry per spelling, first kept. Exact rather than
@@ -590,6 +602,9 @@ struct Config: Decodable, Equatable {
         }
 
         var terms: [String: Term] = [:]
+
+        /// Every term's `expect:` spellings that are not refused.
+        var expected: [ExpectedSpelling] = []
 
         /// Legacy keys this file was read with, in words, for `notices()`.
         ///
@@ -781,6 +796,10 @@ struct Config: Decodable, Equatable {
                     + " or holds \" \u{2014} \", a newline or a square bracket, which the term judge's"
                     + " prompt cannot carry. It is ignored; the term still loads")
             }
+
+            let read = ExpectedSpelling.read(terms)
+            expected = read.kept
+            legacy += read.notices
         }
 
         /// What a similarity may be. FluidAudio's metric is normalised, so
@@ -841,6 +860,11 @@ struct Config: Decodable, Equatable {
                 guard written.insert(pair.source).inserted else { return nil }
                 return Transcription.Rule(source: pair.source, replacement: pair.term)
             }
+    }
+
+    /// The `expect:` spellings that apply to a dictation in `language`.
+    func expectedSpellings(in language: String) -> [ExpectedSpelling] {
+        vocabulary.expected.filter { $0.lang == nil || $0.lang == language }
     }
 
     /// The pronunciations that will be searched for in the audio, with the
@@ -3663,7 +3687,8 @@ struct Config: Decodable, Equatable {
             said.append("vocabulary: \(vocabulary.terms.count) terms in"
                 + " \(ConfigStore.vocabularyURL.lastPathComponent),"
                 + " \(byEar.count) matched by sound, \(rules) by rule"
-                + (defined > 0 ? ", \(defined) with a definition" : ""))
+                + (defined > 0 ? ", \(defined) with a definition" : "")
+                + (vocabulary.expected.isEmpty ? "" : ", \(vocabulary.expected.count) expected spelling(s)"))
             // What the sound path can reach, which is every term rather than
             // the ones an audio search could be built for. `offer_below` and
             // `decide_above` are not printed: nothing reads them since the
