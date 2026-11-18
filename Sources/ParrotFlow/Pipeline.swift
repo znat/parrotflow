@@ -1068,13 +1068,14 @@ struct Pipeline: Equatable, Codable {
     /// substitutions are gathered, which gates run, and which variables come
     /// back.
     private func settleVocabulary(
-        _ step: Step, on text: String, config: Config, scope: Scope, parses: ParseCache
+        _ step: Step, on text: String, config: Config, scope: Scope, parses: ParseCache,
+        judge: Bool = true
     ) async -> StageResult {
         // While the judge can answer, a learned spelling opens a place and
         // writes nothing: on real dictations its exact write was 461 right and
         // 83 wrong, the judge's 240 right and 1 wrong. A case-only one writes.
         let handed = text
-        let judging = await judgeAnswers(step)
+        let judging = judge ? await judgeAnswers(step) : false
         let rules = config.vocabularyRules
         let recases = { (rule: Config.Transcription.Rule) in
             rule.source.caseInsensitiveCompare(rule.replacement) == .orderedSame
@@ -1329,6 +1330,11 @@ struct Pipeline: Equatable, Codable {
             if let failure = result.failure {
                 Log.write("term judge: not asked — \(failure.localizedDescription);"
                     + " the old gates decide every place")
+                if !learned.isEmpty {
+                    span?.close("failed; the stage runs again, learned spellings written as before")
+                    return await settleVocabulary(
+                        step, on: handed, config: config, scope: scope, parses: parses, judge: false)
+                }
             }
             let dumps = ProcessInfo.processInfo.environment["PARROTFLOW_JUDGE_DUMP"] != nil
             for (index, judgement) in judged.enumerated() {

@@ -8,7 +8,10 @@
 #
 #   PARROTFLOW_CONFIG_DIR=$(mktemp -d) .build/release/ParrotFlow \
 #     --pipeline tests/pipelines/vocabulary-heard-places.yaml \
-#     "I asked cloud to refactor the parser" --judge-adapter <v2 folder> --vars --quiet
+#     "I asked cloud to refactor the parser" --judge-adapter "$HOME/path/to/v2-adapter" \
+#     --vars --quiet
+#
+# Replace the path with a folder holding a v2 adapter.
 #
 # "the cloud bill went up" keeps "cloud". With no adapter that answers v2,
 # both sentences get `Claude`, as before.

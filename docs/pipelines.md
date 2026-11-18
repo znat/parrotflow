@@ -323,9 +323,8 @@ step used to load and do nothing. `--check-config` names
 the key, the stage it was written on and the stage that reads it. A switch that
 loads and does nothing is somebody believing a gate is off while it runs.
 
-**It calls no model.** It used to: every substitution went to a local model,
-one KEEP or REVERT each, at about 900 ms a dictation and an Ollama on the
-machine. What decides now is free and local to the app:
+**What decides is local to the app.** Every substitution used to go to
+Ollama, one KEEP or REVERT each, at about 900 ms a dictation. Now:
 
 1. **The two word lists.** A word neither `NSSpellChecker` nor the sentence
    tokenizer has ever seen is not a word you meant. Write the term. With
@@ -334,13 +333,18 @@ machine. What decides now is free and local to the app:
 2. **The slot's part of speech.** Mask the span, take the ten words the
    sentence model would put there, tag them. A spot that wants a verb or a
    preposition cannot hold a name. Refuse it.
-3. **The two tests that read the sentence** — whether the term belongs where
+3. **The term judge**, a 20 MB adapter on the sentence model, on by default.
+   It answers each place the steps above leave open: write, ask, or keep the
+   heard word. A learned `heard:` spelling is one of those places. It writes
+   nothing by itself while the judge can answer. See
+   [configuration](configuration.md).
+4. **The two tests that read the sentence** — whether the term belongs where
    the word was heard, and whether this sentence looks like the ones the term
    was confirmed in. `slot_gate:` and `portrait:` below switch them.
 
 **`refuse_small_words: true` asks one question before these.** Off by default.
 A sound match whose heard word the parser tags as a function word is refused:
-"Hey" is not `Ray`. A rule's write is never refused. See
+"Hey" is not `Ray`. A learned spelling is never refused. See
 [configuration](configuration.md).
 
 **Everything they leave open keeps what arrived.** A `replacements` rule has
@@ -477,7 +481,7 @@ this stage now.
 It publishes `vocabulary.slots` (how many places the sentence offered),
 `vocabulary.reverted` (the substitutions it undid, as `term -> word`) and
 `vocabulary.judged` (the sentence it settled on).
-With `term_judge: true` it also publishes `vocabulary.term_judge`, one
+With the term judge on, the default, it also publishes `vocabulary.term_judge`, one
 `heard -> term P(yes) verdict` per question joined by `; `, and
 `vocabulary.term_judge_ms`. A place asks one question. With
 `term_judge_prompt: v2`, a group place asks one per member, and a written group
@@ -1185,8 +1189,9 @@ They are **derived, never claimed**. A stage cannot forget to report `changed`,
 and cannot report it about the wrong string.
 
 Stages add their own on top. The built-in ones publish `vocabulary.count`,
-`vocabulary.changes` and `vocabulary.before` — how many rules fired, which
-ones, and the sentence the stage was handed — and, for a prompt stage, `model`.
+`vocabulary.changes` and `vocabulary.before` — how many places the vocabulary
+found, the learned spellings it wrote, and the sentence the stage was handed —
+and, for a prompt stage, `model`.
 Each shipped `numbers` script publishes `count` under its own name, so
 `numbers_en.count` and `numbers_fr.count`, and each `dates` and `money` script
 the same. `sentence_repair.count` is how many boundaries that transform
@@ -1196,7 +1201,7 @@ publish. A step that a condition *does* skip publishes only
 `<name>.ran = false`, and a later condition then has to ask
 `numbers_en.ran && numbers_en.count == 0`, not `numbers_en.count == 0`. The
 name stage reads all three of
-the `vocabulary` ones: `changes` says which rules fired and `before` says
+the `vocabulary` ones: `changes` says which spellings were written and `before` says
 *where*, because the rules leave no positions behind. A `command:` transform
 publishes whatever it likes; see
 [docs/authoring.md](authoring.md#recipe-a-program-that-reports-what-it-did).

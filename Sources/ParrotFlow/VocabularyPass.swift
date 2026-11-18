@@ -1436,19 +1436,17 @@ enum VocabularyPass {
     /// There was a third — write the term when its span reads worst in the
     /// sentence — and it is gone. See `SlotGate` for what it cost.
     ///
-    /// **What each source may be settled by is not the same.** A rule
-    /// substitution is already written into the text, so keeping one costs
-    /// nothing and refusing one leaves the speaker with a rewrite they were
-    /// never offered a way back from. Rules therefore get `.lists` — the two
-    /// word lists, and only in the direction that keeps what is already there.
-    /// The sound path writes nothing until somebody says so, so it gets
+    /// **What each source may be settled by is not the same.** A learned
+    /// spelling gets `.lists`: the two word lists may write it, and nothing
+    /// here refuses it. The term judge decides the rest. The sound path gets
     /// `.full`.
     ///
     /// This is what settles `Versal -> Vercel`. `Versal` is in neither list,
-    /// so the rule that wrote it is right and there is nothing left to decide.
-    /// `Versailles -> Vercel` fires the same rule in the same sentence and is
-    /// *not* settled here: the spell checker knows the word and the lists say
-    /// nothing, so it is left to `SentenceGate`.
+    /// so the term is written and there is nothing left to decide.
+    /// `Versailles -> Vercel` comes from the same term in the same
+    /// sentence and is *not* settled here: the spell checker knows the word
+    /// and the lists say nothing, so it is left to the term judge and
+    /// `SentenceGate`.
     ///
     /// `judgesUnseen`: the term judge will ask about an `.unseen` place, so its
     /// line is logged after the judge, not here.
@@ -1482,16 +1480,14 @@ enum VocabularyPass {
             if Vocabulary.autoApplies(heard: change.was, term: change.now) {
                 // A span that glues to the term is matched before any list is
                 // read, so `better stack -> BetterStack` was written in every
-                // sentence and nothing could refuse it. Left open instead when
-                // a rule already wrote it: an open rule place keeps the rule's
-                // write, so this costs nothing on its own and lets the two
-                // sentence tests see the place. Under `.full` nothing has been
-                // written yet and the glue still decides, which is what keeps
-                // `Ghost E -> Ghostty` on the sound path.
+                // sentence and nothing could refuse it. Left open instead for a
+                // learned spelling, so the judge or the two sentence tests see
+                // the place. Under `.full` the glue still decides, which is
+                // what keeps `Ghost E -> Ghostty` on the sound path.
                 let glued = Vocabulary.glues(heard: change.was, term: change.now)
                 if allowed == .lists, glued {
                     Log.write("vocabulary gate: \"\(change.was)\" -> \"\(change.now)\""
-                        + " glues to the term — the rule's write is left to the sentence")
+                        + " glues to the term — left open")
                     return .open
                 }
                 if glued || !judgesUnseen { logUnseen(change) }
