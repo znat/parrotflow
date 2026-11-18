@@ -335,9 +335,10 @@ Ollama, one KEEP or REVERT each, at about 900 ms a dictation. Now:
    preposition cannot hold a name. Refuse it.
 3. **The term judge**, a 20 MB adapter on the sentence model, on by default.
    It answers each place the steps above leave open: write, ask, or keep the
-   heard word. A learned `heard:` spelling is one of those places. It writes
-   nothing by itself while the judge can answer. It downloads with the other
-   models. Until it has loaded, the old gates decide. See
+   heard word. A learned `heard:` spelling is one of those places, and so is
+   an `expect:` spelling. Neither writes by itself while the judge can answer.
+   An `expect:` spelling opens nothing when it cannot. The judge downloads
+   with the other models. Until it has loaded, the old gates decide. See
    [configuration](configuration.md).
 4. **The two tests that read the sentence** — whether the term belongs where
    the word was heard, and whether this sentence looks like the ones the term
@@ -466,8 +467,8 @@ reaches the list from five directions — a rule that already rewrote the text,
 a fuzzy rendering, the sound-matching pass, the wider spans it builds around a
 split name, and the keyword spotter hearing the name somewhere else in the
 clip. The cap keeps the two best-evidenced places and says in the log which it
-dropped. A learned `heard:` spelling is never dropped: it counts against the
-cap, and only the other places are cut. Raise it when a name really does appear
+dropped. A learned `heard:` or `expect:` spelling is never dropped: it counts
+against the cap, and only the other places are cut. Raise it when a name really does appear
 three times in one sentence.
 
 **Order matters, and the app refuses the wrong one.** The stage is given spans

@@ -1088,12 +1088,24 @@ struct Pipeline: Equatable, Codable {
         let proposable = { (rule: Config.Transcription.Rule) in
             !rule.isRegex && rule.source.caseInsensitiveCompare(rule.replacement) != .orderedSame
         }
+        // An `expect:` spelling opens a place too, and only while the judge
+        // answers: it never writes.
+        let spoken = Pipeline.language(of: text, config: config)
+        let expected = config.expectedSpellings(in: spoken)
+        func proposals(
+            in text: String, claimed: [VocabularyPass.Part]
+        ) -> (heard: [VocabularyPass.Part], expected: [VocabularyPass.Part]) {
+            let heard = VocabularyPass.heardParts(
+                in: text, rules: rules.filter(proposable), expand: config.expanded, claimed: claimed)
+            return (heard, VocabularyPass.expectedParts(
+                in: text, spellings: expected, language: spoken, claimed: claimed + heard,
+                terms: config.vocabulary.terms.keys))
+        }
         // Asked only when there is something to judge: it waits on the
         // sentence model's actor.
         var answers: Bool?
-        if judge, !VocabularyPass.heardParts(
-            in: text, rules: rules.filter(proposable), expand: config.expanded, claimed: []
-        ).isEmpty {
+        if judge, case let probe = proposals(in: text, claimed: []),
+           !probe.heard.isEmpty || !probe.expected.isEmpty {
             answers = await judgeAnswers(step)
         }
         let proposing = answers == true
@@ -1122,6 +1134,7 @@ struct Pipeline: Equatable, Codable {
         var ears = VocabularyPass.Ears()
         var gateSeconds = 0.0
         var learned: [VocabularyPass.Part] = []
+        var expectedCount = 0
         // The learned-spelling places the judge path wrote, as `was -> term`.
         var learnedWritten: [(was: String, now: String)] = []
         func result(_ text: String, _ vars: [String: Scope.Value]) -> StageResult {
@@ -1152,9 +1165,9 @@ struct Pipeline: Equatable, Codable {
         // text this stage was handed.
         var parts = VocabularyPass.ruleParts(exact.changes, in: text, before: handed)
         if proposing {
-            learned = VocabularyPass.heardParts(
-                in: text, rules: rules.filter(proposable), expand: config.expanded, claimed: parts
-            )
+            let found = proposals(in: text, claimed: parts)
+            learned = found.heard + found.expected
+            expectedCount = found.expected.count
             parts += learned
         }
 
@@ -1247,7 +1260,10 @@ struct Pipeline: Equatable, Codable {
         // it outlives the dictation, so a diagnostic that is on for everybody
         // spells names into it on runs where nothing was even offered.
         var census = "vocabulary: \(slots.count) slot(s) from \(parts.count) proposal(s)"
-        if !learned.isEmpty { census += " (\(learned.count) learned spelling(s), not written)" }
+        if !learned.isEmpty {
+            census += " (\(learned.count - expectedCount) learned spelling(s)"
+                + (expectedCount > 0 ? ", \(expectedCount) expected" : "") + ", not written)"
+        }
         if bySound > 0 { census += " (\(bySound) by sound)" }
         if rivals > 0 { census += " + \(rivals) between listed terms" }
         // Which of the two halves is on, not just that the gate is: a place

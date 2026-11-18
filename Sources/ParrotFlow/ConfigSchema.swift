@@ -300,11 +300,11 @@ enum ConfigSchema {
                     + " spelling among them.",
                 default: true),
             key("term_judge_write", .range(Bounds(min: 0, max: 1)),
-                "The term is written at or above this P(yes). 0.89 with term_judge_prompt v2,"
+                "The term is written at or above this P(yes). 0.7 with term_judge_prompt v2,"
                     + " 0.9 with v1."),
             key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
-                "The heard word stays below this P(yes). Between the two, the pill asks.",
-                default: 0.1),
+                "The heard word stays below this P(yes). Between the two the place stays open, and the"
+                    + " pill asks when asks is on. 0.02 with term_judge_prompt v2, 0.1 with v1."),
             key("term_judge_wordlist_write", .range(Bounds(min: 0, max: 1)),
                 "Experimental: asks the judge about a heard word in neither word list, written at or"
                     + " above this P(yes). Unset with term_judge_wordlist_leave, no question."),
@@ -384,12 +384,12 @@ enum ConfigSchema {
                 key("lowercase_refused", .bool,
                     "vocabulary: refuse a term where the decoder wrote lower case."),
                 key("slot_floor", slotFloor, "vocabulary: the slot floor, as in the block."),
-                key("term_judge", .bool, "vocabulary: experimental, the term adapter.",
-                    default: false),
+                key("term_judge", .bool, "vocabulary: the term adapter decides open places.",
+                    default: true),
                 key("term_judge_write", .range(Bounds(min: 0, max: 1)),
-                    "vocabulary: the term judge's write cut-off. 0.9, or 0.89 with prompt v2."),
+                    "vocabulary: the term judge's write cut-off. 0.7 with prompt v2, 0.9 with v1."),
                 key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
-                    "vocabulary: the term judge's leave cut-off.", default: 0.1),
+                    "vocabulary: the term judge's leave cut-off. 0.02 with prompt v2, 0.1 with v1."),
                 key("term_judge_wordlist_write", .range(Bounds(min: 0, max: 1)),
                     "vocabulary: the write cut-off for a word in neither word list."),
                 key("term_judge_wordlist_leave", .range(Bounds(min: 0, max: 1)),

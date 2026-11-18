@@ -659,7 +659,7 @@ places left open and changed no written word.
 
 **`term_judge` is on by default.** The term judge, a 20 MB adapter on the
 sentence model, answers each place the word lists leave open. At or above
-`term_judge_write` (0.89) the term is written. Below `term_judge_leave` (0.1)
+`term_judge_write` (0.7) the term is written. Below `term_judge_leave` (0.02)
 the heard word stays. Between the two, the pill asks. With `v1`, a group place,
 where several terms share the heard word, is left to the portrait.
 `term_judge: false` turns it off.
@@ -676,9 +676,48 @@ is written by the word lists, as a sound match is, unless
 
 Measured on 584 learned-spelling places in one speaker's real dictations, each
 labelled by hand, with the v2.1 adapter and `term_judge_wordlist_write: 0.10`.
-The exact write was 458 right and 83 wrong. The judge wrote 264 right and 2
-wrong, asked about 69, and left 129 right terms as heard. 22 of those 129 are in
-neither word list, so with the default keys the word lists would write them.
+The exact write was 458 right and 83 wrong. The judge, at the old 0.89 / 0.1,
+wrote 264 right and 2 wrong, asked about 69, and left 129 right terms as
+heard. 22 of those 129 are in neither word list, so with the default keys the
+word lists would write them.
+
+**An `expect:` spelling opens a place too.** A term can list the spellings the
+recogniser is expected to write for it, for example from text-to-speech tests.
+A list is for every language. A map gives a list per language:
+
+```yaml
+terms:
+  Claude Code:
+    expect: [clawed code]
+  Gin:
+    expect: {en: [jin], fr: [djinn]}
+```
+
+Each spelling opens a place exactly like a learned spelling, and never writes
+by itself. When the judge cannot answer, it opens nothing. Matching ignores
+case, a trailing plural or possessive `s` ("jins", "jin's"), and a French `l'`
+or `d'` before the word. A spelling of several words matches across the
+spaces between them. Like a learned spelling, a heard word in neither word
+list is written by the word lists unless `term_judge_wordlist_write` or
+`term_judge_wordlist_leave` is set.
+
+Measured on 85 hand-labelled places in one speaker's dictations (27 meant the
+term, 58 the plain word), with spellings that 6 text-to-speech voices gave at
+least twice. At the defaults, `expect:` raised the right writes from 14 to 19
+and made 1 wrong write. It opened 2 places outside the labelled ones, and the
+judge asked about both. On 447 other dictations of the same speaker it opened
+21 new places: 16 left as heard, 3 asked, 2 written. One write was wrong:
+"next" expected for `Nuxt`, over "next JS". A spelling that is an ordinary
+word costs places like that one.
+
+Some spellings are refused, and `--check-config` names each one. A spelling of
+one letter. A spelling made only of small function words of its language: "est"
+expected for `Gin` opened a place in most French sentences. A list for every
+language is refused when it is small words in English or in French. A spelling
+that is the term itself, or another listed term: the rival places cover that.
+A spelling two terms expect. A shape that is not a list or a map of lists is
+ignored, and the term still loads. The app never writes `expect:`. Learning a
+correction writes `heard:`, as before.
 
 **If the judge cannot answer, nothing changes.** The old gates decide every
 place, a learned spelling is written as before, and the log says why. That is
@@ -686,12 +725,33 @@ the case before the adapter has loaded, when it could not be downloaded, and
 when a `v1` step has no `v1` adapter. The app does not download an adapter that
 cannot answer the step.
 
-The defaults follow `term_judge_prompt`. With `v1` both are placeholders. With
-`v2` the write cut-off is 0.89, measured on the v2.1 adapter, and the leave
-cut-off stays 0.1, because no value met the target. A cut-off you write wins
-over either default. The pair is checked once the step's prompt is known. A
-leave above the write is a config problem, and the judge uses the prompt's
-defaults until it is fixed.
+The defaults follow `term_judge_prompt`. With `v1` both are placeholders, 0.9
+and 0.1. With `v2` they are 0.7 and 0.02, measured with the v2.1 adapter. They
+were 0.89 and 0.1. Measured on the 584 labelled places above (461 meant the
+term, 83 the plain word, 40 mixed), with `term_judge_wordlist_write: 0.10`:
+
+| setting | right writes | wrong writes | asked (term / plain word) | right term left |
+|---|---|---|---|---|
+| 0.89 / 0.1, `sound_below: 0.60` | 265 | 2 | 69 / 1 | 127 |
+| 0.7 / 0.02, `sound_below: 0.85` (the defaults) | 319 | 2 | 80 / 2 | 62 |
+
+On invented places with definitions, cut to the places a 0.85 sound floor
+opens, 0.7 / 0.02 adds 1 to 3 wrong writes per set and asks less. A cut-off
+you write wins over either default. The pair is checked once
+the step's prompt is known. A leave above the write is a config problem, and
+the judge uses the prompt's defaults until it is fixed. So a config that
+writes only `term_judge_leave`, above 0.7, now has a problem. The word lists
+ask the judge only when `term_judge_wordlist_write` or
+`term_judge_wordlist_leave` is set. When only the write one is, the leave one
+takes the step's `term_judge_leave`, which is 0.02 with the `v2` default.
+
+**`sound_below` gates only the places sound alone opens.** That is a sound
+match, a rival place, and the rival `Term:` lines in the `v2` prompt. A
+learned `heard:` spelling, an `expect:` spelling or a rule opens a place at any
+sound score. The default is 0.85. In tests on invented dictations of a
+developer vocabulary, 0.60 caused most of the absurd proposals. At 0.85 they
+went to about zero, and `expect:` spellings from text-to-speech kept 71% of the
+English mishearings with 97% fewer false places.
 
 **`term_judge_wordlist_write:` asks the judge about a word in neither word
 list.** Off by default. Such a word, `Yamel` with `Babel` listed, is written

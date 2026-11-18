@@ -65,6 +65,19 @@ wants() {
   fi
 }
 
+# same <name> <got> <want> — the two have to be equal.
+same() {
+  total=$((total + 1))
+  if [ "$2" = "$3" ]; then
+    pass=$((pass + 1))
+    printf '  ✓ %s\n' "$1"
+  else
+    failed="$failed
+      $1"
+    printf '  ✗ %s\n      want  %s\n      got   %s\n' "$1" "$3" "$2"
+  fi
+}
+
 # rejects <name> <text> <substring> — and the substring has to be absent.
 rejects() {
   total=$((total + 1))
@@ -398,6 +411,60 @@ got="$(say 'terms:
 wants "a list, a map or a dash does not stop the file" "$got" "4 terms in vocabulary.yaml"
 wants "each one is named"                "$got" "\`definition:\` on Kaelin, Neon, Vercel"
 rejects "and none is counted"            "$got" "with a definition"
+
+# --- expected spellings ------------------------------------------------------
+# `expect:` lists what the recogniser is expected to write for a term, for every
+# language or by language. Each opens a place for the term judge. A spelling of
+# one letter, of small words only, that is the term itself, another listed
+# term, or expected for two terms is refused and named. A bad shape is named
+# and the file still loads.
+got="$(say 'terms:
+  Gin:
+    expect: {en: [jin], fr: [est, est-ce, djinn]}
+  Claude Code:
+    expect: [clawed code, Claude code, claude]
+  Claude:
+  Vite: {expect: [v, veet]}
+  Vue: {expect: [veet]}
+  Bun: {expect: 3}
+  Glint:
+  Glasgow: {expect: [glints, "and, then", glazgo]}
+  Ollama: {expect: {eng: [olama]}}
+  Jinny: {expect: ["jin!"]}')"
+wants "a bad expect: does not stop the file" "$got" "10 terms in vocabulary.yaml"
+wants "the kept spellings are counted"   "$got" ", 3 expected spelling(s)"
+wants "a spelling that matches another term is refused" "$got" "Glasgow/glints (the spelling of Glint)"
+wants "edge punctuation does not hide a small word" "$got" "Glasgow/and, then (only small words)"
+wants "a language the app does not dictate in is named" "$got" "Ollama/olama (eng is not a language the app dictates in)"
+wants "a hyphen does not hide a small word" "$got" "Gin/est-ce (only small words)"
+wants "nor does edge punctuation hide a clash" "$got" "Jinny/jin! (also expected for Gin)"
+wants "a small word is refused"          "$got" "Gin/est (only small words)"
+wants "a letter is refused"              "$got" "Vite/v (one letter)"
+wants "the term itself is refused"       "$got" "Claude Code/Claude code (the term itself)"
+wants "another term is refused"          "$got" "Claude Code/claude (the spelling of Claude)"
+wants "a shared spelling is refused"     "$got" "Vite/veet (also expected for Vue)"
+wants "on both terms"                    "$got" "Vue/veet (also expected for Vite)"
+wants "a bad shape is named"             "$got" "\`expect:\` on Bun is not a list"
+
+got="$(say 'terms:
+  Zod:')"
+rejects "no expect: says nothing"        "$got" "expect"
+
+# Without the judge an expected spelling opens nothing and writes nothing.
+cat > "$WORK/expected.yaml" <<'YAML'
+languages: [en]
+vocabulary:
+  terms:
+    Gin:
+      expect: [jin]
+pipeline:
+  - {stage: vocabulary, term_judge: false, by_sound: false}
+YAML
+out="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --pipeline "$WORK/expected.yaml" "pour me a jin and tonic" \
+  --app "" --quiet --vars 2>/dev/null)"
+same "no judge: the text is kept"       "$(printf '%s\n' "$out" | tail -1)" "pour me a jin and tonic"
+wants "and no place opens"               "$out" "vocabulary.slots = 0"
+wants "and nothing is written"           "$out" "vocabulary.count = 0"
 
 printf '\n  %d/%d\n' "$pass" "$total"
 if [ -n "$failed" ]; then

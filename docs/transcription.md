@@ -225,6 +225,13 @@ Nothing mechanical reads `seen` or `from` yet — they are what a per-term cap
 and a prune rule will decide on, and a count that starts being kept the day it
 is first needed starts at zero.
 
+**`expect`** is the spellings the recogniser is expected to write for the
+term, for example from text-to-speech tests: a list for every language, or a
+map from a language to a list. While the term judge is on and can answer,
+each one opens a place for it. With `term_judge: false` it opens nothing. It
+never writes by itself. The app never writes this key. See
+[configuration](configuration.md#transcriptionvocabulary).
+
 **`floor: off`** turns sound matching off for one term. Use it when the
 recogniser writes the term and an ordinary word identically. Measured on one
 machine: "Claude" and "cloud" both come back as `cloud`, "Matthieu" and

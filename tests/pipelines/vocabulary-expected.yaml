@@ -1,0 +1,40 @@
+# An `expect:` spelling opens a place for the term judge. It never writes.
+#
+# `Claude Code` is expected as "clawed code" in every language, `Gin` as "jin"
+# in English, `Ubuntu` as "ubuntou" in French. "est" under `Gin` is refused:
+# it is only a small French word, so it opens nothing. A plural `s` and a
+# French `l'` or `d'` before the word do not stop a match.
+#
+# Needs the sentence model and a v2 adapter, so this fixture is not in
+# `make test`. By hand, with a scratch config:
+#
+#   PARROTFLOW_CONFIG_DIR=$(mktemp -d) .build/release/ParrotFlow \
+#     --pipeline tests/pipelines/vocabulary-expected.yaml \
+#     "I asked clawed code to refactor the parser" \
+#     --judge-adapter "$HOME/path/to/v2-adapter" --vars --quiet
+#
+# Replace the path with a folder holding a v2 adapter. `vocabulary.term_judge`
+# shows each place and its verdict. Other sentences to try:
+#
+#   "Two jins and a tonic, please."             a plural opens the place
+#   "J'ai installé l'ubuntou sur le portable."  French, after l'
+#   "Le serveur est parti."                     nothing: "est" is refused
+#
+# With no adapter that answers v2, no `expect:` place opens and nothing is
+# written. "clawed code" still sounds like `Claude Code`, so the sound path
+# opens its own place, which the old gates leave as heard.
+#
+languages: [en, fr]
+vocabulary:
+  terms:
+    Claude Code:
+      definition: Anthropic's coding agent in the terminal
+      expect: [clawed code]
+    Gin:
+      definition: spirit flavoured with juniper
+      expect: {en: [jin], fr: [est]}
+    Ubuntu:
+      definition: Linux distribution
+      expect: {fr: [ubuntou]}
+pipeline:
+  - stage: vocabulary
