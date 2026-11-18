@@ -166,6 +166,13 @@ struct Pipeline: Equatable, Codable {
 
         var prompt: TermJudge.Format { judgePrompt ?? .v2 }
 
+        /// The judge is on and has an adapter for its prompt: a local folder,
+        /// or the download when it was trained on that prompt. Nothing else is
+        /// fetched or loaded for it.
+        var judgeHasAdapter: Bool {
+            isOn(\.termJudge) && (judgeAdapter != nil || prompt == SentenceReadings.judgeFormat)
+        }
+
         /// The written cut-offs, and the step's prompt defaults for the rest.
         private var effectiveCutoffs: (write: Double, leave: Double) {
             let base = TermJudge.Cutoffs.defaults(for: prompt)

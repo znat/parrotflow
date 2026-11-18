@@ -679,7 +679,8 @@ write was 461 right and 83 wrong on these places. The judge wrote 240 right and
 **If the judge cannot answer, nothing changes.** The old gates decide every
 place, a learned spelling is written as before, and the log says why. That is
 the case before the adapter has loaded, and when the step asks the downloaded
-adapter a prompt it was not trained on.
+adapter a prompt it was not trained on. The app does not download an adapter
+that cannot answer the step.
 
 The defaults follow `term_judge_prompt`. With `v1` both are placeholders. With
 `v2` the write cut-off is 0.89, measured on the v2.1 adapter, and the leave

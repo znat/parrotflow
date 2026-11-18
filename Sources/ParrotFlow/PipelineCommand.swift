@@ -172,6 +172,7 @@ enum PipelineCommand {
         // local adapter or `--warm` loads it: a fixture must not fetch 955 MB.
         let judging = steps.first { step in
             step.stage == .vocabulary && step.vocabulary.isOn(\.termJudge)
+                && (judgeAdapter != nil || step.vocabulary.judgeHasAdapter)
                 && (step.vocabulary.termJudge == true || judgeAdapter != nil
                     || step.vocabulary.judgeAdapter != nil || warm)
         }
