@@ -26,8 +26,9 @@ struct ExpectedSpelling: Equatable {
     }
 
     /// Lowercase, edge punctuation trimmed, `’` read as `'`, a leading `l'`
-    /// or `d'` and a trailing `'s` dropped, then a trailing `s` after a letter
-    /// when `plural` is true.
+    /// or `d'` and a trailing `'s` dropped, then, when `plural` is true, a
+    /// trailing `s` after a letter other than `s` that leaves three letters:
+    /// "jins" is "jin", "bus" and "class" stay.
     static func normalised(_ text: String, plural: Bool = true) -> [String] {
         var s = text.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
             .trimmingCharacters(in: CharacterSet.punctuationCharacters.union(.whitespacesAndNewlines))
@@ -35,7 +36,9 @@ struct ExpectedSpelling: Equatable {
             s = String(s.dropFirst(prefix.count))
         }
         if s.hasSuffix("'s") { s = String(s.dropLast(2)) }
-        if plural, s.hasSuffix("s"), s.dropLast().last?.isLetter == true { s = String(s.dropLast()) }
+        if plural, s.count >= 4, s.hasSuffix("s"), let before = s.dropLast().last, before.isLetter, before != "s" {
+            s = String(s.dropLast())
+        }
         return s.split(whereSeparator: \.isWhitespace).map(String.init)
     }
 
@@ -56,12 +59,12 @@ struct ExpectedSpelling: Equatable {
             """.split(whereSeparator: \.isWhitespace).map(String.init)),
     ]
 
-    /// Whether every word, split on spaces and apostrophes, is a small word of
-    /// `language`. Nil: of English or of French. A word counts with or without
-    /// a trailing `s`, so "hers" is "her".
+    /// Whether every word, split on spaces, apostrophes and hyphens, is a
+    /// small word of `language`. Nil: of English or of French. A word counts
+    /// with or without a trailing `s`, so "hers" is "her".
     static func onlySmallWords(_ words: [String], in language: String?) -> Bool {
         let edges = CharacterSet.punctuationCharacters
-        let pieces = words.flatMap { $0.split(separator: "'").map { $0.trimmingCharacters(in: edges) } }
+        let pieces = words.flatMap { $0.split { $0 == "'" || $0 == "-" }.map { $0.trimmingCharacters(in: edges) } }
             .filter { !$0.isEmpty }
         let lists = language.map { [smallWords[$0]].compactMap { $0 } } ?? Array(smallWords.values)
         return lists.contains { list in
@@ -73,7 +76,6 @@ struct ExpectedSpelling: Equatable {
     static func read(_ terms: [String: Config.Vocabulary.Term]) -> (kept: [ExpectedSpelling], notices: [String]) {
         var candidates: [ExpectedSpelling] = []
         var refused: [String] = []
-        var unknown: [String] = []
         for name in terms.keys.sorted() {
             for said in terms[name]?.expect ?? [] {
                 let one = ExpectedSpelling(term: name, spelling: said.spelling, lang: said.lang)
@@ -82,7 +84,9 @@ struct ExpectedSpelling: Equatable {
                     why = "one letter"
                 } else if onlySmallWords(normalised(said.spelling, plural: false), in: said.lang) {
                     why = "only small words"
-                } else if let other = terms.keys.sorted().first(where: { one.accepts($0) }) {
+                } else if let lang = said.lang, !DictationLanguage.supported.contains(lang) {
+                    why = "\(lang) is not a language the app dictates in"
+                } else if let other = terms.keys.sorted().first(where: { one.matches($0) }) {
                     why = other == name ? "the term itself" : "the spelling of \(other)"
                 } else {
                     why = nil
@@ -92,14 +96,11 @@ struct ExpectedSpelling: Equatable {
                 } else {
                     candidates.append(one)
                 }
-                if let lang = said.lang, !DictationLanguage.supported.contains(lang) {
-                    unknown.append("\(name)/\(said.spelling) (\(lang))")
-                }
             }
         }
         let kept = candidates.filter { one in
             let rival = candidates.first {
-                $0.term != one.term && ($0.accepts(one.spelling) || one.accepts($0.spelling))
+                $0.term != one.term && ($0.matches(one.spelling) || one.matches($0.spelling))
                     && ($0.lang == nil || one.lang == nil || $0.lang == one.lang)
             }
             if let rival { refused.append("\(one.term)/\(one.spelling) (also expected for \(rival.term))") }
@@ -109,11 +110,6 @@ struct ExpectedSpelling: Equatable {
         if !refused.isEmpty {
             notices.append("`expect:` spellings refused, never matched: \(refused.joined(separator: ", "))")
         }
-        if !unknown.isEmpty {
-            notices.append("`expect:` names a language the app does not dictate in, so these never match:"
-                + " \(unknown.joined(separator: ", ")). The app dictates in "
-                + DictationLanguage.supported.joined(separator: ", "))
-        }
         let unreadable = terms.filter { $0.value.unreadableExpect }.keys.sorted()
         if !unreadable.isEmpty {
             notices.append("`expect:` on \(unreadable.joined(separator: ", ")) is not a list of spellings or a map"
@@ -122,17 +118,20 @@ struct ExpectedSpelling: Equatable {
         return (kept, notices)
     }
 
-    /// Whether the pattern matches all of `text`.
-    func accepts(_ text: String) -> Bool {
+    /// Whether the pattern matches all of `text`, as written or with its edge
+    /// punctuation and a leading `l'` or `d'` dropped.
+    func matches(_ text: String) -> Bool {
         guard let pattern else { return false }
-        let all = NSRange(text.startIndex..., in: text)
-        return pattern.firstMatch(in: text, range: all)?.range == all
+        return [text, Self.normalised(text, plural: false).joined(separator: " ")].contains { form in
+            let all = NSRange(form.startIndex..., in: form)
+            return pattern.firstMatch(in: form, range: all)?.range == all
+        }
     }
 
     /// What a place writes: the term, with the plural `s` the match carried
     /// when the spelling had none.
     func written(over matched: String) -> String {
-        guard let last = words.last, !spelling.lowercased().hasSuffix("s"),
+        guard let last = words.last, Self.normalised(spelling, plural: false).last?.hasSuffix("s") == false,
               Self.normalised(matched, plural: false).last == last + "s"
         else { return term }
         return term + "s"
@@ -148,7 +147,7 @@ struct ExpectedSpelling: Equatable {
                 .joined(separator: "['\u{2019}]")
         }.joined(separator: "\\s+")
         return try? NSRegularExpression(
-            pattern: "(?<![\\p{L}\\p{N}])(?:(?<=\\b[ld]['\u{2019}])|(?<![\\p{L}\\p{N}]['\u{2019}]))"
-                + "\(body)s?(?![\\p{L}\\p{N}])", options: [.caseInsensitive])
+            pattern: "(?<![\\p{L}\\p{N}_])(?:(?<=\\b[ld]['\u{2019}])|(?<![\\p{L}\\p{N}_]['\u{2019}]))"
+                + "\(body)s?(?![\\p{L}\\p{N}_])", options: [.caseInsensitive])
     }
 }

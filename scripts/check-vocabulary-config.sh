@@ -420,21 +420,24 @@ rejects "and none is counted"            "$got" "with a definition"
 # and the file still loads.
 got="$(say 'terms:
   Gin:
-    expect: {en: [jin], fr: [est, djinn]}
+    expect: {en: [jin], fr: [est, est-ce, djinn]}
   Claude Code:
     expect: [clawed code, Claude code, claude]
   Claude:
   Vite: {expect: [v, veet]}
   Vue: {expect: [veet]}
   Bun: {expect: 3}
-  Glas:
-  Glasgow: {expect: [glass, "and, then", glazgo]}
-  Ollama: {expect: {eng: [olama]}}')"
-wants "a bad expect: does not stop the file" "$got" "9 terms in vocabulary.yaml"
-wants "the kept spellings are counted"   "$got" ", 5 expected spelling(s)"
-wants "a spelling that matches another term is refused" "$got" "Glasgow/glass (the spelling of Glas)"
+  Glint:
+  Glasgow: {expect: [glints, "and, then", glazgo]}
+  Ollama: {expect: {eng: [olama]}}
+  Jinny: {expect: ["jin!"]}')"
+wants "a bad expect: does not stop the file" "$got" "10 terms in vocabulary.yaml"
+wants "the kept spellings are counted"   "$got" ", 3 expected spelling(s)"
+wants "a spelling that matches another term is refused" "$got" "Glasgow/glints (the spelling of Glint)"
 wants "edge punctuation does not hide a small word" "$got" "Glasgow/and, then (only small words)"
-wants "a language the app does not dictate in is named" "$got" "Ollama/olama (eng)"
+wants "a language the app does not dictate in is named" "$got" "Ollama/olama (eng is not a language the app dictates in)"
+wants "a hyphen does not hide a small word" "$got" "Gin/est-ce (only small words)"
+wants "nor does edge punctuation hide a clash" "$got" "Jinny/jin! (also expected for Gin)"
 wants "a small word is refused"          "$got" "Gin/est (only small words)"
 wants "a letter is refused"              "$got" "Vite/v (one letter)"
 wants "the term itself is refused"       "$got" "Claude Code/Claude code (the term itself)"
