@@ -46,6 +46,8 @@ check() {
 check 1 "a term only its sound reaches"      "I opened Ghost E this morning"
 # 0.76, under the floor, and a homophone: no number separates these two.
 check 0 "a homophone stays under the floor"  "We should praise the work"
+check 1 "and opens a place at sound_below 0.60" "We should praise the work" \
+  "$ROOT/tests/pipelines/vocabulary-sound-floor.yaml"
 # Already the term. Not a question.
 check 0 "the term itself is not a question"  "I use Ghostty daily"
 

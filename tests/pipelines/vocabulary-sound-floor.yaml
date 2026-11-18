@@ -1,0 +1,11 @@
+# `sound_below` set back to 0.60. "praise" sounds like `Praisy` at 0.76: under
+# the 0.85 default it opens nothing (see vocabulary-sound.yaml), here it opens
+# a place. Run by scripts/check-sound.sh.
+#
+languages: [en]
+vocabulary:
+  sound_below: 0.60
+  terms:
+    Praisy:
+pipeline:
+  - {stage: vocabulary, term_judge: false}
