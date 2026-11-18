@@ -6264,9 +6264,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///
     /// A span that glues to the term — `Better Stack` for `BetterStack` — and
     /// that you have just refused is the ordinary phrase, and the decoder's
-    /// capitals are there because it thought it was writing a name. Same rule
-    /// the stage applies to a refusal of its own, and applied here for the same
-    /// reason: without it the phrase ships looking like the name it is not.
+    /// capitals are there because it thought it was writing a name. Without
+    /// this the phrase ships looking like the name it is not.
     ///
     /// Only where the answer changes the string. Keeping what stands there has
     /// to mean exactly the text the pipeline returned, or answering 0 and
