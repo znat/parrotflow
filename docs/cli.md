@@ -270,9 +270,10 @@ cached slot model the slot reads `unavailable` and the route is `open`.
 `--teaching "Hey Barrot Versal Spells V E R C E L" Versal` prints `REVERT`, and
 `ASK` for anything else. The word before `spells` is what a lesson is teaching,
 so writing the term over it destroys the correction: "Mirza spells mirza"
-teaches nothing. The stage reverts those whatever else was proposed about them,
-because every model measured answered all four of the archive's cases the wrong
-way.
+teaches nothing. The vocabulary stage no longer reads this rule: the term
+judge decides those places too. On the four cases in `tests/judge-cases.yaml`
+it wrote none of them. Two are spoken commands, which skip the stage, and it
+asked about the other two.
 
 Most lessons never reach it. "hey parrot, Tasmin spells T A S M E E N" is a
 [spoken instruction](#testing-a-spoken-instruction) and the vocabulary stage is
@@ -305,14 +306,12 @@ so a case file states the setup it assumes instead of inheriting this machine's.
   result. It is how a stage whose only contribution is a fact gets scored at
   all, and the first thing to reach for when a condition is not deciding what
   you expected. See [pipelines.md](pipelines.md#variables).
-- `--warm` waits for the sentence model and the slot model before the run. The
-  sentence gate never makes a dictation wait, so in a one-shot run nothing has
-  loaded them and the two tests that read the sentence are skipped every time —
-  this is the only way to see them from the command line. Off by default: it is
-  about 1.2 GB of downloads, and `make test` must not need one. Only what the
-  fixture's own pipeline reads: a fixture with `slot_gate: false` on its
-  `vocabulary` step fetches no slot model, and one with no `vocabulary` step
-  fetches neither.
+- `--warm` waits for the models the fixture's stages read before the run: the
+  parser for a transform that asks for the parse, the sentence model for
+  context spelling or the readings, and the term judge. A stage that reads a
+  model never makes a dictation wait, so in a one-shot run it is skipped unless
+  this loads the model first. Off by default: it is a download, and `make test`
+  must not need one.
 - `--lang en,fr` stands in for the configured `languages:`, so a case file does
   not depend on how this Mac is set up.
 
@@ -679,9 +678,10 @@ $PF --slot-gap "The old house looked ghostly in the fog." ghostly Ghostty
 ```
 
 `gap` is `cos(term, centre) − cos(heard, centre)`. Below the floor for the
-language the rewrite is refused; above it the slot has no opinion. The floor is
-`slot_floor:` on the `vocabulary` step, 0.20 in English and 0.30 in French, and
-`--lang` picks which one the verdict is read at. The gap itself is
+language the rewrite would be refused; above it the slot has no opinion. The
+vocabulary stage no longer reads it: the term judge decides every place. The
+floor is built in, 0.20 in English and 0.30 in French, and `--lang` picks which
+one the verdict is read at. The gap itself is
 the same number either way. It only ever refuses — a term is
 unknown to the tokenizer by construction, so it can never win this comparison.
 The ten words are printed because they explain the number: a slot whose ten
@@ -833,10 +833,10 @@ there is a local adapter, or with `--warm`. A step with `term_judge: false`
 loads nothing, whatever the flags. The adapter is
 the folder `--judge-adapter` names, else the step's `term_judge_adapter:`, else
 the download. A fixture never fetches it otherwise. If it does not load, it
-says so and the old gates decide. The step's `term_judge_prompt:` picks the
-prompt, `v2` unless it says `v1`. The download is the v2.1 adapter, so a `v1`
-step needs a `v1` folder; without one it loads nothing, and the old gates
-decide. With
+says so and every place keeps what was heard. The step's `term_judge_prompt:`
+picks the prompt, `v2` unless it says `v1`. The download is the v2.1 adapter, so
+a `v1` step needs a `v1` folder; without one it loads nothing, and every place
+keeps what was heard. With
 `PARROTFLOW_JUDGE_DUMP=1` the log carries every prompt sent. `--replace` skips
 the vocabulary step.
 `scripts/check-judge.sh [rows.jsonl] [--judge-adapter <dir>]` runs the check;
@@ -867,8 +867,8 @@ $PF --sentence-case "I will ask him. Nathan knows."
 `NLTagger` and your vocabulary decide, so no model is loaded. A word with a
 lemma that is not a name is lowercased. A name, a word in capitals throughout,
 `I` and a term in `vocabulary.yaml` keep the capital. A mark the abbreviation
-list refuses prints nothing. The `vocabulary` pass uses the same rule to write
-a refused span in lowercase (`lowercase_refused`).
+list refuses prints nothing. The pill uses the same rule to write a span you
+refused in lowercase.
 `scripts/check-sentence-case.sh` scores it against
 tests/sentence-case-cases.json and runs in CI.
 
@@ -1355,7 +1355,7 @@ scripts/check-span.sh              # a composer-shaped page, or Slack, or Outloo
 scripts/probe-offsets.sh           # measures whether an app's offsets index its own value
 scripts/check-vocabulary-config.sh # what vocabulary.yaml adds up to, old keys included
 scripts/check-possessive.sh        # whether a possessive survives a substitution
-scripts/check-spells-rule.sh       # a spelling lesson keeps the word it is teaching
+scripts/check-spells-rule.sh       # the old spelling-lesson rule, which the stage no longer reads
 scripts/check-suggest.sh           # which words the correction panel proposes
 scripts/check-no-voice.sh          # nothing in git is one person's voice
 scripts/check-audio-recovery.sh    # a microphone that changes leaves a usable engine
@@ -1521,8 +1521,8 @@ jq -r '.stages[]? | select(.seconds) | [.name, .seconds] | @tsv' trace.jsonl |
 
 # Where the vocabulary stage's time goes. It has two halves that call a model
 # and the stage's own `seconds` covers both: `sound_ms` is the sound pass
-# asking the G2P model for pronunciations, `gate_ms` is the word lists, the
-# slot and the sentence gate deciding. A dictation past a second here is
+# asking the G2P model for pronunciations, `gate_ms` is the term judge
+# deciding. A dictation past a second here is
 # almost always one of the two, and this says which.
 jq -r '.stages[]? | select(.name == "vocabulary" and .vars.gate_ms) |
        [.seconds, .vars.sound_ms, .vars.gate_ms, .vars.slots] | @tsv' trace.jsonl |

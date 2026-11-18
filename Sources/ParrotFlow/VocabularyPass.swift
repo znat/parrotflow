@@ -1081,7 +1081,7 @@ enum VocabularyPass {
     }
 
     /// The changes a spelling lesson settles, whatever else was proposed
-    /// about them.
+    /// about them. The vocabulary stage no longer reads it; `--teaching` does.
     ///
     /// "urza spells mirza" teaches a mapping. The word before `spells` is the
     /// source, and writing the term over it destroys the lesson — "Mirza spells
