@@ -336,10 +336,9 @@ Ollama, one KEEP or REVERT each, at about 900 ms a dictation. Now:
 3. **The term judge**, a 20 MB adapter on the sentence model, on by default.
    It answers each place the steps above leave open: write, ask, or keep the
    heard word. A learned `heard:` spelling is one of those places. It writes
-   nothing by itself while the judge can answer. The default prompt is `v2`,
-   and the downloaded adapter answers `v1` only: a `v2` adapter goes in
-   `term_judge_adapter:`, or `term_judge_prompt: v1` uses the download.
-   Otherwise the old gates decide. See [configuration](configuration.md).
+   nothing by itself while the judge can answer. It downloads with the other
+   models. Until it has loaded, the old gates decide. See
+   [configuration](configuration.md).
 4. **The two tests that read the sentence** — whether the term belongs where
    the word was heard, and whether this sentence looks like the ones the term
    was confirmed in. `slot_gate:` and `portrait:` below switch them.

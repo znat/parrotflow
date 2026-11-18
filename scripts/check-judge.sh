@@ -5,10 +5,11 @@
 #   scripts/check-judge.sh [rows.jsonl] [--judge-adapter <dir>]
 #
 # Without --judge-adapter it scores the downloaded adapter, fetching it first.
-# tests/term-judge-cases.jsonl holds 40 invented questions, 20 above 0.5 and
-# 20 below, with the P(yes) the pilot's eval.py gave on the same base and
-# adapter. tests/sentence-boundary-cases.json is read before the adapter
-# loads and again after every question.
+# tests/term-judge-v2-cases.jsonl holds 40 invented v2 questions, 20 above 0.5
+# and 20 below, with the P(yes) judge-v2's score.py gave the v2.1 adapter on
+# the same base. tests/term-judge-cases.jsonl is the v1 set, for a v1 folder.
+# tests/sentence-boundary-cases.json is read before the adapter loads and
+# again after every question.
 #
 # Not in `make test`: it needs the sentence model and the GPU.
 set -uo pipefail
@@ -16,7 +17,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="$ROOT/.build/release/ParrotFlow"
 [ -x "$BIN" ] || { echo "build first: swift build -c release"; exit 1; }
 
-ROWS="$ROOT/tests/term-judge-cases.jsonl"
+ROWS="$ROOT/tests/term-judge-v2-cases.jsonl"
 if [ $# -ge 1 ] && [[ "$1" != --* ]]; then ROWS="$1"; shift; fi
 
 WORK="$(mktemp -d -t parrotflow-judge)"

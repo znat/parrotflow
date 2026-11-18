@@ -56,7 +56,11 @@ expect "the right base with other bytes is refused" 1 \
   "adapter_config.json does not match its sha256" "$WORK/right-base"
 
 CACHE="$HOME/Library/Application Support/ParrotFlow/models/term-judge"
-if [ -f "$CACHE/adapters.safetensors" ]; then
+PUBLISHED="$(sed -n 's/.*"adapters.safetensors": "\([0-9a-f]*\)".*/\1/p' "$ROOT/Sources/ParrotFlow/SentenceReadings+Judge.swift")"
+if [ -f "$CACHE/adapters.safetensors" ] \
+  && [ "$(shasum -a 256 "$CACHE/adapters.safetensors" | cut -d' ' -f1)" != "$PUBLISHED" ]; then
+  echo "- the download at $CACHE is an older revision, the copy cases are skipped"
+elif [ -f "$CACHE/adapters.safetensors" ]; then
   cp -R "$CACHE" "$WORK/copy"
   expect "a copy of the download passes" 0 "base and sha256 match" "$WORK/copy"
   printf 'X' | dd of="$WORK/copy/adapters.safetensors" bs=1 seek=4096 conv=notrunc 2>/dev/null

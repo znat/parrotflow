@@ -125,8 +125,9 @@ steps() {
   printf '%s\n' "$out" | sed -n 's/^      vocabulary *//p' | tr '\n' '|'
 }
 
-# The term judge is on by default and asks v2, which the downloaded adapter does not answer.
-V2_ON="prompt v2; the downloaded adapter is v1, so the old gates decide"
+# The term judge is on by default and asks v2, which the downloaded adapter answers.
+V2_ON="prompt v2"
+V1_ON="prompt v1; the downloaded adapter is v2, so the old gates decide"
 JUDGE=", term judge on (write at 0.89, leave below 0.10, $V2_ON)"
 
 run_config gates_default 'transcription:
@@ -295,7 +296,7 @@ run_config judge_pair_after_merge 'transcription:
 
 check "a pair is checked against the prompt the step runs, not the block's" "$code" "0"
 check "and the step judges at the v1 write with the written leave" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.90, leave below 0.90, prompt v1)|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.90, leave below 0.90, $V1_ON)|"
 
 run_config judge_v1_default 'transcription:
   languages: [en]
@@ -303,7 +304,7 @@ run_config judge_v1_default 'transcription:
     term_judge_prompt: v1'
 
 check "prompt v1 judges at 0.90 and 0.10 when neither cut-off is written" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.90, leave below 0.10, prompt v1)|"
+  "$(steps)" "slot floor en 0.20  slot on, portrait on, term judge on (write at 0.90, leave below 0.10, $V1_ON)|"
 
 run_config judge_v2_default 'transcription:
   languages: [en]

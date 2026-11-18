@@ -682,9 +682,9 @@ neither word list, so with the default keys the word lists would write them.
 
 **If the judge cannot answer, nothing changes.** The old gates decide every
 place, a learned spelling is written as before, and the log says why. That is
-the case before the adapter has loaded, and when the step asks the downloaded
-adapter a prompt it was not trained on. The app does not download an adapter
-that cannot answer the step.
+the case before the adapter has loaded, when it could not be downloaded, and
+when a `v1` step has no `v1` adapter. The app does not download an adapter that
+cannot answer the step.
 
 The defaults follow `term_judge_prompt`. With `v1` both are placeholders. With
 `v2` the write cut-off is 0.89, measured on the v2.1 adapter, and the leave
@@ -728,13 +728,12 @@ and the judge's median time per dictation went from 230 to 241 ms. A leave
 above the write is a config problem, and the word lists write without asking
 until it is fixed.
 
-**`term_judge_prompt` is `v2` by default.** The downloaded adapter answers
-`v1` only, so until a `v2` adapter is published, the judge answers a `v2` step
-only with `term_judge_adapter:`. Without one, the old gates decide. Write
-`term_judge_prompt: v1` to judge with the download. No migration writes it: a
-config that wrote `term_judge: true` with neither key now asks `v2`. `v2`
-writes one line per name the heard word could be, and marks the place in the
-sentence:
+**`term_judge_prompt` is `v2` by default.** The downloaded adapter is the
+v2.1 adapter, trained on `v2`. A `v1` step needs a `v1` adapter in
+`term_judge_adapter:`; without one, the old gates decide. A config that wrote
+`term_judge: true` with no prompt asked `v1` before and asks `v2` now, which the
+download answers. `v2` writes one line per name the heard word could be, and
+marks the place in the sentence:
 
 ```
 Term: Groq — fast inference provider

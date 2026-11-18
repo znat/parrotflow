@@ -834,9 +834,9 @@ loads nothing, whatever the flags. The adapter is
 the folder `--judge-adapter` names, else the step's `term_judge_adapter:`, else
 the download. A fixture never fetches it otherwise. If it does not load, it
 says so and the old gates decide. The step's `term_judge_prompt:` picks the
-prompt, `v2` unless it says `v1`. The download answers `v1` only: with it, write
-`term_judge_prompt: v1`, or pass a `v2` folder. A `v2` step with no folder
-does not load it, and the old gates decide. With
+prompt, `v2` unless it says `v1`. The download is the v2.1 adapter, so a `v1`
+step needs a `v1` folder; without one it loads nothing, and the old gates
+decide. With
 `PARROTFLOW_JUDGE_DUMP=1` the log carries every prompt sent. `--replace` skips
 the vocabulary step.
 `scripts/check-judge.sh [rows.jsonl] [--judge-adapter <dir>]` runs the check;

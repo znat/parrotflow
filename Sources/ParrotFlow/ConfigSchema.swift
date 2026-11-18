@@ -313,7 +313,7 @@ enum ConfigSchema {
                     + " The unset one of the pair takes term_judge_write or term_judge_leave."),
             key("term_judge_prompt", .choice(TermJudge.Format.allCases.map(\.rawValue)),
                 "The prompt the adapter was trained on. v2 lists definitions and the names the"
-                    + " heard word could be. The downloaded adapter answers v1 only.", default: "v2"),
+                    + " heard word could be. The downloaded adapter answers v2.", default: "v2"),
             key("term_judge_rivals", .bool,
                 "Experimental, v2 only: a heard word that is one listed term opens a place when it"
                     + " sounds like another listed term.", default: false),

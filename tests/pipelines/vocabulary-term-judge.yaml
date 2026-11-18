@@ -27,4 +27,4 @@ vocabulary:
     Rust: {heard: [rust]}
     in Notion: {heard: [in ocean]}
 pipeline:
-  - {stage: vocabulary, term_judge: true, term_judge_prompt: v1}
+  - {stage: vocabulary, term_judge: true}

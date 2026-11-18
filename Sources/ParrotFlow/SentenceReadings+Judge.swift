@@ -47,7 +47,7 @@ extension SentenceReadings: JudgeScoring {
     /// Trained on exactly `cache`'s repository and revision.
     static let judgeCache = MLXModelCache(
         repository: "znaat/parrotflow-term-judge",
-        revision: "ef04c0379b37db81d883dcfc7ad3b744fe64b907",
+        revision: "36b95c4ada566556cd1a39e16be285c5eba30a80",
         files: judgeSums.keys.sorted(),
         directory: AppVariant.supportDirectory
             .appendingPathComponent("models/term-judge", isDirectory: true),
@@ -57,13 +57,12 @@ extension SentenceReadings: JudgeScoring {
     )
 
     static let judgeSums = [
-        "adapter_config.json": "3427bc9856514dbad1569480062fcb2a4936e0d000b00d15bc114b76942c42b0",
-        "adapters.safetensors": "31f7d2e1c2c1854910f67f4b951266ec2b5b308465d9b3efc860a75b2331cfbc",
+        "adapter_config.json": "9182e28119323bacbdb270902d6ca12370367b51f5bc6e33b6b368a3247b761d",
+        "adapters.safetensors": "df97c1e0bb663440950c4321974ab1bcb657f296d16f2e84b084535f7190df85",
     ]
 
-    /// The prompt the published adapter was trained on. A v2 adapter is only
-    /// local for now (`term_judge_adapter:`).
-    static let judgeFormat = TermJudge.Format.v1
+    /// The prompt the published adapter was trained on.
+    static let judgeFormat = TermJudge.Format.v2
 
     /// Why the loaded adapter cannot answer `format`, nil when it can. A local
     /// folder is taken at its word, as `term_judge_adapter:` always was.
