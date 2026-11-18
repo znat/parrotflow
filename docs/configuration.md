@@ -672,9 +672,12 @@ itself. Each place it matches goes to the judge like any other. Two kinds still
 write without a question. A spelling that differs from its term only in
 capitals, `claude` for `Claude`, is written. A heard word in neither word list
 is written by the word lists, as a sound match is, unless
-`term_judge_wordlist_write` or `term_judge_wordlist_leave` is set. On one speaker's real dictations, the old
-write was 461 right and 83 wrong on these places. The judge wrote 240 right and
-1 wrong, and asked about or left the rest.
+`term_judge_wordlist_write` or `term_judge_wordlist_leave` is set.
+
+Measured on 584 learned-spelling places in one speaker's real dictations, each
+labelled by hand, with the v2.1 adapter. The exact write was 458 right and 83
+wrong. The judge wrote 264 right and 2 wrong, asked about 69, and left 129
+right terms as heard.
 
 **If the judge cannot answer, nothing changes.** The old gates decide every
 place, a learned spelling is written as before, and the log says why. That is
