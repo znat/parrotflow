@@ -227,7 +227,8 @@ is first needed starts at zero.
 
 **`expect`** is the spellings the recogniser is expected to write for the
 term, for example from text-to-speech tests: a list for every language, or a
-map from a language to a list. Each one opens a place for the term judge and
+map from a language to a list. While the term judge is on and can answer,
+each one opens a place for it. With `term_judge: false` it opens nothing. It
 never writes by itself. The app never writes this key. See
 [configuration](configuration.md#transcriptionvocabulary).
 

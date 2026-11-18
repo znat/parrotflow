@@ -725,8 +725,10 @@ wrote 289 right and 2 wrong, asked 87 times and left 90, against 264 / 2 / 69 /
 less. A cut-off you write wins over either default. The pair is checked once
 the step's prompt is known. A leave above the write is a config problem, and
 the judge uses the prompt's defaults until it is fixed. So a config that
-writes only `term_judge_leave`, above 0.7, now has a problem. An unset
-`term_judge_wordlist_leave` takes `term_judge_leave`, so it is 0.02 too.
+writes only `term_judge_leave`, above 0.7, now has a problem. The word lists
+ask the judge only when `term_judge_wordlist_write` or
+`term_judge_wordlist_leave` is set. When only the write one is, the leave one
+takes the step's `term_judge_leave`, which is 0.02 with the `v2` default.
 
 **`sound_below` gates only the places sound alone opens.** That is a sound
 match, a rival place, and the rival `Term:` lines in the `v2` prompt. A

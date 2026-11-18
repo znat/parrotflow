@@ -65,6 +65,19 @@ wants() {
   fi
 }
 
+# same <name> <got> <want> — the two have to be equal.
+same() {
+  total=$((total + 1))
+  if [ "$2" = "$3" ]; then
+    pass=$((pass + 1))
+    printf '  ✓ %s\n' "$1"
+  else
+    failed="$failed
+      $1"
+    printf '  ✗ %s\n      want  %s\n      got   %s\n' "$1" "$3" "$2"
+  fi
+}
+
 # rejects <name> <text> <substring> — and the substring has to be absent.
 rejects() {
   total=$((total + 1))
@@ -413,9 +426,15 @@ got="$(say 'terms:
   Claude:
   Vite: {expect: [v, veet]}
   Vue: {expect: [veet]}
-  Bun: {expect: 3}')"
-wants "a bad expect: does not stop the file" "$got" "6 terms in vocabulary.yaml"
-wants "the kept spellings are counted"   "$got" ", 3 expected spelling(s)"
+  Bun: {expect: 3}
+  Glas:
+  Glasgow: {expect: [glass, "and, then", glazgo]}
+  Ollama: {expect: {eng: [olama]}}')"
+wants "a bad expect: does not stop the file" "$got" "9 terms in vocabulary.yaml"
+wants "the kept spellings are counted"   "$got" ", 5 expected spelling(s)"
+wants "a spelling that matches another term is refused" "$got" "Glasgow/glass (the spelling of Glas)"
+wants "edge punctuation does not hide a small word" "$got" "Glasgow/and, then (only small words)"
+wants "a language the app does not dictate in is named" "$got" "Ollama/olama (eng)"
 wants "a small word is refused"          "$got" "Gin/est (only small words)"
 wants "a letter is refused"              "$got" "Vite/v (one letter)"
 wants "the term itself is refused"       "$got" "Claude Code/Claude code (the term itself)"
@@ -440,8 +459,9 @@ pipeline:
 YAML
 out="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --pipeline "$WORK/expected.yaml" "pour me a jin and tonic" \
   --app "" --quiet --vars 2>/dev/null)"
-wants "no judge: the text is kept"       "$out" "pour me a jin and tonic"
-wants "and no place opens"               "$out" "vocabulary.count = 0"
+same "no judge: the text is kept"       "$(printf '%s\n' "$out" | tail -1)" "pour me a jin and tonic"
+wants "and no place opens"               "$out" "vocabulary.slots = 0"
+wants "and nothing is written"           "$out" "vocabulary.count = 0"
 
 printf '\n  %d/%d\n' "$pass" "$total"
 if [ -n "$failed" ]; then
