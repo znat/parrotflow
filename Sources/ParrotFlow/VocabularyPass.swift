@@ -151,10 +151,11 @@ enum VocabularyPass {
     /// wider span was never measured acoustically, and the spotter scores the
     /// term without scoring the word the decoder wrote.
     enum Standing: Int, Comparable {
-        /// A `replacements` rule already rewrote the text here. Strongest, not
-        /// because the rule is right but because it has already been acted on
-        /// — dropping this slot is the one case where the speaker is left with
-        /// a substitution and no way to refuse it.
+        /// A `heard:` spelling, matched exactly. Strongest: dropping a slot the
+        /// exact pass already wrote leaves the speaker a substitution with no
+        /// way to refuse it. The pass writes a case-only spelling, and every
+        /// spelling when the term judge cannot answer. Otherwise the place is
+        /// only proposed — see `heardParts`.
         case rule = 0
         /// A `heard:` rendering one edit away from what the decoder wrote.
         /// Below a rule because nothing has acted on it yet, and above the
@@ -354,6 +355,33 @@ enum VocabularyPass {
         return parts
     }
 
+    /// Each place a `heard:` spelling matches, as a proposal. Nothing is
+    /// written. The same match the exact pass makes, and in the same rule
+    /// order: the first rule to reach a span owns it.
+    static func heardParts(
+        in text: String, rules: [Config.Transcription.Rule], expand: (String) -> String?,
+        claimed: [Part]
+    ) -> [Part] {
+        var found: [Part] = []
+        var taken = claimed.map(\.range)
+        for rule in rules where !rule.isRegex && !rule.isDeletion {
+            guard let source = expand(rule.pattern),
+                  let pattern = try? NSRegularExpression(pattern: source, options: [.caseInsensitive])
+            else { continue }
+            for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let range = Range(match.range, in: text),
+                      !taken.contains(where: { $0.overlaps(range) })
+                else { continue }
+                found.append(Part(
+                    range: range, decoded: String(text[range]), other: rule.replacement,
+                    term: rule.replacement, standing: .rule
+                ))
+                taken.append(range)
+            }
+        }
+        return found
+    }
+
     /// Which of the terms standing in the text now were written by a rule, and
     /// by which one.
     ///
@@ -420,6 +448,9 @@ enum VocabularyPass {
     /// whose readings all collapse to the decoder's own is not a question and is
     /// dropped anyway — letting it spend a term's budget on the way out would
     /// cost a real place for nothing.
+    /// A learned spelling is never dropped, as it never was while its exact
+    /// write stood: it is charged, and only the places after it are cut.
+    ///
     /// `spent` are places already kept, charged before any of `slots`.
     private static func capped(
         _ slots: [Slot], in text: String, to limit: Int, spent: [Slot] = []
@@ -436,7 +467,7 @@ enum VocabularyPass {
         var keep = Set<Int>()
         for index in ranked {
             let slot = slots[index]
-            guard slot.terms.contains(where: { used[$0, default: 0] < limit }) else {
+            guard slot.standing == .rule || slot.terms.contains(where: { used[$0, default: 0] < limit }) else {
                 Log.write("vocabulary pass: \"\(text[slot.range])\" is a"
                     + " \(slot.terms.joined(separator: "/")) reading past max_per_term"
                     + " \(limit); not offered")
@@ -1408,19 +1439,17 @@ enum VocabularyPass {
     /// There was a third — write the term when its span reads worst in the
     /// sentence — and it is gone. See `SlotGate` for what it cost.
     ///
-    /// **What each source may be settled by is not the same.** A rule
-    /// substitution is already written into the text, so keeping one costs
-    /// nothing and refusing one leaves the speaker with a rewrite they were
-    /// never offered a way back from. Rules therefore get `.lists` — the two
-    /// word lists, and only in the direction that keeps what is already there.
-    /// The sound path writes nothing until somebody says so, so it gets
+    /// **What each source may be settled by is not the same.** A learned
+    /// spelling gets `.lists`: the two word lists may write it, and nothing
+    /// here refuses it. The term judge decides the rest. The sound path gets
     /// `.full`.
     ///
     /// This is what settles `Versal -> Vercel`. `Versal` is in neither list,
-    /// so the rule that wrote it is right and there is nothing left to decide.
-    /// `Versailles -> Vercel` fires the same rule in the same sentence and is
-    /// *not* settled here: the spell checker knows the word and the lists say
-    /// nothing, so it is left to `SentenceGate`.
+    /// so the term is written and there is nothing left to decide.
+    /// `Versailles -> Vercel` comes from the same term in the same
+    /// sentence and is *not* settled here: the spell checker knows the word
+    /// and the lists say nothing, so it is left to the term judge and
+    /// `SentenceGate`.
     ///
     /// `judgesUnseen`: the term judge will ask about an `.unseen` place, so its
     /// line is logged after the judge, not here.
@@ -1454,16 +1483,14 @@ enum VocabularyPass {
             if Vocabulary.autoApplies(heard: change.was, term: change.now) {
                 // A span that glues to the term is matched before any list is
                 // read, so `better stack -> BetterStack` was written in every
-                // sentence and nothing could refuse it. Left open instead when
-                // a rule already wrote it: an open rule place keeps the rule's
-                // write, so this costs nothing on its own and lets the two
-                // sentence tests see the place. Under `.full` nothing has been
-                // written yet and the glue still decides, which is what keeps
-                // `Ghost E -> Ghostty` on the sound path.
+                // sentence and nothing could refuse it. Left open instead for a
+                // learned spelling, so the judge or the two sentence tests see
+                // the place. Under `.full` the glue still decides, which is
+                // what keeps `Ghost E -> Ghostty` on the sound path.
                 let glued = Vocabulary.glues(heard: change.was, term: change.now)
                 if allowed == .lists, glued {
                     Log.write("vocabulary gate: \"\(change.was)\" -> \"\(change.now)\""
-                        + " glues to the term — the rule's write is left to the sentence")
+                        + " glues to the term — left open")
                     return .open
                 }
                 if glued || !judgesUnseen { logUnseen(change) }

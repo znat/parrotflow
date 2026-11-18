@@ -296,14 +296,15 @@ enum ConfigSchema {
                 "Bench switch: refuse a term written where the decoder wrote lower case.",
                 default: true),
             key("term_judge", .bool,
-                "Experimental: the term adapter decides the places the word lists leave open.",
-                default: false),
+                "The term adapter decides the places the word lists leave open, a learned heard:"
+                    + " spelling among them.",
+                default: true),
             key("term_judge_write", .range(Bounds(min: 0, max: 1)),
-                "Experimental: the term is written at or above this P(yes). 0.9, or 0.89 with"
-                    + " term_judge_prompt v2."),
+                "The term is written at or above this P(yes). 0.89 with term_judge_prompt v2,"
+                    + " 0.9 with v1."),
             key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
-                "Experimental: the heard word stays below this P(yes). Between the two, the"
-                    + " pill asks.", default: 0.1),
+                "The heard word stays below this P(yes). Between the two, the pill asks.",
+                default: 0.1),
             key("term_judge_wordlist_write", .range(Bounds(min: 0, max: 1)),
                 "Experimental: asks the judge about a heard word in neither word list, written at or"
                     + " above this P(yes). Unset with term_judge_wordlist_leave, no question."),
@@ -311,8 +312,8 @@ enum ConfigSchema {
                 "Experimental: the heard word in neither word list stays below this P(yes)."
                     + " The unset one of the pair takes term_judge_write or term_judge_leave."),
             key("term_judge_prompt", .choice(TermJudge.Format.allCases.map(\.rawValue)),
-                "Experimental: the prompt the adapter was trained on. v2 lists definitions and"
-                    + " the names the heard word could be.", default: "v1"),
+                "The prompt the adapter was trained on. v2 lists definitions and the names the"
+                    + " heard word could be. The downloaded adapter answers v2.", default: "v2"),
             key("term_judge_rivals", .bool,
                 "Experimental, v2 only: a heard word that is one listed term opens a place when it"
                     + " sounds like another listed term.", default: false),

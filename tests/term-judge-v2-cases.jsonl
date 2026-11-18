@@ -1,0 +1,40 @@
+{"id": "jarg-00-pos0", "prompt": "Term: OAuth\nSentence: Add [O auth] login with the company identity provider and keep the old password form behind a flag.\nChange \"O auth\" to \"OAuth\"?", "p_yes": 0.9859}
+{"id": "jarg-22-pos1", "prompt": "Term: UUID\nSentence: The [UAD] in the log does not match the one in the database, so something rewrites it.\nChange \"UAD\" to \"UUID\"?", "p_yes": 0.9526}
+{"id": "jarg-66-pos1", "prompt": "Term: localStorage\nSentence: I saved the theme choice in [local storage] and it survives a refresh just fine.\nChange \"local storage\" to \"localStorage\"?", "p_yes": 0.982}
+{"id": "pack-rendcounter-1078", "prompt": "Term: Spring\nSentence: Genre on ajoute les fiches à la pipette, une par [sprint].\nChange \"sprint\" to \"Spring\"?", "p_yes": 0.9047}
+{"id": "pack-render-0781", "prompt": "Term: Polars\nSentence: [Polar] streaming mode still can't do that joint, so we fall back the eager.\nChange \"Polar\" to \"Polars\"?", "p_yes": 0.9859}
+{"id": "pack-render-0814", "prompt": "Term: Valkey\nSentence: [Valky] came up clean, after the failover, so we're good.\nChange \"Valky\" to \"Valkey\"?", "p_yes": 0.9914}
+{"id": "pack-render-0834", "prompt": "Term: Vercel\nSentence: [Versal's] function timeout bit us on the report export, we need a background job.\nChange \"Versal's\" to \"Vercel\"?", "p_yes": 0.9526}
+{"id": "pack-render-0859", "prompt": "Term: NATS\nSentence: Check the [gnat's] subject naming, the wildcard is catching too much.\nChange \"gnat's\" to \"NATS\"?", "p_yes": 0.6792}
+{"id": "pack-render-0890", "prompt": "Term: PostHog\nSentence: [Post Hog] recorded the session so you can watch exactly where the user got stuck.\nChange \"Post Hog\" to \"PostHog\"?", "p_yes": 0.9975}
+{"id": "pack-render-0938", "prompt": "Term: Flux\nSentence: Ya un exemplo, au no avec du Hable object, dans la doc de Cloute [Fla.]\nChange \"Fla.\" to \"Flux\"?", "p_yes": 0.7773}
+{"id": "pack-render-0966", "prompt": "Term: Flux\nSentence: Dicou on lâche [flu] tipol the web, and gard juste le mobile.\nChange \"flu\" to \"Flux\"?", "p_yes": 0.7773}
+{"id": "pack-render-0994", "prompt": "Term: Jest\nSentence: Le mode watch de [geste] relance tout dès que je touche un fichier.\nChange \"geste\" to \"Jest\"?", "p_yes": 0.7311}
+{"id": "pack-render-1024", "prompt": "Term: Bazel\nSentence: Google A open source [bazelle] ilalata, eosimeka metna.\nChange \"bazelle\" to \"Bazel\"?", "p_yes": 0.9241}
+{"id": "pack-render-1054", "prompt": "Term: Vercel\nSentence: [Verselle ou] clude flar page, je sais plus lequel est moins cher.\nChange \"Verselle ou\" to \"Vercel\"?", "p_yes": 0.9707}
+{"id": "pack-render-1084", "prompt": "Term: Nomad\nSentence: On a choisi [nomade] parce que personne ne voulait gérer du herm.\nChange \"nomade\" to \"Nomad\"?", "p_yes": 0.974}
+{"id": "pack-render-1109", "prompt": "Term: NATS\nSentence: Le mode Gstream de [NAT] ajoute la persistance des messages.\nChange \"NAT\" to \"NATS\"?", "p_yes": 0.9972}
+{"id": "pack-render-1143", "prompt": "Term: Basecamp\nSentence: [Basquan ou] notion, faut juste qu'on choisisse un truc et qu'on s'y tienne.\nChange \"Basquan ou\" to \"Basecamp\"?", "p_yes": 0.6792}
+{"id": "pack-render-1197", "prompt": "Term: Bash\nSentence: J'ai installé [Bhav] sur le portable de test pour verifier le bloqueur de Pub.\nChange \"Bhav\" to \"Bash\"?", "p_yes": 0.9941}
+{"id": "pack-render-1851", "prompt": "Term: Replit\nSentence: I mean the [replay,] agent wrote decent tests, but rod coded the API key.\nChange \"replay,\" to \"Replit\"?", "p_yes": 0.6225}
+{"id": "pack-render-1906", "prompt": "Term: Arch Linux\nSentence: L'image [arche] Linux officiel pour Docker existe, je ne savais pas.\nChange \"arche\" to \"Arch Linux\"?", "p_yes": 0.9859}
+{"id": "jarg-00-neg", "prompt": "Term: OAuth\nSentence: [Oh off] the record, I think the new stand-up time is too early for the West Coast folks.\nChange \"Oh off\" to \"OAuth\"?", "p_yes": 0.0}
+{"id": "jarg-56-neg", "prompt": "Term: idempotent\nSentence: If it rains, [I'd dump a tent] in the van and sleep there.\nChange \"I'd dump a tent\" to \"idempotent\"?", "p_yes": 0.0}
+{"id": "pack-alike-0169", "prompt": "Term: Render\nSentence: Okay, and I will leave that leave it at that. So marketing? You're watching [trends]? I suppose that you can have this.\nChange \"trends\" to \"Render\"?", "p_yes": 0.0001}
+{"id": "pack-alike-0237", "prompt": "Term: Upstash\nSentence: When you take a warm shower and build [up steam], his cage will collect water, the bedding will absorb much of it, and will not be able to absorb the urine quite as it should.\nChange \"up steam\" to \"Upstash\"?", "p_yes": 0.0}
+{"id": "pack-alike-0305", "prompt": "Term: Drizzle\nSentence: [Arial] photos of the lab were uranium is being enriched, somewhat like those of chemical weapons stockpiles in Iraq.\nChange \"Arial\" to \"Drizzle\"?", "p_yes": 0.011}
+{"id": "pack-alike-0374", "prompt": "Term: Google Meet\nSentence: In this movie Google and Amazon [(GOOGLEZON)] create a brave new world of media in 2008.\nChange \"(GOOGLEZON)\" to \"Google Meet\"?", "p_yes": 0.0002}
+{"id": "pack-alike-0441", "prompt": "Term: Spring\nSentence: Comment expliquer l'interdiction du [string à] Paris-Plage, cet été ?\nChange \"string à\" to \"Spring\"?", "p_yes": 0.0}
+{"id": "pack-alike-0510", "prompt": "Term: Vagrant\nSentence: Le destin de Chelsea est très lié à celui du label Rosebud, fondé à Rennes par Alan Gac (aujourd'hui à la tête du label Cinq à 7, chez [Wagram).]\nChange \"Wagram).\" to \"Vagrant\"?", "p_yes": 0.001}
+{"id": "pack-alike-0577", "prompt": "Term: Intel\nSentence: l'épidémie de peste [est-elle] celle dont parle l'Apocalypse ?\nChange \"est-elle\" to \"Intel\"?", "p_yes": 0.0}
+{"id": "pack-alike-0644", "prompt": "Term: Replit\nSentence: et en tout cas, même quand l'art est le [reflet] de la société, il n'est pas, euh, sous toutes ses dimensions, ni sous tous ses aspects.\nChange \"reflet\" to \"Replit\"?", "p_yes": 0.0}
+{"id": "pack-alike-0711", "prompt": "Term: Stripe\nSentence: Mais une chose est sûr : si Warner veut faire le film avec le [script] que je leur ai donné, ce sera un film incroyable !\nChange \"script\" to \"Stripe\"?", "p_yes": 0.0}
+{"id": "pack-alike-1715", "prompt": "Term: Material UI\nSentence: Probably case um [material and] probably a shape also.\nChange \"material and\" to \"Material UI\"?", "p_yes": 0.018}
+{"id": "pack-alike-1782", "prompt": "Term: Nomad\nSentence: « Mégatron must be stopped, [no matter] the cost/Mégatron doit être arrêté, quel que soit le prix » dira-t-il avant de se lancer sur le champ de bataille.\nChange \"no matter\" to \"Nomad\"?", "p_yes": 0.0}
+{"id": "pack-neutral-0042", "prompt": "Term: Flask\nSentence: He also had bright blue eyes like [Frank] Sinatra did:)\nChange \"Frank\" to \"Flask\"?", "p_yes": 0.0}
+{"id": "pack-neutral-0111", "prompt": "Term: SolidJS\nSentence: XXX Maria, elle est, elle était [solidaire], pour mon futur procès.\nChange \"solidaire\" to \"SolidJS\"?", "p_yes": 0.0}
+{"id": "pack-rendcounter-0884", "prompt": "Term: Cline\nSentence: The training [slide] says an aider of fraud is as liable as the person who did it.\nChange \"slide\" to \"Cline\"?", "p_yes": 0.0006}
+{"id": "pack-render-0761", "prompt": "Term: pip\nSentence: But I say my exit code because the [pipe] didn't fit.\nChange \"pipe\" to \"pip\"?", "p_yes": 0.023}
+{"id": "pack-render-0918", "prompt": "Term: Assembly\nSentence: La syntaxe et AT<unk>T de [l'Assemblée], m'embrouille toujours avec ses pourcentages.\nChange \"l'Assemblée\" to \"Assembly\"?", "p_yes": 0.3208}
+{"id": "pack-render-1081", "prompt": "Term: Consul\nSentence: [Causil] Philadin's Tanche Nu, Doc Sil Tob Autob.\nChange \"Causil\" to \"Consul\"?", "p_yes": 0.0373}
+{"id": "pack-render-1816", "prompt": "Term: Hono\nSentence: So [do no] too can read our package, JSON now which kind of changes the math.\nChange \"do no\" to \"Hono\"?", "p_yes": 0.0032}

@@ -3738,15 +3738,16 @@ struct Config: Decodable, Equatable {
         transcription.contextSpelling.enabled || readsReadings || judgesTerms || readsSentenceGate
     }
 
-    /// Whether a `vocabulary` step asks the term judge — see `TermJudge`.
+    /// Whether a `vocabulary` step asks the term judge and has an adapter for
+    /// its prompt — see `TermJudge`.
     var judgesTerms: Bool {
-        vocabularySteps.contains { $0.vocabulary.termJudge == true }
+        vocabularySteps.contains { $0.vocabulary.judgeHasAdapter }
     }
 
     /// The local adapter the first judging step names, else the first step
     /// that names one, judging or not.
     var judgeAdapter: URL? {
-        (vocabularySteps.first { $0.vocabulary.termJudge == true }?.vocabulary.judgeAdapter
+        (vocabularySteps.first { $0.vocabulary.judgeHasAdapter }?.vocabulary.judgeAdapter
             ?? vocabularySteps.lazy.compactMap(\.vocabulary.judgeAdapter).first)
             .map { URL(fileURLWithPath: $0, isDirectory: true) }
     }

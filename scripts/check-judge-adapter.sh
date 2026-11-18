@@ -56,7 +56,12 @@ expect "the right base with other bytes is refused" 1 \
   "adapter_config.json does not match its sha256" "$WORK/right-base"
 
 CACHE="$HOME/Library/Application Support/ParrotFlow/models/term-judge"
-if [ -f "$CACHE/adapters.safetensors" ]; then
+# The v1 adapter at ef04c03, which the app replaces on its next load.
+OLD_REVISION="31f7d2e1c2c1854910f67f4b951266ec2b5b308465d9b3efc860a75b2331cfbc"
+if [ -f "$CACHE/adapters.safetensors" ] \
+  && [ "$(shasum -a 256 "$CACHE/adapters.safetensors" | cut -d' ' -f1)" = "$OLD_REVISION" ]; then
+  echo "- the download at $CACHE is the older v1 revision, the copy cases are skipped"
+elif [ -f "$CACHE/adapters.safetensors" ]; then
   cp -R "$CACHE" "$WORK/copy"
   expect "a copy of the download passes" 0 "base and sha256 match" "$WORK/copy"
   printf 'X' | dd of="$WORK/copy/adapters.safetensors" bs=1 seek=4096 conv=notrunc 2>/dev/null

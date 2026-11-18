@@ -12,5 +12,7 @@ vocabulary:
     Okun: {definition: person, our designer}
     Will: {definition: person, our product manager}
     Wil: {definition: person, our support lead}
+# `term_judge: false`, so check-sound reads the places and not the judge's
+# verdicts. Left on, `--warm` would load the judge and it would decide them.
 pipeline:
-  - {stage: vocabulary, term_judge_prompt: v2, term_judge_rivals: true}
+  - {stage: vocabulary, term_judge: false, term_judge_prompt: v2, term_judge_rivals: true}

@@ -827,10 +827,16 @@ from the pilot's `eval.py`, and with `--windows` fails if any boundary reading
 changes once the adapter is loaded. An adapter folder must name the same base.
 `--judge-adapter` loads the adapter before the other two commands run, so
 their output can be compared with a run that never loaded it.
-`--pipeline` loads it when a vocabulary step has `term_judge: true`: the
-folder `--judge-adapter` names, else the step's `term_judge_adapter:`, else the
-download. If it does not load, it says so and the old gates decide. The step's
-`term_judge_prompt:` picks the prompt, `v1` unless it says `v2`. With
+The judge is on by default, but `--pipeline` loads it only for a vocabulary
+step that leaves it on, and only when that step writes `term_judge: true`, when
+there is a local adapter, or with `--warm`. A step with `term_judge: false`
+loads nothing, whatever the flags. The adapter is
+the folder `--judge-adapter` names, else the step's `term_judge_adapter:`, else
+the download. A fixture never fetches it otherwise. If it does not load, it
+says so and the old gates decide. The step's `term_judge_prompt:` picks the
+prompt, `v2` unless it says `v1`. The download is the v2.1 adapter, so a `v1`
+step needs a `v1` folder; without one it loads nothing, and the old gates
+decide. With
 `PARROTFLOW_JUDGE_DUMP=1` the log carries every prompt sent. `--replace` skips
 the vocabulary step.
 `scripts/check-judge.sh [rows.jsonl] [--judge-adapter <dir>]` runs the check;

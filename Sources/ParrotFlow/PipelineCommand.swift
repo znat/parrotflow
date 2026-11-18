@@ -168,7 +168,14 @@ enum PipelineCommand {
         // so the answer is the one a dictation would have got.
         var seed = Scope()
         seed.set("language", .string(Pipeline.language(of: text, config: config)))
-        let judging = steps.first { $0.vocabulary.termJudge == true }
+        // The judge is on by default, so only a written `term_judge: true`, a
+        // local adapter or `--warm` loads it: a fixture must not fetch 955 MB.
+        let judging = steps.first { step in
+            step.stage == .vocabulary && step.vocabulary.isOn(\.termJudge)
+                && (judgeAdapter != nil || step.vocabulary.judgeHasAdapter)
+                && (step.vocabulary.termJudge == true || judgeAdapter != nil
+                    || step.vocabulary.judgeAdapter != nil || warm)
+        }
         JudgeCheckCommand.loadForVocabulary(
             judgeAdapter ?? judging?.vocabulary.judgeAdapter, if: judging != nil
         )

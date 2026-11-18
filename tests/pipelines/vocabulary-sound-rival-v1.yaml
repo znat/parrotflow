@@ -8,4 +8,4 @@ vocabulary:
     Groq: {definition: fast AI inference provider}
     Kubernetes:
 pipeline:
-  - {stage: vocabulary, term_judge_rivals: true}
+  - {stage: vocabulary, term_judge_prompt: v1, term_judge_rivals: true}
