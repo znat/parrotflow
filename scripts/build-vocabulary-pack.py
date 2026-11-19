@@ -99,14 +99,14 @@ def aliases(terms: list[dict], ordinary: set[str]) -> list[tuple[str, str, str]]
     return out
 
 
-def windows(words: list[str]) -> Iterable[str]:
+def windows(words: list[str], longest: int) -> Iterable[str]:
     for k in range(len(words)):
-        for m in (1, 2, 3):
+        for m in range(1, longest + 1):
             if k + m <= len(words):
                 yield ' '.join(normalised(' '.join(words[k:k + m])))
 
 
-def false_places(results: Path) -> dict[tuple[str, str], Counter]:
+def false_places(results: Path, longest: int) -> dict[tuple[str, str], Counter]:
     """(lang, key) -> clips per kind: neutral sentences, and counter sentences that say the plain word."""
     clips = {}
     for line in (results / 'clips.jsonl').read_text().splitlines():
@@ -119,7 +119,7 @@ def false_places(results: Path) -> dict[tuple[str, str], Counter]:
         c = clips.get(d['rid'])
         if c is None:
             continue
-        for key in set(windows([w[0] for w in d['arms']['base']['words']])):
+        for key in set(windows([w[0] for w in d['arms']['base']['words']], longest)):
             seen[(c['lang'], key)][c['kind']] += 1
     return seen
 
@@ -247,7 +247,7 @@ def main() -> int:
     unglossed = sorted(f'{t}/{lang}' for t, lang in word_too if lang not in entries[t].also_a_word)
 
     found, skipped = candidates(fingerprints, owner_of)
-    places = false_places(results)
+    places = false_places(results, max((len(c.key.split()) for c in found.values()), default=1))
     kept, dropped = [], []
     for one in sorted(found.values(), key=lambda c: (c.owner, c.lang, c.key)):
         seen = places.get((one.lang, one.key), Counter())
