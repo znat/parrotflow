@@ -108,10 +108,11 @@ struct Pipeline: Equatable, Codable {
         /// decides every place — see `TermJudge`. Off, every place keeps what
         /// is already in the text.
         var termJudge: Bool?
-        /// Written `term_judge_write:` and `term_judge_leave:`. Read the pair
-        /// through `judgeCutoffs`.
+        /// Written `term_judge_write:`, `term_judge_leave:` and
+        /// `term_judge_taught_write:`. Read them through `judgeCutoffs`.
         var judgeWrite: Double?
         var judgeLeave: Double?
+        var judgeTaughtWrite: Double?
         /// Written `term_judge_prompt:`. Read it through `prompt`.
         var judgePrompt: TermJudge.Format?
         /// Written `term_judge_rivals:`. Off until written true, and read only
@@ -132,26 +133,31 @@ struct Pipeline: Equatable, Codable {
         }
 
         /// The written cut-offs, and the step's prompt defaults for the rest.
-        private var effectiveCutoffs: (write: Double, leave: Double) {
+        /// An unwritten taught cut-off stays between the other two.
+        private var effectiveCutoffs: (write: Double, leave: Double, taught: Double) {
             let base = TermJudge.Cutoffs.defaults(for: prompt)
-            return (judgeWrite ?? base.write, judgeLeave ?? base.leave)
+            let write = judgeWrite ?? base.write, leave = judgeLeave ?? base.leave
+            let taught = TermJudge.Cutoffs.taughtDefault(for: prompt).map { min(max($0, leave), write) }
+            return (write, leave, judgeTaughtWrite ?? taught ?? write)
         }
 
-        /// What `Pipeline.validate()` says when the pair crosses, nil when it does not.
+        /// What `Pipeline.validate()` says when the cut-offs cross, nil when they do not.
         var crossedCutoffs: String? {
-            let (write, leave) = effectiveCutoffs
-            guard leave > write else { return nil }
-            return "term_judge_leave \(leave) is above term_judge_write \(write)"
+            let (write, leave, taught) = effectiveCutoffs
+            let crossed = leave > write ? ("term_judge_write", write)
+                : leave > taught ? ("term_judge_taught_write", taught) : nil
+            guard let (key, value) = crossed else { return nil }
+            return "term_judge_leave \(leave) is above \(key) \(value)"
                 + " (prompt \(prompt.rawValue)). The leave cut-off must be at or"
-                + " below the write one. Until it is, the judge uses the prompt's defaults"
+                + " below the write ones. Until it is, the judge uses the prompt's defaults"
         }
 
-        /// The pair the judge uses. A crossed pair is refused and not used:
+        /// The cut-offs the judge uses. Crossed ones are refused and not used:
         /// a config with problems still loads, so this cannot crash on it.
         var judgeCutoffs: TermJudge.Cutoffs {
-            let (write, leave) = effectiveCutoffs
-            guard leave <= write else { return .defaults(for: prompt) }
-            return TermJudge.Cutoffs(write: write, leave: leave)
+            let (write, leave, taught) = effectiveCutoffs
+            guard leave <= write, leave <= taught else { return .defaults(for: prompt) }
+            return TermJudge.Cutoffs(write: write, leave: leave, taughtWrite: taught)
         }
 
         /// Every switch is on until it is written false.
@@ -168,6 +174,7 @@ struct Pipeline: Equatable, Codable {
                 termJudge: termJudge ?? base.termJudge,
                 judgeWrite: judgeWrite ?? base.judgeWrite,
                 judgeLeave: judgeLeave ?? base.judgeLeave,
+                judgeTaughtWrite: judgeTaughtWrite ?? base.judgeTaughtWrite,
                 judgePrompt: judgePrompt ?? base.judgePrompt,
                 judgeRivals: judgeRivals ?? base.judgeRivals,
                 judgeAdapter: judgeAdapter ?? base.judgeAdapter

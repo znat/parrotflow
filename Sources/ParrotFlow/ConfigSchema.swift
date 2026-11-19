@@ -289,6 +289,9 @@ enum ConfigSchema {
             key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
                 "The heard word stays below this P(yes). Between the two the place stays open, and the"
                     + " pill asks when asks is on. 0.02 with term_judge_prompt v2, 0.1 with v1."),
+            key("term_judge_taught_write", .range(Bounds(min: 0, max: 1)),
+                "term_judge_write at a place a learned heard: spelling opened. 0.05 with"
+                    + " term_judge_prompt v2. With v1 it is term_judge_write."),
             key("term_judge_prompt", .choice(TermJudge.Format.allCases.map(\.rawValue)),
                 "The prompt the adapter was trained on. v2 lists definitions and the names the"
                     + " heard word could be. The downloaded adapter answers v2.", default: "v2"),
@@ -355,6 +358,8 @@ enum ConfigSchema {
                     "vocabulary: the term judge's write cut-off. 0.7 with prompt v2, 0.9 with v1."),
                 key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
                     "vocabulary: the term judge's leave cut-off. 0.02 with prompt v2, 0.1 with v1."),
+                key("term_judge_taught_write", .range(Bounds(min: 0, max: 1)),
+                    "vocabulary: the write cut-off at a learned heard: spelling. 0.05 with prompt v2."),
                 key("term_judge_prompt", .choice(TermJudge.Format.allCases.map(\.rawValue)),
                     "vocabulary: the term judge's prompt, v1 or v2.", default: "v1"),
                 key("term_judge_rivals", .bool,

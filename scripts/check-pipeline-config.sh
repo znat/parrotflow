@@ -125,7 +125,7 @@ steps() {
 # The term judge is on by default and asks v2, which the downloaded adapter answers.
 V2_ON="prompt v2"
 V1_ON="prompt v1; the downloaded adapter is v2, so every place is left as it stands"
-JUDGE="term judge on (write at 0.70, leave below 0.02, $V2_ON)"
+JUDGE="term judge on (write at 0.70 (0.05 at a learned spelling), leave below 0.02, $V2_ON)"
 
 run_config judge_default 'transcription:
   languages: [en, fr]
@@ -144,7 +144,7 @@ check "two vocabulary steps load" "$code" "0"
 # There is one pass now, so there is one line. The first step's options are
 # carried into the block and the second is dropped with its position.
 check "and one line describes the one pass that runs" \
-  "$(steps)" "term judge on (write at 0.80, leave below 0.02, $V2_ON)|"
+  "$(steps)" "term judge on (write at 0.80 (0.05 at a learned spelling), leave below 0.02, $V2_ON)|"
 
 run_config judge_off 'transcription:
   languages: [en]
@@ -163,7 +163,7 @@ run_config judge_on 'transcription:
 
 check "term_judge: true loads" "$code" "0"
 check "and is named with its cut-offs, the one not written at its default" \
-  "$(steps)" "term judge on (write at 0.80, leave below 0.02, $V2_ON)|"
+  "$(steps)" "term judge on (write at 0.80 (0.05 at a learned spelling), leave below 0.02, $V2_ON)|"
 
 run_config judge_rivals 'transcription:
   languages: [en]
@@ -193,7 +193,7 @@ run_config judge_crossed 'transcription:
     term_judge_leave: 0.5'
 
 check "a leave cut-off above the write cut-off is refused" \
-  "$(printf '%s\n' "$out" | grep -c 'The leave cut-off must be at or below the write one')" "1"
+  "$(printf '%s\n' "$out" | grep -c 'The leave cut-off must be at or below the write ones')" "1"
 check "and fails the check" "$([ "$code" -ne 0 ] && echo failed)" "failed"
 check "and the judge runs the prompt's defaults, not the crossed pair" "$(steps)" "$JUDGE|"
 
@@ -243,7 +243,7 @@ run_config judge_v2_written 'transcription:
     term_judge_write: 0.95'
 
 check "a written cut-off wins over the v2 default" \
-  "$(steps)" "term judge on (write at 0.95, leave below 0.02, $V2_ON)|"
+  "$(steps)" "term judge on (write at 0.95 (0.05 at a learned spelling), leave below 0.02, $V2_ON)|"
 
 run_config judge_v2_line 'transcription:
   languages: [en]
@@ -254,7 +254,59 @@ run_config judge_v2_line 'transcription:
     - {stage: vocabulary, term_judge_leave: 0.05}'
 
 check "a step line takes the v2 write default from the block's prompt" \
-  "$(steps)" "term judge on (write at 0.70, leave below 0.05, $V2_ON)|"
+  "$(steps)" "term judge on (write at 0.70 (0.05 at a learned spelling), leave below 0.05, $V2_ON)|"
+
+run_config judge_taught_written 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge_taught_write: 0.3'
+
+check "a written taught cut-off is named on the line" \
+  "$(steps)" "term judge on (write at 0.70 (0.30 at a learned spelling), leave below 0.02, $V2_ON)|"
+
+run_config judge_taught_line 'transcription:
+  languages: [en]
+  pipeline:
+    - {stage: vocabulary, term_judge_taught_write: 0.3}'
+
+check "a taught cut-off on a step line is used" \
+  "$(steps)" "term judge on (write at 0.70 (0.30 at a learned spelling), leave below 0.02, $V2_ON)|"
+
+run_config judge_taught_v1 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge_prompt: v1
+    term_judge_write: 0.95'
+
+check "with v1 an unwritten taught cut-off is the written write cut-off" \
+  "$(steps)" "term judge on (write at 0.95, leave below 0.10, $V1_ON)|"
+
+run_config judge_taught_follows_leave 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge_leave: 0.1'
+
+check "an unwritten taught cut-off rises to a written leave cut-off" \
+  "$(steps)" "term judge on (write at 0.70 (0.10 at a learned spelling), leave below 0.10, $V2_ON)|"
+
+run_config judge_taught_crossed 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge_leave: 0.1
+    term_judge_taught_write: 0.05'
+
+check "a leave cut-off above a written taught cut-off is refused" \
+  "$(printf '%s\n' "$out" | grep -c 'term_judge_leave 0.1 is above term_judge_taught_write 0.05')" "1"
+check "and fails the check" "$([ "$code" -ne 0 ] && echo failed)" "failed"
+check "and the judge runs the prompt's defaults" "$(steps)" "$JUDGE|"
+
+run_config judge_taught_out_of_range 'transcription:
+  languages: [en]
+  pipeline:
+    - {stage: vocabulary, term_judge_taught_write: 1.5}'
+
+check "a taught cut-off outside 0 to 1 is refused" \
+  "$(printf '%s\n' "$out" | grep -c 'term_judge_taught_write.*a P(yes) from 0 to 1')" "1"
 
 # --- the keys of the retired gates --------------------------------------------
 #

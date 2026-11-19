@@ -1,0 +1,22 @@
+# vocabulary-heard-places.yaml with "cloud" as an `expect:` spelling instead
+# of a learned one. The judge gets the same prompt, so the same P(yes), but an
+# `expect:` place writes only at or above `term_judge_write`.
+#
+# "cloud wrote most of the tests" scores 0.0759 with the v2.1 adapter: the
+# learned spelling writes `Claude`, this one asks. Needs the sentence model and
+# a v2 adapter, so this fixture is not in `make test`. By hand, with a scratch
+# config:
+#
+#   PARROTFLOW_CONFIG_DIR=$(mktemp -d) .build/release/ParrotFlow \
+#     --pipeline tests/pipelines/vocabulary-heard-places-expect.yaml \
+#     "cloud wrote most of the tests" --judge-adapter "$HOME/path/to/v2-adapter" \
+#     --vars --quiet
+#
+languages: [en]
+vocabulary:
+  terms:
+    Claude:
+      definition: Anthropic's AI assistant
+      expect: [cloud]
+pipeline:
+  - stage: vocabulary

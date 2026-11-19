@@ -61,29 +61,40 @@ enum TermJudge {
     }
 
     /// `write` at or above `write`, `leave` below `leave`, `ask` between.
+    /// A place a learned `heard:` spelling opened writes at `taughtWrite`.
     /// A NaN P(yes) compares false both ways, so it asks.
     struct Cutoffs: Equatable, Codable {
         let write: Double
         let leave: Double
+        let taughtWrite: Double
 
-        init(write: Double, leave: Double) {
+        init(write: Double, leave: Double, taughtWrite: Double? = nil) {
             precondition(leave <= write, "the leave cut-off is above the write cut-off")
+            precondition(leave <= taughtWrite ?? write, "the leave cut-off is above the taught write cut-off")
             self.write = write
             self.leave = leave
+            self.taughtWrite = taughtWrite ?? write
         }
 
         /// Placeholders. PR D2 measures the real ones on the shipped adapter.
         static let placeholder = Cutoffs(write: 0.9, leave: 0.1)
 
-        /// The pair a step judges by when it writes neither cut-off. The v2
-        /// pair was measured with the v2.1 adapter on one speaker's real
-        /// places and on invented pack places cut to sound >= 0.85
-        /// (judge-v2/V29-RESULT.md).
+        /// The cut-offs a step judges by when it writes none. The v2 pair was
+        /// measured with the v2.1 adapter on one speaker's real places and on
+        /// invented pack places cut to sound >= 0.85 (judge-v2/V29-RESULT.md).
         static func defaults(for format: Format) -> Cutoffs {
             switch format {
             case .v1: return placeholder
-            case .v2: return Cutoffs(write: 0.7, leave: 0.02)
+            case .v2: return Cutoffs(write: 0.7, leave: 0.02, taughtWrite: taughtDefault(for: .v2))
             }
+        }
+
+        /// Nil with v1, where a learned spelling writes at `write`. The v2
+        /// value was measured on 544 labelled places a learned spelling opened
+        /// in that speaker's dictations: 387 right, 4 wrong, 15 asked, against
+        /// 291, 2 and 113 at 0.7.
+        static func taughtDefault(for format: Format) -> Double? {
+            format == .v2 ? 0.05 : nil
         }
     }
 
@@ -105,8 +116,8 @@ enum TermJudge {
         var said: String { member.map { "write \($0)" } ?? verdict.rawValue }
     }
 
-    static func verdict(_ yes: Double, by cutoffs: Cutoffs) -> Verdict {
-        if yes >= cutoffs.write { return .write }
+    static func verdict(_ yes: Double, by cutoffs: Cutoffs, taught: Bool = false) -> Verdict {
+        if yes >= (taught ? cutoffs.taughtWrite : cutoffs.write) { return .write }
         if yes < cutoffs.leave { return .leave }
         return .ask
     }
@@ -261,7 +272,7 @@ enum TermJudge {
     ) async throws -> Judgement {
         let prompt = prompt(for: change, in: text, vocabulary: vocabulary)
         let yes = try await scorer.judgeYes(prompt)
-        return Judgement(verdict: verdict(yes, by: cutoffs),
+        return Judgement(verdict: verdict(yes, by: cutoffs, taught: change.taught),
                          asked: [Asked(term: term(of: change), prompt: prompt, yes: yes)])
     }
 
@@ -308,7 +319,8 @@ enum TermJudge {
                     }
                     judged[index] = group
                         ? judgement(group: asked, by: cutoffs)
-                        : Judgement(verdict: verdict(asked[0].yes, by: cutoffs), asked: asked)
+                        : Judgement(verdict: verdict(asked[0].yes, by: cutoffs, taught: change.taught),
+                                    asked: asked)
                 }
             } catch {
                 return ([Judgement?](repeating: nil, count: changes.count), error)

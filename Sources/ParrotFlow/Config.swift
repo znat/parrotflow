@@ -2048,6 +2048,7 @@ struct Config: Decodable, Equatable {
                 case termJudge = "term_judge"
                 case termJudgeWrite = "term_judge_write"
                 case termJudgeLeave = "term_judge_leave"
+                case termJudgeTaughtWrite = "term_judge_taught_write"
                 case termJudgePrompt = "term_judge_prompt"
                 case termJudgeRivals = "term_judge_rivals"
                 case termJudgeAdapter = "term_judge_adapter"
@@ -2072,6 +2073,9 @@ struct Config: Decodable, Equatable {
                 )
                 options.judgeLeave = try PipelineEntry.judgeCutoff(
                     from: c, at: .termJudgeLeave, named: "transcription.vocabulary.term_judge_leave"
+                )
+                options.judgeTaughtWrite = try PipelineEntry.judgeCutoff(
+                    from: c, at: .termJudgeTaughtWrite, named: "transcription.vocabulary.term_judge_taught_write"
                 )
                 options.judgePrompt = try PipelineEntry.judgePrompt(
                     from: c, at: .termJudgePrompt, named: "transcription.vocabulary.term_judge_prompt"
@@ -2254,6 +2258,7 @@ struct Config: Decodable, Equatable {
                 case termJudge = "term_judge"
                 case termJudgeWrite = "term_judge_write"
                 case termJudgeLeave = "term_judge_leave"
+                case termJudgeTaughtWrite = "term_judge_taught_write"
                 case termJudgePrompt = "term_judge_prompt"
                 case termJudgeRivals = "term_judge_rivals"
                 case termJudgeAdapter = "term_judge_adapter"
@@ -2314,6 +2319,9 @@ struct Config: Decodable, Equatable {
                     vocabulary.judgeLeave = try Self.judgeCutoff(
                         from: c, at: .termJudgeLeave, named: "pipeline.vocabulary.term_judge_leave"
                     )
+                    vocabulary.judgeTaughtWrite = try Self.judgeCutoff(
+                        from: c, at: .termJudgeTaughtWrite, named: "pipeline.vocabulary.term_judge_taught_write"
+                    )
                     vocabulary.judgePrompt = try Self.judgePrompt(
                         from: c, at: .termJudgePrompt, named: "pipeline.vocabulary.term_judge_prompt"
                     )
@@ -2348,13 +2356,13 @@ struct Config: Decodable, Equatable {
             private static let stageKeys: [(String, [CodingKeys])] = [
                 ("vocabulary", [
                     .nearMisses, .bySound, .termJudge, .termJudgeWrite, .termJudgeLeave,
-                    .termJudgePrompt, .termJudgeRivals, .termJudgeAdapter,
+                    .termJudgeTaughtWrite, .termJudgePrompt, .termJudgeRivals, .termJudgeAdapter,
                     .review, .maxSlots, .maxReadings, .maxPerSlot, .maxPerTerm,
                 ]),
             ]
 
-            /// `term_judge_write:` or `term_judge_leave:`, nil when not written.
-            /// Only its range is checked here. The pair is checked once the
+            /// One `term_judge_*` cut-off, nil when not written.
+            /// Only its range is checked here. The cut-offs are checked once the
             /// step's prompt is known, by `Pipeline.validate()`.
             static func judgeCutoff<K: CodingKey>(
                 from c: KeyedDecodingContainer<K>, at coded: K, named key: String
