@@ -448,6 +448,12 @@ struct Config: Decodable, Equatable {
             var expect: [Expect] = []
             /// `expect:` was neither a list nor a map of lists.
             var unreadableExpect = false
+            /// What the term means as an ordinary word, by language. Checked
+            /// at load and read by nothing yet: a judge line with it did not
+            /// rank better than the definition alone.
+            var alsoAWord: [String: String] = [:]
+            /// Why `also_a_word:` entries were ignored, for `notices()`.
+            var unreadableAlsoAWord: [String] = []
 
             struct Expect: Equatable {
                 var spelling: String
@@ -482,7 +488,10 @@ struct Config: Decodable, Equatable {
                 if let unreadableDefinition { self.unreadableDefinition = unreadableDefinition }
             }
 
-            enum CodingKeys: String, CodingKey { case floor, heard, pronunciations, kind, definition, expect }
+            enum CodingKeys: String, CodingKey {
+                case floor, heard, pronunciations, kind, definition, expect
+                case alsoAWord = "also_a_word"
+            }
 
             /// Five shapes, because most terms need none of this:
             ///
@@ -562,6 +571,27 @@ struct Config: Decodable, Equatable {
                           unreadableKind: unreadableKind, wroteHeard: wroteHeard,
                           definition: definition, unreadableDefinition: notText)
                 (expect, unreadableExpect) = Self.expected(in: c)
+                (alsoAWord, unreadableAlsoAWord) = Self.glosses(in: c)
+            }
+
+            private static func glosses(in c: KeyedDecodingContainer<CodingKeys>) -> ([String: String], [String]) {
+                guard c.contains(.alsoAWord), (try? c.decodeNil(forKey: .alsoAWord)) != true else { return ([:], []) }
+                guard let byLanguage = try? c.decode([String: String].self, forKey: .alsoAWord) else {
+                    return ([:], ["not a map from a language to one line of text"])
+                }
+                var kept: [String: String] = [:]
+                var refused: [String] = []
+                for (lang, gloss) in byLanguage.sorted(by: { $0.key < $1.key }) {
+                    let gloss = gloss.trimmingCharacters(in: .whitespaces)
+                    if !DictationLanguage.supported.contains(lang.lowercased()) {
+                        refused.append("\(lang) is not a language the app dictates in")
+                    } else if gloss.isEmpty || gloss.contains(where: \.isNewline) {
+                        refused.append("\(lang) is not one line of text")
+                    } else {
+                        kept[lang.lowercased()] = gloss
+                    }
+                }
+                return (kept, refused)
             }
 
             private static func expected(in c: KeyedDecodingContainer<CodingKeys>) -> ([Expect], Bool) {
@@ -779,6 +809,13 @@ struct Config: Decodable, Equatable {
                 legacy.append("`definition:` on \(undefined.joined(separator: ", ")) is not one line of text,"
                     + " or holds \" \u{2014} \", a newline or a square bracket, which the term judge's"
                     + " prompt cannot carry. It is ignored; the term still loads")
+            }
+
+            let unglossed = terms.filter { !$0.value.unreadableAlsoAWord.isEmpty }.sorted { $0.key < $1.key }
+                .map { "\($0.key) (\($0.value.unreadableAlsoAWord.joined(separator: "; ")))" }
+            if !unglossed.isEmpty {
+                legacy.append("`also_a_word:` on \(unglossed.joined(separator: ", ")) is ignored there;"
+                    + " the term still loads")
             }
 
             let read = ExpectedSpelling.read(terms)
@@ -3563,10 +3600,12 @@ struct Config: Decodable, Equatable {
             // like the rest.
             let byEar = Set(vocabularySounds(in: primaryLanguage).map(\.term)).sorted()
             let defined = vocabulary.terms.values.filter { $0.definition != nil }.count
+            let words = vocabulary.terms.values.filter { !$0.alsoAWord.isEmpty }.count
             said.append("vocabulary: \(vocabulary.terms.count) terms in"
                 + " \(ConfigStore.vocabularyURL.lastPathComponent),"
                 + " \(byEar.count) matched by sound, \(rules) by rule"
                 + (defined > 0 ? ", \(defined) with a definition" : "")
+                + (words > 0 ? ", \(words) also a word" : "")
                 + (vocabulary.expected.isEmpty ? "" : ", \(vocabulary.expected.count) expected spelling(s)"))
             // What the sound path can reach, which is every term rather than
             // the ones an audio search could be built for. `offer_below` and

@@ -315,6 +315,35 @@ for shape in flow block map; do
   wants "and keeps both expected spellings"     "$got" "1 terms in vocabulary.yaml, 1 matched by sound, 1 by rule, 2 expected spelling(s)"
 done
 
+# --- the developer pack takes learnt spellings -------------------------------
+# The pack is copied in as vocabulary.yaml. Learning adds `heard:` to a plain
+# key, a quoted key, a term with `also_a_word:` and the last term, and never a
+# second key: one duplicate stops the whole file loading.
+cp "$ROOT/built-in/vocabulary/developer.yaml" "$WORK/vocabulary.yaml"
+pack_counts() {
+  PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>&1 \
+    | sed -n 's/^.*vocabulary: \([0-9]* terms in vocabulary.yaml\),.* by rule\(.*\)$/\1\2/p'
+}
+before="$(pack_counts)"
+last="$(grep -E '^  [A-Za-z0-9]' "$WORK/vocabulary.yaml" | tail -1 | sed 's/^  //; s/:$//')"
+learn versailles Vercel
+learn "see sharp" "C#"
+learn "pie thon" Python
+learn "the last one" "$last"
+for heard in versailles "see sharp" "pie thon" "the last one"; do
+  wants "the pack takes \"$heard\"" "$(vocab)" "heard: $heard"
+done
+same_pack="$(pack_counts)"
+total=$((total + 1))
+if [ -n "$before" ] && [ "$same_pack" = "$before" ]; then
+  pass=$((pass + 1)); printf '  ✓ the pack keeps its terms, definitions, words and spellings\n'
+else
+  failed="$failed
+      the pack keeps its terms, definitions, words and spellings"
+  printf '  ✗ the pack keeps its terms, definitions, words and spellings\n      before %s\n      after  %s\n' \
+    "$before" "$same_pack"
+fi
+
 # --- the result always parses -----------------------------------------------
 got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>&1)"
 rejects "the last file written still parses" "$got" "could not be read"
