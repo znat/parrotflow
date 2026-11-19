@@ -352,11 +352,22 @@ that does not beat its own blind version has not been shown to work. On
 `tests/judge-cases.yaml` it scored 46 of 50, where reverting every substitution
 scores 33 of 50.
 
-It is gone. It cost about 900 ms a dictation and an Ollama on the machine, and
-what is left below covers what it covered: two word lists, the slot's part of
-speech, and the two tests that read the sentence. **Everything they leave open
-keeps what arrived** — a rule substitution keeps the term the rule wrote, a
-near miss or a sound match keeps the word that was heard.
+It is gone. It cost about 900 ms a dictation and an Ollama on the machine.
+
+**The term judge decides every place now.** It is a 20 MB adapter on the local
+sentence model: write, ask on the pill, or keep the heard word. **A place it
+does not answer keeps the word that was heard.** A case-only spelling or a
+pattern still writes, and opens no place. See
+[configuration](configuration.md#transcriptionvocabulary) for the cut-offs and
+what they were measured on.
+
+**The old gates, for the record.** Before the judge decided every place, four
+free gates decided some of them: the two word lists, the slot's part of speech,
+the two tests that read the sentence, and the lowercase rewrite of a refused
+span. The next sections say what each one did and what it measured. The stage
+reads none of them now. On 584 labelled places, removing them cost 47 right
+writes (35 now asked, 12 left) and changed no wrong write. See
+[configuration](configuration.md#transcriptionvocabulary).
 
 A word-list gate cannot do this job alone. Its rule is "never replace a word
 somebody has already written", so it cannot fix `cloud` -> `Claude` or
@@ -473,7 +484,9 @@ counter says nothing until it gets either a counter or a third use.
 `--portrait <term> "<sentence>" <word>` prints both scores and the verdict;
 `scripts/check-counter-portrait.sh` is the run.
 
-**Two names with one sound are a group.** `Mik` and `Mick` are two people and
+**Two names with one sound are a group.** The judge asks about each member
+(prompt `v2`). What follows is how the portraits used to decide a group place.
+`Mik` and `Mick` are two people and
 the decoder writes "Mick" for both. A group is derived, never declared: two
 terms are in one when one term's spelling is a `heard:` rendering of the other,
 when they share a rendering, or when a counter row under one has a span that is
@@ -510,7 +523,7 @@ score and floor, plain's score and the verdict.
 what a correction records; the portraits behind them have no bench of their own.
 See `docs/proposals/sound-groups.md`.
 
-**What nothing settles is asked.** The pill draws the sentence with the
+**What the judge is unsure of is asked.** The pill draws the sentence with the
 readings stacked where the open place is, and a digit answers it. Two readings
 almost always — what was heard and the one word that could not be ruled out —
 and one row per member where several names share the sound, four at most. The
@@ -519,7 +532,7 @@ records nothing, so the correction you then make by hand goes through the panel
 as any other does. The words wait for the answer: nothing is typed until the
 last question is answered, so the sentence is only ever written once.
 
-Every way of not answering writes what the gates settled on, which is what an
+Every way of not answering writes what the stage returned, which is what an
 open place has always shipped. Escape, a click outside the pill, any other key,
 thirty seconds, or starting the next dictation — all of them type the same text
 the stage returned. A pill you do not notice costs you the question, never the

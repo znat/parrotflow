@@ -401,7 +401,7 @@ actor Vocabulary {
     /// True whenever the glued form is the term, which is also true when the
     /// glued form is an ordinary English phrase: `better stack` is `BetterStack`
     /// by this test and a stack that is better in every sentence anybody says.
-    /// `VocabularyPass.settle` is where that costs nothing and where it does.
+    /// The vocabulary stage no longer reads it; `--word-gate` still does.
     static func glues(heard: String, term: String) -> Bool {
         var heard = heard, term = term
         if let left = possessive(in: heard), let right = possessive(in: term),

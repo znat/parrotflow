@@ -86,25 +86,17 @@ check 0 "nor under v1" \
   "Grok wrote the draft and we ran Grok again on the summary" \
   "$ROOT/tests/pipelines/vocabulary-sound-rival-v1.yaml"
 
-# A function word that sounds like a short term. `--warm`: a one-shot run does
-# not wait for the parser, and the rule needs its tags.
-SMALL="$ROOT/tests/pipelines/vocabulary-small-words.yaml"
-SMALL_OFF="$ROOT/tests/pipelines/vocabulary-small-words-off.yaml"
-check '"Ray -> Hey"' "an interjection is refused" "Hey. Can you check the logs?" "$SMALL" reverted --warm
-check '""' "and left open without refuse_small_words" "Hey. Can you check the logs?" "$SMALL_OFF" reverted --warm
-check '"Bun -> But"' "a conjunction is refused" "But I like the new build." "$SMALL" reverted --warm
-check '"Ray -> they"' "a pronoun is refused" "Then they said it works." "$SMALL" reverted --warm
-check '""' "an adverb is not refused, so So -> Go stays open" "So I'm working on the release." "$SMALL" reverted --warm
-check '"Okun -> Okay; Go -> so"' "beside the slot gate's own refusal" "Okay, so we ship today." "$SMALL" reverted --warm
-check '"Go -> so"' "which is all that is refused without it" "Okay, so we ship today." "$SMALL_OFF" reverted --warm
-check '""' "a function word spelled as a listed term is not refused" "Will you check the logs?" "$SMALL" reverted --warm
-check 1 "and its place stays open" "Will you check the logs?" "$SMALL" slots --warm
-check 0 "the term itself opens nothing" "Go is fast." "$SMALL" slots --warm
+# A function word that sounds like a short term opens a place like any other.
+WORDS="$ROOT/tests/pipelines/vocabulary-sound-function-words.yaml"
+check 1 "an interjection opens a place" "Hey. Can you check the logs?" "$WORDS"
+check '""' "and nothing refuses it before the judge" "Hey. Can you check the logs?" "$WORDS" reverted
+check 1 "a function word spelled as a listed term opens a place" "Will you check the logs?" "$WORDS"
+check 0 "the term itself opens nothing" "Go is fast." "$WORDS"
 
-# A word-list place with the judge on and no adapter: written, as with the
-# judge off.
+# The judge on and no adapter: the place keeps what was heard.
 UNLOADED="$ROOT/tests/pipelines/vocabulary-term-judge-unloaded.yaml"
-check '"We deploy on Vercel every day"' "a word-list place is written when the judge cannot load" \
+check 1 "a place opens when the judge cannot load" "We deploy on Versal every day" "$UNLOADED"
+check '"We deploy on Versal every day"' "and keeps what was heard" \
   "We deploy on Versal every day" "$UNLOADED" judged
 check '""' "and nothing is judged" "We deploy on Versal every day" "$UNLOADED" term_judge
 

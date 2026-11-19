@@ -1,7 +1,6 @@
 # The term judge on invented terms, the vocab26 set of term-skill-pilot.
 #
-# Each `heard:` is a real word, so the word lists leave its place open and the
-# judge decides it. Needs the sentence model and the adapter, so this fixture
+# Each `heard:` opens a place and the judge decides it. Needs the sentence model and the adapter, so this fixture
 # is not in `make test`. By hand, with a scratch config:
 #
 #   PARROTFLOW_CONFIG_DIR=$(mktemp -d) PARROTFLOW_JUDGE_DUMP=1 \

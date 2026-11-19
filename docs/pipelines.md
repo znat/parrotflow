@@ -304,11 +304,8 @@ name or a mapping, and it cannot be both:
   when: vocabulary.count > 0
   near_misses: true   # optional; default. false matches renderings exactly
   by_sound: true      # optional; default. false matches spelling only
-  gate: true          # optional; default. false leaves every place open
-  slot_gate: true     # optional; default. false reads no slot model
-  portrait: true      # optional; default. false reads no term portrait
-  lowercase_refused: true  # optional; default. false reverts a refused span as heard
-  slot_floor: 0.20    # optional; or {en: 0.20, fr: 0.30}
+  term_judge_write: 0.7   # optional; the judge writes at or above this
+  term_judge_leave: 0.02  # optional; the heard word stays below this
   max_per_slot: 2     # optional; readings per place, the decoder's included
   max_per_term: 2     # optional; places in one sentence about the same name
 ```
@@ -318,42 +315,31 @@ what the decoder wrote and the term — so a third reading would be built and
 never shown. Refused rather than rounded down, because a number that says one
 thing and does another teaches nobody anything.
 
-**An option on the wrong stage is refused.** `slot_gate:` on a `transform`
+**An option on the wrong stage is refused.** `near_misses:` on a `transform`
 step used to load and do nothing. `--check-config` names
 the key, the stage it was written on and the stage that reads it. A switch that
 loads and does nothing is somebody believing a gate is off while it runs.
 
-**What decides is local to the app.** Every substitution used to go to
-Ollama, one KEEP or REVERT each, at about 900 ms a dictation. Now:
+**The term judge decides every place.** Every substitution used to go to
+Ollama, one KEEP or REVERT each, at about 900 ms a dictation. Now the term
+judge, a 20 MB adapter on the sentence model, answers each place: write, ask,
+or keep the heard word. A learned `heard:` spelling, an `expect:` spelling, a
+near miss and a sound match each open a place, and none writes by itself. The
+judge downloads with the other models. See [configuration](configuration.md).
 
-1. **The two word lists.** A word neither `NSSpellChecker` nor the sentence
-   tokenizer has ever seen is not a word you meant. Write the term. With
-   `term_judge_wordlist_write:` written, the term judge is asked first. See
-   [configuration](configuration.md).
-2. **The slot's part of speech.** Mask the span, take the ten words the
-   sentence model would put there, tag them. A spot that wants a verb or a
-   preposition cannot hold a name. Refuse it.
-3. **The term judge**, a 20 MB adapter on the sentence model, on by default.
-   It answers each place the steps above leave open: write, ask, or keep the
-   heard word. A learned `heard:` spelling is one of those places, and so is
-   an `expect:` spelling. Neither writes by itself while the judge can answer.
-   An `expect:` spelling opens nothing when it cannot. The judge downloads
-   with the other models. Until it has loaded, the old gates decide. See
-   [configuration](configuration.md).
-4. **The two tests that read the sentence** — whether the term belongs where
-   the word was heard, and whether this sentence looks like the ones the term
-   was confirmed in. `slot_gate:` and `portrait:` below switch them.
+The word lists, the slot's part of speech, the two tests that read the
+sentence, the small-word refusal, the spelling-lesson rule and the lowercase
+rewrite of a refused span used to decide some places before or after the
+judge. They are gone, and their keys are read and do nothing: `gate`,
+`slot_gate`, `portrait`, `slot_floor`, `lowercase_refused`,
+`refuse_small_words`, `term_judge_wordlist_write` and
+`term_judge_wordlist_leave`. `--check-config` names each one.
 
-**`refuse_small_words: true` asks one question before these.** Off by default.
-A sound match whose heard word the parser tags as a function word is refused:
-"Hey" is not `Ray`. It never refuses a learned spelling. See
-[configuration](configuration.md).
-
-**Everything they leave open keeps what arrived.** A `replacements` rule has
-already written its term, so an open place ships the term. A near miss or a
-sound match has written nothing, so an open place ships the word that was
-heard. That is the same direction every failure in this stage falls: what
-arrived is what you get.
+**A place the judge does not answer keeps the word that was heard.** Nothing
+was written there. With no judge at all, every place keeps what was heard, and
+the pill asks about none. Two kinds of rule still write without the judge, and
+open no place: a spelling that differs from its term only in capitals, and a
+pattern.
 
 `review:` named the model. It is read and does nothing, and `--check-config`
 says so; delete the line. `max_slots:` capped one model call and is refused by
@@ -371,12 +357,6 @@ passes hand over spans they have not written, and the text still holds the
 decoder's word there. The question is the same either way — does this name
 belong here.
 
-A rule from `vocabulary.yaml` is weighed too, so a name a rule wrote for a word
-you meant literally can be undone. The app works out which occurrences the rule
-wrote by comparing the transcript before and after it. When two rules write the
-same term into one sentence that comparison cannot say which is which, and then
-neither is offered — the log says so.
-
 **`near_misses:` widens what a `heard:` rendering matches.** On by default. Two
 things, and they are separate mechanisms:
 
@@ -387,80 +367,18 @@ things, and they are separate mechanisms:
   `Versel` opens a place; "praise" does not, even though it is one edit from
   `Praises`.
 
-Neither writes anything. Each opens one more place for the gates to settle, and
-a place none of them settles keeps the word that was heard — so the looser
-match costs a gate call, not a sentence. `near_misses: false` puts matching
+Neither writes anything. Each opens one more place for the judge, and a place
+it does not answer keeps the word that was heard — so the looser match costs a
+judge call, not a sentence. `near_misses: false` puts matching
 back to exact and whole-word.
 
-**`slot_gate:` and `portrait:` switch the two tests that read the sentence.**
-Both on by default, and each off is a path the stage already has.
-
-- `slot_gate: false` reads no slot model. That is mmBERT-small, in the 283 MB
-  parrotflow-syrinx package, and nothing downloads it: rule 2 above is skipped,
-  and the test that asks whether the term belongs where the word was heard is
-  skipped too. Every place is left to the portrait, or to whatever arrived. It
-  is what the stage does today on a machine the weights are not on.
-- `portrait: false` reads no portrait. A term's own sentences say nothing, so
-  nothing is authorised on that evidence and a rule's substitution is never
-  taken back out. It is what the stage does today for a term with no
-  counter-example and fewer than three confirmed uses.
-
-Both off and the slot model is not fetched. The sentence model still is
-when boundaries or context spelling read it. `--check-config` prints one line per
-`vocabulary` step, carrying the step's floors and its two switches — the same
-switches that decide whether each model is downloaded:
+`--check-config` prints one line per `vocabulary` step, with the judge's
+cut-offs and prompt:
 
 ```
   · languages         en, fr
-      vocabulary            slot floor en 0.20  fr 0.30  slot on, portrait on
-      vocabulary in /term/  slot floor en 0.45  fr 0.45  slot on, portrait off
+      vocabulary  term judge on (write at 0.70, leave below 0.02, prompt v2)
 ```
-
-One line per step and not one for the pipeline, because a pipeline may hold
-more than one `vocabulary` step — one per app is the reason these options are
-on the step — and each names its own.
-
-**`lowercase_refused:` writes a refused glued span in lowercase.** On by
-default. A span that glues to a term — `Better Stack` for `BetterStack` — is
-matched before any word list is read, so the term is written at every place.
-When a sentence test then refuses one, putting back what the decoder wrote puts
-back its capitals: `a much Better Stack than before`. The decoder wrote those
-capitals because it thought it was writing a name, and the portrait has just
-said this is the ordinary phrase. So the span is written `better stack`.
-
-It fires only on a refused place that glues, and only when every word of the
-span passes the lexicon test `--sentence-case` prints. `NLTagger` must give
-the word a lemma and must not call it a name. `Mont Blanc` for a term `MontBlanc`
-is left as heard, and so is any word in capitals throughout. A capital that
-starts a sentence is kept, and a possessive survives: `Better Stack's` becomes
-`better stack's`.
-
-**A spelling lesson is exempt.** "urza spells mirza" writes back exactly what
-was typed, capitals included, and this rule never touches it.
-
-`lowercase_refused: false` reverts as heard, which is what every other refusal
-in this stage does. `--check-config` names it on the step's line only when it
-is off.
-
-**`slot_floor:` is how far the heard word must win by** before the slot test
-refuses the rewrite. A number applies to every language; a map names them one
-at a time and a language it leaves out keeps its built-in floor.
-
-```yaml
-- {stage: vocabulary, slot_floor: 0.20}
-- {stage: vocabulary, slot_floor: {en: 0.20, fr: 0.30}}
-```
-
-0.20 in English and 0.30 in French are the built-in values. French gaps are
-about a third narrower, and no single number serves both: on a 201-case French
-bench the English floor wrongly refuses 7 correct rewrites of 84 and 0.30
-refuses 2. It must be above 0 and at most 2, and a map key has to be a language
-the app supports — one that is not is refused rather than silently ignored. A
-key that names a supported language your `languages:` list leaves out loads and
-never runs, and `--check-config` says so.
-
-`--check-config` prints the resolved floor for every language you listed, on
-the step's own line.
 
 **`max_per_term` is the one to move if a name is being missed.** One name
 reaches the list from five directions — a rule that already rewrote the text,

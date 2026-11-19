@@ -1,13 +1,12 @@
 import Foundation
 
-/// Every place in a sentence a vocabulary term may claim, and the free rules
-/// that settle them.
+/// Every place in a sentence a vocabulary term may claim.
 ///
 /// The vocabulary pass matches spelling and sound. It cannot read the
-/// sentence, so it writes names over ordinary words that happen to look or
-/// sound like one. This file gathers those places — from a `replacements`
-/// rule, from a near miss, from the sound path — and holds the rules that
-/// decide the ones that can be decided for free.
+/// sentence, so it would write names over ordinary words that happen to look
+/// or sound like one. This file gathers those places — from a learned or
+/// expected spelling, from a near miss, from the sound path — and the term
+/// judge decides each one. See `TermJudge`.
 ///
 /// ## There used to be a model here
 ///
@@ -25,10 +24,8 @@ import Foundation
 /// substitution scores 33 of 50. It cost about 900 ms per dictation and an
 /// Ollama running on the machine.
 ///
-/// It is gone because the free gates now cover what it covered: the two word
-/// lists (`settle`), the slot's part of speech (`SlotGate`), and the two tests
-/// that read the sentence (`SentenceGate`). What none of them settles keeps
-/// what arrived.
+/// The term judge replaced it. What the judge does not answer keeps what
+/// arrived.
 ///
 /// The numbers are kept because they are what any replacement has to beat.
 /// PR #102 holds the 74 clips. The scripts that ran them are in git history
@@ -153,10 +150,9 @@ enum VocabularyPass {
     enum Standing: Int, Comparable {
         /// A `heard:` spelling, matched exactly, or an `expect:` spelling.
         /// Strongest: dropping a slot the exact pass already wrote leaves the
-        /// speaker a substitution with no way to refuse it. The pass writes a
-        /// case-only spelling, and every `heard:` spelling when the term judge
-        /// cannot answer. Otherwise the place is only proposed — see
-        /// `heardParts` and `expectedParts`.
+        /// speaker a substitution with no way to refuse it. The exact pass
+        /// writes only a case-only spelling or a pattern. Every other place is
+        /// only proposed — see `heardParts` and `expectedParts`.
         case rule = 0
         /// A `heard:` rendering one edit away from what the decoder wrote.
         /// Below a rule because nothing has acted on it yet, and above the
@@ -214,18 +210,15 @@ enum VocabularyPass {
         ///
         /// Empty everywhere else, which is every place in a vocabulary where
         /// no two terms share a sound. A group place carries every member as a
-        /// reading rather than one alternative, and only the portrait decides
-        /// it — see `SoundGroup`.
+        /// reading rather than one alternative, and the judge asks about each
+        /// member — see `SoundGroup`.
         var group: [String] = []
     }
 
     /// One proposal reduced to what the question needs: a span, what stands
     /// there now, and the other reading of it.
     ///
-    /// Two sources fill this. The acoustic pass hands over a span holding the
-    /// *decoded* word with the term as the alternative; a `replacements` rule
-    /// has already rewritten the text, so its span holds the term and the
-    /// decoded word is what has to be offered back.
+    /// The span holds the *decoded* word, with the term as the alternative.
     struct Part {
         let range: Range<String.Index>
         /// What the decoder wrote here, whether or not it is what stands there.
@@ -239,122 +232,6 @@ enum VocabularyPass {
     }
 
     // MARK: - Gathering
-
-    /// The same, for substitutions a `replacements` rule already made.
-    ///
-    /// A rule has no position to publish — it fired during the `replacements`
-    /// stage, which rewrites text and reports pairs. So these are found by
-    /// searching for the term, which is the least-resistance path this plan
-    /// settled on rather than teaching `replacements` to publish ranges. A rule
-    /// fires on an exact spelling and so proposes far less often than the
-    /// acoustic pass, which is why the same shortcut was not survivable there.
-    ///
-    /// **A term the decoder already wrote is not a substitution.** Searching
-    /// for the term finds every occurrence, including the ones no rule touched
-    /// — and a slot built on one of those puts the *rule's source spelling*
-    /// first, in the place the model agrees with most readily. So
-    /// "deployed on Vercel and the Versailles castle" would be offered
-    /// "deployed on Versailles" as the decoder's own reading, which it never
-    /// was.
-    ///
-    /// `before` is the transcript `replacements` was handed, and it says which
-    /// occurrence is which. A rule rewrites in place and reorders nothing, so
-    /// the terms standing in the text now are, in order, the occurrences of the
-    /// rule sources and of `term` in `before` — and only the first kind is a
-    /// substitution to offer back. See `rewritten(_:_:in:became:)`.
-    ///
-    /// **The pairs are read per term, not one at a time.** Two rules can write
-    /// the same term in one sentence: `Versal -> Vercel; Versailles -> Vercel`
-    /// for "deployed on Vercel against the Versailles Castle". A pair counted on
-    /// its own accounts for one of the two `Vercel`s standing, so it fails its
-    /// count and takes its reading down with it, and nothing is asked.
-    /// Counted together the two pairs account for both occurrences, and each one
-    /// is offered its own spelling back.
-    ///
-    /// When the counts still do not line up, something else wrote the term as
-    /// well — a pattern rule, or a rule whose target contains it — and nothing
-    /// here can say which occurrence came from where. Then none of them are
-    /// offered, and the log says so.
-    ///
-    /// A rule whose source is a pattern is skipped. `/(\w+) dot (\w+)/` names
-    /// no spelling to offer back, and showing the model a pattern would ask
-    /// it to judge a regular expression. It still wrote the term, so the
-    /// count above is what stops the literal rules beside it from claiming its
-    /// occurrence.
-    static func ruleParts(_ changes: String, in text: String, before: String?) -> [Part] {
-        // Grouped before anything is counted, because the count is per term and
-        // not per pair. First-seen order is kept so the parts still come out in
-        // the order the rules are reported in. The key is lowercased because
-        // `spans` finds the term that way — two pairs naming it in different
-        // case are one term here, as they are in the text.
-        var order: [String] = []
-        var sources: [String: [String]] = [:]
-        var spelled: [String: String] = [:]
-        for pair in changes.split(separator: ";") {
-            let pairText = pair.split(separator: "@").first.map(String.init) ?? String(pair)
-            guard let arrow = pairText.range(of: "->") else { continue }
-            let heard = pairText[..<arrow.lowerBound].trimmingCharacters(in: .whitespaces)
-            let term = pairText[arrow.upperBound...].trimmingCharacters(in: .whitespaces)
-            guard !heard.isEmpty, !term.isEmpty, heard != term,
-                  !heard.hasPrefix("/"), !term.contains("$")
-            else { continue }
-            let key = term.lowercased()
-            if sources[key] == nil {
-                order.append(key)
-                spelled[key] = term
-            }
-            sources[key, default: []].append(heard)
-        }
-
-        var parts: [Part] = []
-        for key in order {
-            guard let term = spelled[key], let heard = sources[key] else { continue }
-            let stands = Vocabulary.spans(of: term, in: text, ignoringCase: true)
-            guard let before else {
-                // No earlier text to compare against. `replacements` publishes
-                // it whenever that stage ran, so this is now only a pipeline
-                // with a `vocabulary:` stage and no `replacements` above it —
-                // where a rule pair can still arrive from a scope seeded
-                // elsewhere. It used to be every path with no audio, and that
-                // cost the pass a reading under `vocabulary.acoustic: false`.
-                // One occurrence is still decidable without it: the rule is in
-                // `changes`, so it fired at least once, and a pre-existing term
-                // would be a second occurrence. More than one and nothing here
-                // can say which, so none are offered. Grouping does not help
-                // here — with no earlier text there is nothing to line the
-                // occurrences up against.
-                if stands.count == 1 {
-                    for source in heard {
-                        parts.append(Part(
-                            range: stands[0], decoded: source, other: source, term: term,
-                            standing: .rule
-                        ))
-                    }
-                } else if stands.count > 1 {
-                    for source in heard {
-                        Log.write("vocabulary pass: \"\(term)\" stands \(stands.count) time(s)"
-                            + " and no acoustic pass ran, so which one \"\(source)\" became"
-                            + " cannot be told; that reading is not offered")
-                    }
-                }
-                continue
-            }
-            guard let mine = rewritten(heard, term, in: before, became: stands.count) else {
-                Log.write("vocabulary pass: \"\(term)\" stands \(stands.count) time(s) and"
-                    + " the transcript before the rules cannot account for that many;"
-                    + " not offering \(heard.map { "\"\($0)\"" }.joined(separator: ", ")) back")
-                continue
-            }
-            for (index, source) in mine.enumerated() {
-                guard let source else { continue }
-                parts.append(Part(
-                    range: stands[index], decoded: source, other: source, term: term,
-                    standing: .rule
-                ))
-            }
-        }
-        return parts
-    }
 
     /// Each place a `heard:` spelling matches, as a proposal. Nothing is
     /// written. The same match the exact pass makes, and in the same rule
@@ -426,48 +303,6 @@ enum VocabularyPass {
                     $0.lowerBound <= range.lowerBound && range.upperBound <= $0.upperBound
                 }
         }
-    }
-
-    /// Which of the terms standing in the text now were written by a rule, and
-    /// by which one.
-    ///
-    /// Each rule turns its own source into `term` and leaves every `term` where
-    /// it was. Rules rewrite in place, so the order is preserved: the *i*-th
-    /// term in the text now is the *i*-th of those occurrences in the text
-    /// before. The ones that were a rule source are the substitutions; the rest
-    /// were already right and must not be offered a reading the decoder never
-    /// produced.
-    ///
-    /// **Every rule that wrote this term is counted at once.** One at a time,
-    /// two rules writing one term each account for a single occurrence, both
-    /// fail the count, and the sentence is not judged at all.
-    ///
-    /// Nil when the counts disagree, which means something other than these
-    /// rules also wrote the term. Guessing there is how a correct word gets a
-    /// wrong spelling offered as what the decoder wrote.
-    ///
-    /// Nil as well when two of the marks overlap. Only one rule can have fired
-    /// on a given span, so a count that lines up across an overlap lined up by
-    /// accident, and matching the marks to the occurrences by position past that
-    /// point would hand a reading to a span it does not own.
-    ///
-    /// - Returns: one entry per term standing in the text now, in order — the
-    ///   rule source that wrote it, or nil where the decoder wrote it itself.
-    static func rewritten(
-        _ heard: [String], _ term: String, in before: String, became stands: Int
-    ) -> [String?]? {
-        var marks: [(at: Range<String.Index>, rule: String?)] =
-            Vocabulary.spans(of: term, in: before, ignoringCase: true).map { ($0, nil) }
-        for source in heard {
-            marks += Vocabulary.spans(of: source, in: before, ignoringCase: true)
-                .map { ($0, source) }
-        }
-        marks.sort { $0.at.lowerBound < $1.at.lowerBound }
-        guard marks.count == stands else { return nil }
-        guard !marks.indices.dropFirst().contains(where: {
-            marks[$0].at.lowerBound < marks[$0 - 1].at.upperBound
-        }) else { return nil }
-        return marks.map(\.rule)
     }
 
     // MARK: - Slots and readings
@@ -761,9 +596,8 @@ enum VocabularyPass {
     /// gate should catch it; the measured number is the pessimistic one.
     ///
     /// Nothing here writes a word on its own. A match becomes one more place
-    /// for the gates to settle, and a place none of them settles keeps the
-    /// word that was heard — so being this loose costs a gate call, not a
-    /// sentence.
+    /// for the judge, and a place it does not answer keeps the word that was
+    /// heard — so being this loose costs a judge call, not a sentence.
     static let fuzzyEdits = 1
 
     /// Whether the two spellings differ only in apostrophes.
@@ -902,9 +736,8 @@ enum VocabularyPass {
     /// written in and wrong here: the words this fires on are `pressed`,
     /// `phrases`, `geler`, `pretty` — ordinary words, every one, and the
     /// ordinary ones are the whole point. Nothing is written. Each match is
-    /// one more place for the gates to settle, and a place none of them
-    /// settles keeps the word that was heard; the floor is what pays for the
-    /// gate calls.
+    /// one more place for the judge, and a place it does not answer keeps the
+    /// word that was heard; the floor is what pays for the judge calls.
     ///
     /// Both sides are read in the language that was dictated, and `voice` and
     /// `language` are the caller's answer for that one dictation.
@@ -1193,20 +1026,11 @@ enum VocabularyPass {
         /// alphabetical — `owner` is the one that offered `now`.
         let terms: [String]
         /// The term that offered `now`, when one did. See `Slot.owner`.
-        ///
-        /// `SentenceGate` still reads `terms.first` for the portrait it asks,
-        /// which has the same fault. Left alone here: which portrait that gate
-        /// reads is a measured decision, and moving it belongs in a change
-        /// that re-runs the bench.
         let owner: String?
-        /// Where the reading came from, carried through from the slot. Read by
-        /// `settle`, which gates one source and not the others.
+        /// Where the reading came from, carried through from the slot.
         let standing: Standing
         /// The members of the sound group this place is between, or empty.
-        ///
-        /// Written by `groupSlots` and rewritten by `SentenceGate`, which
-        /// leaves the members still standing here when it cannot pick one —
-        /// that list is what the pill offers.
+        /// Written by `groupSlots`. That list is what the pill offers.
         var group: [String] = []
 
         /// The same place, with this member as the reading to write.
@@ -1257,7 +1081,7 @@ enum VocabularyPass {
     }
 
     /// The changes a spelling lesson settles, whatever else was proposed
-    /// about them.
+    /// about them. The vocabulary stage no longer reads it; `--teaching` does.
     ///
     /// "urza spells mirza" teaches a mapping. The word before `spells` is the
     /// source, and writing the term over it destroys the lesson — "Mirza spells
@@ -1394,165 +1218,4 @@ enum VocabularyPass {
     private static let quotes: Set<Character> = ["\"", "'", "“", "”", "‘", "’", "«", "»"]
     private static let brackets: Set<Character> = ["(", ")", "[", "]", "{", "}"]
     private static let enders: Set<Character> = [".", "?", "!"]
-
-    /// How far a source may be settled without a model.
-    enum Gating {
-        /// The two word lists, and nothing else. They can only say "keep what
-        /// is written there", so a source gated this way is never refused and
-        /// never has a name written over it that was not already there.
-        case lists
-        /// The lists, then the two questions `SlotGate` asks. This one can
-        /// write a name the text did not have, and can refuse a reading
-        /// outright.
-        case full
-    }
-
-    /// What the two free rules settle about one change.
-    enum Settled: Equatable {
-        case open
-        /// The slot model refused the reading.
-        case refused
-        /// A span that glues to the term, on the sound path.
-        case glued
-        /// The heard word is in neither word list. The term judge may still
-        /// ask about it.
-        case unseen
-
-        /// `true` writes the term, `false` writes back what the decoder wrote,
-        /// `nil` is still open. The shape `taught` has for a spelling lesson.
-        var decided: Bool? {
-            switch self {
-            case .open: return nil
-            case .refused: return false
-            case .glued, .unseen: return true
-            }
-        }
-    }
-
-    /// A function word sounds like a short term at 0.60 to 0.67, over the
-    /// sound floor, and the slot gate passes it at the start of a sentence.
-    /// `NUM` is left out: "trois" is how `D3` is heard. `ADV` too: a misheard
-    /// name that opens a sentence, "Praisey", is tagged ADV like "So".
-    struct SmallWords {
-        static let kinds: [String: String] = [
-            "CCONJ": "a conjunction", "SCONJ": "a conjunction", "INTJ": "an interjection",
-            "PRON": "a pronoun", "DET": "a determiner", "ADP": "a preposition",
-            "AUX": "an auxiliary", "PART": "a particle",
-        ]
-        let parse: ParseField
-        let terms: Set<String>
-
-        init(parse: ParseField, terms: some Sequence<String>) {
-            self.parse = parse
-            self.terms = Set(terms.map { $0.lowercased() })
-        }
-
-        /// The word and what it is, when the span is one written word and every
-        /// parsed word in it is a function word. Nil for a word spelled as a
-        /// listed term.
-        func kind(of change: Change, in text: String) -> (word: String, kind: String)? {
-            let heard = change.was.trimmingCharacters(in: .whitespaces)
-            guard !heard.contains(where: \.isWhitespace),
-                  !terms.contains(SlotGate.bare(heard).lowercased()) else { return nil }
-            let from = text.distance(from: text.startIndex, to: change.range.lowerBound)
-            let to = text.distance(from: text.startIndex, to: change.range.upperBound)
-            let covered = parse.words.filter { $0.at < to && $0.at + $0.len > from && $0.upos != "PUNCT" }
-            guard let first = covered.first, let kind = Self.kinds[first.upos],
-                  covered.allSatisfy({ Self.kinds[$0.upos] != nil }) else { return nil }
-            return (covered.map(\.text).joined(), kind)
-        }
-    }
-
-    static func logUnseen(_ change: Change) {
-        Log.write("vocabulary gate: \"\(change.was)\" -> \"\(change.now)\""
-            + " is in neither word list — written, not asked")
-    }
-
-    /// What the two free rules settle, one entry per change.
-    ///
-    /// The rules, in the order they are asked, which is the order they were
-    /// measured in:
-    ///
-    /// 1. **The two word lists.** A word neither `NSSpellChecker` nor the
-    ///    tokenizer's vocabulary has ever seen is not a word the speaker meant.
-    ///    Write the term. Free, no model, and the only rule here that is
-    ///    absolute rather than relative to the sentence.
-    /// 2. **Can a name stand in that spot?** Mask the span, take the ten words
-    ///    the model would put there, tag them. A spot that wants a verb, an
-    ///    adverb or a preposition cannot hold a name, so the reading is
-    ///    impossible and there is nothing to ask. Refuse it.
-    ///
-    /// There was a third — write the term when its span reads worst in the
-    /// sentence — and it is gone. See `SlotGate` for what it cost.
-    ///
-    /// **What each source may be settled by is not the same.** A learned
-    /// spelling gets `.lists`: the two word lists may write it, and nothing
-    /// here refuses it. The term judge decides the rest. The sound path gets
-    /// `.full`.
-    ///
-    /// This is what settles `Versal -> Vercel`. `Versal` is in neither list,
-    /// so the term is written and there is nothing left to decide.
-    /// `Versailles -> Vercel` comes from the same term in the same
-    /// sentence and is *not* settled here: the spell checker knows the word
-    /// and the lists say nothing, so it is left to the term judge and
-    /// `SentenceGate`.
-    ///
-    /// `judgesUnseen`: the term judge will ask about an `.unseen` place, so its
-    /// line is logged after the judge, not here.
-    ///
-    /// `smallWords`, when given, refuses a `.full` place whose heard word is a
-    /// function word before anything else is asked.
-    static func settle(
-        _ changes: [Change], in text: String, by policy: [Standing: Gating],
-        gate: SlotGate?, language: String, judgesUnseen: Bool, smallWords: SmallWords?
-    ) -> [Settled] {
-        changes.map { change -> Settled in
-            if policy[change.standing] == .full, let small = smallWords?.kind(of: change, in: text) {
-                Log.write("vocabulary gate: \"\(change.was)\" -> \"\(change.now)\" — \"\(small.word)\" is"
-                    + " \(small.kind) here, a small word no term hides behind; refused")
-                return .refused
-            }
-            // A place where several terms share the heard word is never
-            // settled here. Both readings are names, so the word lists say
-            // "not a word" about either of them, and the spot holds a name
-            // whichever one wins. Only the portraits can separate them.
-            guard change.group.count < 2 else {
-                Log.write("vocabulary gate: \"\(change.was)\" opens"
-                    + " \(change.group.joined(separator: "/")) — left to the portraits")
-                return .open
-            }
-            guard let allowed = policy[change.standing] else { return .open }
-            // The reading that is actually going in, not the canonical term.
-            // `Precy's -> Praisy's` keeps its possessive; asking about
-            // `Praisy` made `dropsPossessive` read it as one being thrown
-            // away, and the name was reverted.
-            if Vocabulary.autoApplies(heard: change.was, term: change.now) {
-                // A span that glues to the term is matched before any list is
-                // read, so `better stack -> BetterStack` was written in every
-                // sentence and nothing could refuse it. Left open instead for a
-                // learned spelling, so the judge or the two sentence tests see
-                // the place. Under `.full` the glue still decides, which is
-                // what keeps `Ghost E -> Ghostty` on the sound path.
-                let glued = Vocabulary.glues(heard: change.was, term: change.now)
-                if allowed == .lists, glued {
-                    Log.write("vocabulary gate: \"\(change.was)\" -> \"\(change.now)\""
-                        + " glues to the term — left open")
-                    return .open
-                }
-                if glued || !judgesUnseen { logUnseen(change) }
-                return glued ? .glued : .unseen
-            }
-            guard allowed == .full, let gate else { return .open }
-            guard let reading = try? gate.read(in: text, at: change.range, language: language)
-            else { return .open }
-            switch reading.route {
-            case .decline:
-                Log.write("vocabulary gate: \"\(change.was)\" -> \"\(change.now)\""
-                    + " — the spot wants \(reading.tag), which cannot hold a name; refused")
-                return .refused
-            case .open:
-                return .open
-            }
-        }
-    }
 }

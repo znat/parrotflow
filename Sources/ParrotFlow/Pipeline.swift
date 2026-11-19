@@ -36,9 +36,9 @@ struct Pipeline: Equatable, Codable {
         /// `input.*` and never written into the transcript. Works in every
         /// surface, which is why it is not part of `context` — see `InputBox`.
         case input
-        /// Every substitution the vocabulary pass made, settled against the
-        /// sentence it stands in — see `VocabularyPass` and `SentenceGate`.
-        /// The pipeline entry is `- vocabulary`. It calls no model.
+        /// Every place the vocabulary pass found, decided by the term judge —
+        /// see `VocabularyPass` and `TermJudge`. The pipeline entry is
+        /// `- vocabulary`.
         case vocabulary
         /// A span respelled the way the screen writes it — see
         /// `ContextSpelling`. Switched by `transcription.context_spelling`,
@@ -102,64 +102,22 @@ struct Pipeline: Equatable, Codable {
         /// while the other needs nothing. Turning one off to measure the other
         /// is the first thing anybody will want.
         var bySound: Bool?
-        /// Written `gate:`. Whether the two word lists and the slot's part of
-        /// speech may settle a proposal — see `VocabularyPass.settle`.
-        ///
-        /// `gate: false` leaves every proposal to the sentence gate and to
-        /// whatever arrived, which is what the gate was measured against and
-        /// the only way to measure it again.
-        var gate: Bool?
-        /// Written `slot_gate:`. Whether anything reads the mmBERT slot — the
-        /// part of speech the spot wants, in `SlotGate`, and the ten words it
-        /// expects there, in `SlotReference`.
-        ///
-        /// One switch for both because they are one model, and the promise the
-        /// switch makes is that `false` downloads nothing. Each half takes the
-        /// path it already has on a machine the 283 MB is not on: the lexical
-        /// gate settles what the word lists settle and asks nothing more, and
-        /// the sentence gate is left to the portrait alone.
-        var slotGate: Bool?
-        /// Written `portrait:`. Whether a term's own sentences and its
-        /// counter-examples may settle a proposal — see `TermPortrait`.
-        ///
-        /// `false` takes the path a term with too few uses already has: the
-        /// portrait says nothing, and the slot's refusal is all that can speak.
-        var portrait: Bool?
-        /// Written `lowercase_refused:`. Whether a glued span the sentence
-        /// refuses is written back in lowercase instead of as heard.
-        ///
-        /// `false` puts the span back exactly as the decoder wrote it, which
-        /// is what every other refusal in this stage does.
-        var lowercaseRefused: Bool?
-        /// Written `slot_floor:`. How far the heard word must win by before
-        /// `SlotReference` refuses the rewrite. A language it does not name
-        /// keeps the built-in value for that language — see
-        /// `Transcription.slotFloor(for:on:)`.
-        var slotFloor: SlotFloor?
         /// How many places one sentence may offer — see `VocabularyPass.Caps`.
         var caps: VocabularyPass.Caps?
         /// Written `term_judge:`. On until written false: the term adapter
-        /// decides the places the word lists leave open — see `TermJudge`.
+        /// decides every place — see `TermJudge`. Off, every place keeps what
+        /// is already in the text.
         var termJudge: Bool?
         /// Written `term_judge_write:` and `term_judge_leave:`. Read the pair
         /// through `judgeCutoffs`.
         var judgeWrite: Double?
         var judgeLeave: Double?
-        /// Written `term_judge_wordlist_write:` and `term_judge_wordlist_leave:`,
-        /// the pair for a place the word lists would write. Read it through
-        /// `wordListCutoffs`.
-        var judgeWordListWrite: Double?
-        var judgeWordListLeave: Double?
         /// Written `term_judge_prompt:`. Read it through `prompt`.
         var judgePrompt: TermJudge.Format?
         /// Written `term_judge_rivals:`. Off until written true, and read only
         /// with `v2`: a heard word that is one listed term opens a place when
         /// it sounds like another — see `VocabularyPass.rivalSlots`.
         var judgeRivals: Bool?
-        /// Written `refuse_small_words:`. Off until written true: a sound
-        /// place whose heard word syrinx tags as a function word is refused —
-        /// see `VocabularyPass.SmallWords`.
-        var refuseSmallWords: Bool?
         /// Written `term_judge_adapter:`, a local adapter folder in place of
         /// the download, `~` expanded.
         var judgeAdapter: String?
@@ -179,29 +137,13 @@ struct Pipeline: Equatable, Codable {
             return (judgeWrite ?? base.write, judgeLeave ?? base.leave)
         }
 
-        /// What is written for a place the word lists would write, the unwritten
-        /// one from the usual pair. Nil when neither is written.
-        private var effectiveWordListCutoffs: (write: Double, leave: Double)? {
-            guard judgeWordListWrite != nil || judgeWordListLeave != nil else { return nil }
-            let base = judgeCutoffs
-            return (judgeWordListWrite ?? base.write, judgeWordListLeave ?? base.leave)
-        }
-
-        /// What `Pipeline.validate()` says when a pair crosses, nil when neither does.
+        /// What `Pipeline.validate()` says when the pair crosses, nil when it does not.
         var crossedCutoffs: String? {
-            var crossed: [String] = []
             let (write, leave) = effectiveCutoffs
-            if leave > write {
-                crossed.append("term_judge_leave \(leave) is above term_judge_write \(write)"
-                    + " (prompt \(prompt.rawValue)). The leave cut-off must be at or"
-                    + " below the write one. Until it is, the judge uses the prompt's defaults")
-            }
-            if let band = effectiveWordListCutoffs, band.leave > band.write {
-                crossed.append("term_judge_wordlist_leave \(band.leave) is above"
-                    + " term_judge_wordlist_write \(band.write). The leave cut-off must be at or below"
-                    + " the write one. Until it is, the word lists write without asking the judge")
-            }
-            return crossed.isEmpty ? nil : crossed.joined(separator: ". ")
+            guard leave > write else { return nil }
+            return "term_judge_leave \(leave) is above term_judge_write \(write)"
+                + " (prompt \(prompt.rawValue)). The leave cut-off must be at or"
+                + " below the write one. Until it is, the judge uses the prompt's defaults"
         }
 
         /// The pair the judge uses. A crossed pair is refused and not used:
@@ -210,28 +152,6 @@ struct Pipeline: Equatable, Codable {
             let (write, leave) = effectiveCutoffs
             guard leave <= write else { return .defaults(for: prompt) }
             return TermJudge.Cutoffs(write: write, leave: leave)
-        }
-
-        /// The pair for a place the word lists would write. Nil, the default, writes
-        /// it without asking, and so does a crossed pair.
-        var wordListCutoffs: TermJudge.Cutoffs? {
-            guard let band = effectiveWordListCutoffs, band.leave <= band.write else { return nil }
-            return TermJudge.Cutoffs(write: band.write, leave: band.leave)
-        }
-
-        /// What `slot_floor:` said, in either spelling.
-        ///
-        ///     slot_floor: 0.20                 every language
-        ///     slot_floor: {en: 0.20, fr: 0.30} one at a time
-        ///
-        /// A language the map does not name keeps its built-in floor.
-        struct SlotFloor: Equatable, Codable {
-            var everyLanguage: Double?
-            var byLanguage: [String: Double] = [:]
-
-            func value(for language: String) -> Double? {
-                byLanguage[language] ?? everyLanguage
-            }
         }
 
         /// Every switch is on until it is written false.
@@ -244,22 +164,52 @@ struct Pipeline: Equatable, Codable {
             VocabularyOptions(
                 nearMisses: nearMisses ?? base.nearMisses,
                 bySound: bySound ?? base.bySound,
-                gate: gate ?? base.gate,
-                slotGate: slotGate ?? base.slotGate,
-                portrait: portrait ?? base.portrait,
-                lowercaseRefused: lowercaseRefused ?? base.lowercaseRefused,
-                slotFloor: slotFloor ?? base.slotFloor,
                 caps: caps ?? base.caps,
                 termJudge: termJudge ?? base.termJudge,
                 judgeWrite: judgeWrite ?? base.judgeWrite,
                 judgeLeave: judgeLeave ?? base.judgeLeave,
-                judgeWordListWrite: judgeWordListWrite ?? base.judgeWordListWrite,
-                judgeWordListLeave: judgeWordListLeave ?? base.judgeWordListLeave,
                 judgePrompt: judgePrompt ?? base.judgePrompt,
                 judgeRivals: judgeRivals ?? base.judgeRivals,
-                refuseSmallWords: refuseSmallWords ?? base.refuseSmallWords,
                 judgeAdapter: judgeAdapter ?? base.judgeAdapter
             )
+        }
+    }
+
+    /// Keys of the gates the term judge replaced. Read so a config that still
+    /// writes one loads, and `notices()` says it does nothing.
+    enum RetiredVocabularyKey: String, CaseIterable, CodingKey {
+        case gate
+        case slotGate = "slot_gate"
+        case portrait
+        case slotFloor = "slot_floor"
+        case lowercaseRefused = "lowercase_refused"
+        case refuseSmallWords = "refuse_small_words"
+        case wordListWrite = "term_judge_wordlist_write"
+        case wordListLeave = "term_judge_wordlist_leave"
+        case gateSentence = "gate_sentence"
+
+        var did: String {
+            switch self {
+            case .gate: return "let the word lists write a word they had never seen, and the slot refuse a place"
+            case .slotGate: return "let the slot model refuse a place"
+            case .portrait: return "let a term's own sentences write or refuse a place"
+            case .slotFloor: return "set how far the heard word had to win before the slot refused a place"
+            case .lowercaseRefused: return "wrote a refused span in lowercase"
+            case .refuseSmallWords: return "refused a place whose heard word is a function word"
+            case .wordListWrite, .wordListLeave:
+                return "set the judge's cut-off for a heard word in neither word list"
+            case .gateSentence: return "switched the two tests that read the sentence"
+            }
+        }
+
+        /// What `notices()` says about it.
+        var said: String {
+            "`\(rawValue):` \(did). The term judge decides every place now. The key is read and does nothing"
+        }
+
+        /// The retired keys a container holds, in this enum's order.
+        static func written<K: CodingKey>(in c: KeyedDecodingContainer<K>) -> [RetiredVocabularyKey] {
+            allCases.filter { key in K(stringValue: key.rawValue).map(c.contains) ?? false }
         }
     }
 
@@ -861,7 +811,7 @@ struct Pipeline: Equatable, Codable {
         case .input:
             return readInputBox(on: text, scope: scope)
         case .vocabulary:
-            return await settleVocabulary(step, on: text, config: config, scope: scope, parses: parses)
+            return await settleVocabulary(step, on: text, config: config, scope: scope)
         case .contextSpelling:
             return await ContextSpelling.apply(to: text, scope: scope)
         case .transform:
@@ -1061,60 +1011,31 @@ struct Pipeline: Equatable, Codable {
 
     /// Every substitution the vocabulary pass made, settled where it stands.
     ///
-    /// Fails closed at every step. The transcript that arrives here is what
-    /// ships if anything at all goes wrong — no proposals, a word list that is
-    /// not loaded, a sentence model that is not on disk. Losing a gate costs a
-    /// name; losing the sentence costs the sentence.
-    ///
-    /// What decides is the two word lists, the slot's part of speech, the term
-    /// judge, and the two tests that read the sentence — see
-    /// `VocabularyPass.settle`, `TermJudge` and `SentenceGate`. Every place they
-    /// leave open keeps what arrived.
+    /// The term judge decides every place: write, leave, or ask with the pill.
+    /// A place it does not answer keeps the word that was heard. A case-only
+    /// spelling or a pattern writes before any place opens, and opens none.
     ///
     /// The mechanics are in `VocabularyPass`. This is the wiring: which
-    /// substitutions are gathered, which gates run, and which variables come
-    /// back.
+    /// substitutions are gathered, how the judge is asked, and which
+    /// variables come back.
     private func settleVocabulary(
-        _ step: Step, on text: String, config: Config, scope: Scope, parses: ParseCache,
-        judge: Bool = true
+        _ step: Step, on text: String, config: Config, scope: Scope
     ) async -> StageResult {
-        // While the judge can answer, a learned spelling opens a place and
-        // writes nothing. On 584 labelled places in real dictations, the exact
-        // write was 458 right and 83 wrong; the judge, also asked about the
-        // word-list places, wrote 264 right and 2 wrong and asked about 69. A
-        // case-only spelling and a pattern still write.
+        // A learned or an `expect:` spelling opens a place and writes nothing.
+        // A case-only spelling and a pattern still write, and open no place.
         let handed = text
         let rules = config.vocabularyRules
         let proposable = { (rule: Config.Transcription.Rule) in
             !rule.isRegex && rule.source.caseInsensitiveCompare(rule.replacement) != .orderedSame
         }
-        // An `expect:` spelling opens a place too, and only while the judge
-        // answers: it never writes.
         let spoken = Pipeline.language(of: text, config: config)
         let expected = config.expectedSpellings(in: spoken)
-        func proposals(
-            in text: String, claimed: [VocabularyPass.Part]
-        ) -> (heard: [VocabularyPass.Part], expected: [VocabularyPass.Part]) {
-            let heard = VocabularyPass.heardParts(
-                in: text, rules: rules.filter(proposable), expand: config.expanded, claimed: claimed)
-            return (heard, VocabularyPass.expectedParts(
-                in: text, spellings: expected, language: spoken, claimed: claimed + heard,
-                terms: config.vocabulary.terms.keys))
-        }
-        // Asked only when there is something to judge: it waits on the
-        // sentence model's actor.
-        var answers: Bool?
-        if judge, case let probe = proposals(in: text, claimed: []),
-           !probe.heard.isEmpty || !probe.expected.isEmpty {
-            answers = await judgeAnswers(step)
-        }
-        let proposing = answers == true
         let exact = Replacements.exact(
-            to: text, rules: proposing ? rules.filter { !proposable($0) } : rules, expand: config.expanded
+            to: text, rules: rules.filter { !proposable($0) }, expand: config.expanded
         )
         let text = exact.text
 
-        // What the exact pass did, published whatever the gates decide
+        // What the exact pass did, published whatever the judge decides
         // afterwards. These were `replacements.*` while that was a stage of its
         // own; a later stage reading them cares that a term was written, not
         // which half of this stage wrote it.
@@ -1125,17 +1046,13 @@ struct Pipeline: Equatable, Codable {
         var nearMisses = 0
         var bySound = 0
         var rivals = 0
-        // Where this stage's time goes, split at its two model calls. The
-        // stage's own `ms` is one number for all of it, so it cannot tell a
-        // pronunciation the model has never been asked for from a term
-        // portrait being rebuilt. Those are the two things that put a
-        // dictation past a second here.
+        // Where this stage's time goes, split at its two model calls.
         var soundSeconds = 0.0
         var ears = VocabularyPass.Ears()
         var gateSeconds = 0.0
         var learned: [VocabularyPass.Part] = []
         var expectedCount = 0
-        // The learned-spelling places the judge path wrote, as `was -> term`.
+        // The learned-spelling places the judge wrote, as `was -> term`.
         var learnedWritten: [(was: String, now: String)] = []
         func result(_ text: String, _ vars: [String: Scope.Value]) -> StageResult {
             let changes = [exact.changes].filter { !$0.isEmpty }
@@ -1155,32 +1072,24 @@ struct Pipeline: Equatable, Codable {
         }
 
         let caps = step.vocabulary.caps ?? VocabularyPass.Caps.standard
-        // Both sources. The acoustic pass proposes with positions; a
-        // `replacements` rule publishes none, so its substitutions are found by
-        // searching for the term and told apart from the terms the decoder
-        // already had by comparing against the text that stage was handed.
-        //
-        // From `replacements`, which is the only stage that may edit text
-        // above `vocabulary`, so the text a rule was measured against is the
-        // text this stage was handed.
-        var parts = VocabularyPass.ruleParts(exact.changes, in: text, before: handed)
-        if proposing {
-            let found = proposals(in: text, claimed: parts)
-            learned = found.heard + found.expected
-            expectedCount = found.expected.count
-            parts += learned
-        }
+        // A case-only spelling or a pattern the exact pass wrote opens no
+        // place: the judge is not asked about it.
+        let heard = VocabularyPass.heardParts(
+            in: text, rules: rules.filter(proposable), expand: config.expanded, claimed: [])
+        let expecting = VocabularyPass.expectedParts(
+            in: text, spellings: expected, language: spoken, claimed: heard,
+            terms: config.vocabulary.terms.keys)
+        learned = heard + expecting
+        expectedCount = expecting.count
+        var parts = learned
 
         // The near misses an exact rule cannot reach. On by default: an exact
         // rule is the narrowest route to a term, and `Praisy`'s list holding
         // `Praises` while the decoder wrote `Praise's` is a name lost for one
-        // apostrophe. `fuzzy: false` on the stage turns it off and leaves
-        // matching exact.
+        // apostrophe. `near_misses: false` on the stage turns it off.
         //
         // Nothing is written here. A near miss becomes one more place for the
-        // gates to settle, and a place none of them settles keeps the word
-        // that was heard — see `VocabularyPass.fuzzyEdits` for what it fires
-        // on and what that cost over this speaker's archive.
+        // judge — see `VocabularyPass.fuzzyEdits` for what it fires on.
         if step.vocabulary.isOn(\.nearMisses) {
             let reached = VocabularyPass.fuzzyParts(
                 in: text, rules: config.vocabularyRules, claimed: parts
@@ -1191,20 +1100,13 @@ struct Pipeline: Equatable, Codable {
 
         // The words no spelling reaches. `geler` is 0.60 from `Gelar` by
         // letters and identical to it by sound, and so are `Ghost E`,
-        // `cloth code` and `eye brands`.
-        //
-        // Both sides are read in the language that was dictated. This used to
-        // run on English only, and the reason given was that espeak's `en-us`
-        // letter-to-sound over French is noise — which was true of the voice
-        // this line passed, not of espeak. It reads French, and what stopped
-        // French working was the renderings rather than the ear: see
-        // `Config.Vocabulary.Pronunciation.lang`.
+        // `cloth code` and `eye brands`. Both sides are read in the language
+        // that was dictated — see `Config.Vocabulary.Pronunciation.lang`.
         //
         // Nothing is written here either. The floor is 0.85 and it was
         // measured over 20891 dictations — see `phonemeParts` for what fires
         // and what it costs.
         if step.vocabulary.isOn(\.bySound) {
-            let spoken = Pipeline.language(of: text, config: config)
             let sounds = config.vocabularySounds(in: spoken)
             let askedAt = Date()
             let sound = Trace.current?.open("sound", kind: .part)
@@ -1235,10 +1137,8 @@ struct Pipeline: Equatable, Codable {
             }
         }
         let ordinary = VocabularyPass.slots(in: text, from: parts, caps: caps)
-        // v1 skips a group place and leaves it to the portraits, so only v2 opens these.
         if step.vocabulary.prompt == .v2, step.vocabulary.judgeRivals == true,
            step.vocabulary.isOn(\.bySound) {
-            let spoken = Pipeline.language(of: text, config: config)
             let rival = await VocabularyPass.rivalSlots(
                 in: text, sounds: config.vocabularySounds(in: spoken), ears: ears,
                 voice: Phonemes.voice(for: spoken), language: spoken, floor: config.soundBelow,
@@ -1249,16 +1149,8 @@ struct Pipeline: Equatable, Codable {
         }
         let slots = (opened + ordinary)
             .sorted { $0.range.lowerBound < $1.range.lowerBound }
-        // Two numbers on every run. How many places one sentence offers is the
-        // measure of how much this stage is being asked to decide, so it has
-        // to be readable before a change that widens what fires, not inferred
-        // afterwards from the clips that broke.
-        //
-        // Counts only. **Which words** is behind `PARROTFLOW_JUDGE_DUMP`, the
-        // switch that already means "write this dictation's places down for a
-        // harness to read". The log is a plain file under `Library/Logs` and
-        // it outlives the dictation, so a diagnostic that is on for everybody
-        // spells names into it on runs where nothing was even offered.
+        // Counts only. **Which words** is behind `PARROTFLOW_JUDGE_DUMP`: the
+        // log is a plain file that outlives the dictation.
         var census = "vocabulary: \(slots.count) slot(s) from \(parts.count) proposal(s)"
         if !learned.isEmpty {
             census += " (\(learned.count - expectedCount) learned spelling(s)"
@@ -1266,14 +1158,6 @@ struct Pipeline: Equatable, Codable {
         }
         if bySound > 0 { census += " (\(bySound) by sound)" }
         if rivals > 0 { census += " + \(rivals) between listed terms" }
-        // Which of the two halves is on, not just that the gate is: a place
-        // decided by the portrait alone reads nothing like one both tests saw.
-        let reading = [
-            step.vocabulary.isOn(\.slotGate) ? "slot" : nil, step.vocabulary.isOn(\.portrait) ? "portrait" : nil,
-        ].compactMap { $0 }
-        if config.gatesSentence, !reading.isEmpty {
-            census += ", sentence gate on (\(reading.joined(separator: " + ")))"
-        }
         if !slots.isEmpty, ProcessInfo.processInfo.environment["PARROTFLOW_JUDGE_DUMP"] != nil {
             census += " — " + slots.map {
                 "\"\(text[$0.range])\" (\($0.terms.joined(separator: "/")))"
@@ -1287,65 +1171,22 @@ struct Pipeline: Equatable, Codable {
         guard !changes.isEmpty else {
             return result(text, ["slots": .int(slots.count)])
         }
-        let taught = VocabularyPass.teaching(in: text, changes: changes)
 
-        // The free gates. A sound proposal gets both rules; a rule
-        // substitution gets the two word lists only, and only in the direction
-        // that keeps what the rule already wrote — see `settle`.
-        //
-        // `taught` wins over the gate, because a spelling lesson is settled by
-        // a rule that is 4/4 where the models measured were 0/4.
-        let language = Pipeline.language(of: text, config: config)
         let gatedAt = Date()
-        let judging: Bool
-        if let answers { judging = answers } else { judging = judge ? await judgeAnswers(step) : false }
-        let judgesUnseen = judging && step.vocabulary.wordListCutoffs != nil
-        let settled: [VocabularyPass.Settled]
-        if step.vocabulary.isOn(\.gate) {
-            // `slot_gate: false` passes no gate at all, which is the path a
-            // machine without the 283 MB model already takes: the word lists
-            // settle what they settle and the slot is never asked. Read inside
-            // the branch so `gate: false` does not load it either.
-            let span = Trace.current?.open("slot_gate", kind: .part)
-            // Loaded beside the slot model: one after the other, a fresh process missed the 2 s wait.
-            let readsSmall = step.vocabulary.refuseSmallWords == true && changes.contains { $0.standing == .sound }
-            async let parsed = readsSmall
-                ? parses.field(for: text, language: language, stage: "vocabulary", vectors: false) : nil
-            let slot = step.vocabulary.isOn(\.slotGate) ? await Vocabulary.shared.slotGate() : nil
-            let small = await parsed.map { VocabularyPass.SmallWords(parse: $0, terms: config.vocabulary.terms.keys) }
-            settled = VocabularyPass.settle(
-                changes, in: text, by: [.sound: .full, .rule: .lists], gate: slot,
-                language: language, judgesUnseen: judgesUnseen, smallWords: small)
-            span?.close("\(changes.count) change(s)")
-        } else {
-            settled = [VocabularyPass.Settled](repeating: .open, count: changes.count)
-        }
-        var decided: [Bool?] = changes.indices.map { index in
-            index < taught.count && taught[index] ? false : settled[index].decided
-        }
-        // The term judge, on the places the free gates left open, and on the
-        // places the word lists wrote when `term_judge_wordlist_*` is written.
-        // A word-list write stands unless the judge answers. Whatever it does
-        // not judge goes on to the sentence gate as before.
         var judged = [TermJudge.Judgement?](repeating: nil, count: changes.count)
         var judgeSeconds = 0.0
-        if judging, #available(macOS 14, *) {
+        if await judgeAnswers(step), #available(macOS 14, *) {
             let judgedAt = Date()
             let span = Trace.current?.open("term_judge", kind: .part)
-            let cutoffs: [TermJudge.Cutoffs?] = changes.indices.map { index in
-                if decided[index] == nil { return step.vocabulary.judgeCutoffs }
-                if settled[index] == .unseen, decided[index] == true { return step.vocabulary.wordListCutoffs }
-                return nil
-            }
             let asking: TermJudge.Asking
             if step.vocabulary.prompt == .v2 {
                 // The rivals of each place asked outside a group, by spelling and by sound.
-                let asked = changes.indices.filter { cutoffs[$0] != nil && changes[$0].group.count <= 1 }
+                let asked = changes.indices.filter { changes[$0].group.count <= 1 }
                 let spans = asked.map { TermJudge.marked(changes[$0], in: text)?.span ?? "" }
                 let alike = step.vocabulary.isOn(\.bySound)
                     ? await VocabularyPass.alike(
-                        spans, sounds: config.vocabularySounds(in: language), ears: ears,
-                        voice: Phonemes.voice(for: language), language: language, floor: config.soundBelow)
+                        spans, sounds: config.vocabularySounds(in: spoken), ears: ears,
+                        voice: Phonemes.voice(for: spoken), language: spoken, floor: config.soundBelow)
                     : spans.map { _ in [:] }
                 var rivals = [[String]](repeating: [], count: changes.count)
                 for (at, index) in asked.enumerated() {
@@ -1358,23 +1199,18 @@ struct Pipeline: Equatable, Codable {
                 asking = .v1(vocabulary: Array(config.vocabulary.terms.keys))
             }
             let result = await TermJudge.judge(
-                changes, cutoffs: cutoffs, in: text, asking: asking, by: SentenceReadings.shared
+                changes, cutoffs: step.vocabulary.judgeCutoffs, in: text,
+                asking: asking, by: SentenceReadings.shared
             )
             judged = result.judged
             judgeSeconds = Date().timeIntervalSince(judgedAt)
             if let failure = result.failure {
                 Log.write("term judge: not asked — \(failure.localizedDescription);"
-                    + " the old gates decide every place")
-                if !learned.isEmpty {
-                    span?.close("failed; the stage runs again, learned spellings written as before")
-                    return await settleVocabulary(
-                        step, on: handed, config: config, scope: scope, parses: parses, judge: false)
-                }
+                    + " every place is left as it stands")
             }
             let dumps = ProcessInfo.processInfo.environment["PARROTFLOW_JUDGE_DUMP"] != nil
             for (index, judgement) in judged.enumerated() {
                 guard let judgement else { continue }
-                decided[index] = judgement.verdict.decided
                 if let member = judgement.member { changes[index] = changes[index].writing(member) }
                 for asked in judgement.asked {
                     Log.write(String(format: "term judge: \"%@\" -> %@ P(yes) %.4f — %@", changes[index].was,
@@ -1387,62 +1223,26 @@ struct Pipeline: Equatable, Codable {
             }
             span?.close("\(judged.compactMap { $0 }.count) of \(changes.count) judged")
         }
-        // Matched by the same prefix as the line `settle` logs when nothing asks.
-        for index in changes.indices where judgesUnseen && settled[index] == .unseen {
-            guard let judgement = judged[index], let asked = judgement.asked.first else {
-                VocabularyPass.logUnseen(changes[index])
-                continue
-            }
-            Log.write(String(format: "vocabulary gate: \"%@\" -> \"%@\" is in neither word list"
-                + " — asked, P(yes) %.4f, %@", changes[index].was, changes[index].now, asked.yes, judgement.said))
-        }
-        // The two tests that read the sentence, on whatever the judge left.
-        if config.gatesSentence, #available(macOS 14, *) {
-            let span = Trace.current?.open("sentence_gate", kind: .part)
-            defer { span?.close("\(decided.filter { $0 == nil }.count) still open") }
-            let left = changes.indices.filter { judged[$0] == nil }
-            let settledBySentence = await SentenceGate.settle(
-                left.map { changes[$0] }, in: text, given: left.map { decided[$0] },
-                floor: config.transcription.slotFloor(for: language, on: step), language: language,
-                slot: step.vocabulary.isOn(\.slotGate), portrait: step.vocabulary.isOn(\.portrait),
-                terms: config.vocabulary.terms
-            )
-            // A group place comes back proposing the member that won, or
-            // carrying the ones still standing. Nothing else in a change moves.
-            for (at, index) in left.enumerated() {
-                decided[index] = settledBySentence.decided[at]
-                changes[index] = settledBySentence.changes[at]
-            }
-        }
         gateSeconds = Date().timeIntervalSince(gatedAt)
+        let decided = judged.map { $0?.verdict.decided }
 
-        let gated = decided.enumerated().filter { $0.element != nil && !taught[$0.offset] }.count
-        if gated > 0 {
-            Log.write("vocabulary gate: \(gated) of \(changes.count) settled")
-        }
-        let open = decided.filter { $0 == nil }.count
+        let open = judged.filter { $0 == nil }.count
         if open > 0 {
-            Log.write("vocabulary: \(open) of \(changes.count) place(s) left open —"
+            Log.write("vocabulary: \(open) of \(changes.count) place(s) not judged —"
                 + " each keeps what is already there")
         }
-        // Handed to whoever can ask about them. Only off the hotkey: a run
-        // with no press has nobody to put a question to, and `--pipeline`
-        // filling a dictionary that nothing empties is a leak with a name.
+        // The places the judge asks about, handed to whoever can ask. Only off
+        // the hotkey: a run with no press has nobody to put a question to.
         //
-        // "Keeps what is already there" is still this stage's contract.
-        // Nothing below changes, and a dictation whose pill is never answered
-        // writes exactly the text this returns.
         // Written on every run, empty included: a config may list `vocabulary`
         // twice, and the last stage is the one whose places are still open.
-        // Recording only a non-empty list would leave an earlier stage's
-        // question standing after a later one had settled it.
         if case .int(let run)? = scope["press.run"] {
             OpenPlaces.record(run: run, changes.indices.compactMap { index in
                 // The term that offered the reading, not the first of the
                 // set: several terms can overlap one span and only one of them
                 // wins the place, and an answer recorded against the other
                 // would teach the wrong name.
-                guard decided[index] == nil, !(index < taught.count && taught[index]),
+                guard judged[index]?.verdict == .ask,
                       let term = changes[index].owner ?? changes[index].terms.first
                 else { return nil }
                 let change = changes[index]
@@ -1461,55 +1261,17 @@ struct Pipeline: Equatable, Codable {
             })
         }
 
-        // A spelling lesson is reverted by the rule and nothing else looks at
-        // it. Both models measured answered all four of the archive's cases
-        // the wrong way, and the prompt paragraph that described the pattern
-        // did not move them.
-        let lessons = zip(changes, taught).filter { $0.1 }.map { "\($0.0.now) -> \($0.0.was)" }
-        if !lessons.isEmpty {
-            Log.write("vocabulary: spelling lesson, reverted — "
-                + lessons.joined(separator: "; "))
-        }
-
-        // A refused span that glues to the term is the ordinary phrase, so its
-        // capitals go with it — see `VocabularyPass.lowercased`. A spelling
-        // lesson is exempt: it writes back exactly what was typed.
-        var writing = changes
-        if step.vocabulary.isOn(\.lowercaseRefused) {
-            let terms = Array(config.vocabulary.terms.keys)
-            for index in changes.indices where decided[index] == false {
-                guard !(index < taught.count && taught[index]) else { continue }
-                let change = changes[index]
-                guard Vocabulary.glues(heard: change.was, term: change.now) else { continue }
-                // The span as heard, because a rule has written its term over
-                // it and the term is a different length.
-                let heard = text.replacingCharacters(in: change.range, with: change.was)
-                let at = text.distance(from: text.startIndex, to: change.range.lowerBound)
-                guard let lower = VocabularyPass.lowercased(
-                    change.was, in: heard, at: at, terms: terms
-                ) else { continue }
-                writing[index] = VocabularyPass.Change(
-                    range: change.range, was: lower, now: change.now,
-                    terms: change.terms, owner: change.owner, standing: change.standing,
-                    group: change.group
-                )
-                Log.write("vocabulary: \"\(change.was)\" refused as \(change.now)"
-                    + " — written in lowercase")
-            }
-        }
-
-        // Each place written the way it was settled, and a place nothing
-        // settled left exactly as it already stands: a rule substitution keeps
-        // the term it wrote, a sound proposal keeps the word that was heard.
-        let chosen = VocabularyPass.settling(decided, in: text, changes: writing)
-        learnedWritten = writing.indices.filter { index in
-            decided[index] == true && writing[index].standing == .rule
-                && String(text[writing[index].range]) != writing[index].now
-        }.map { (writing[$0].was, writing[$0].now) }
+        // Each place written the way it was judged, and a place nothing
+        // judged left exactly as it already stands.
+        let chosen = VocabularyPass.settling(decided, in: text, changes: changes)
+        learnedWritten = changes.indices.filter { index in
+            decided[index] == true && changes[index].standing == .rule
+                && String(text[changes[index].range]) != changes[index].now
+        }.map { (changes[$0].was, changes[$0].now) }
         // What the stage undid, in the words it put back. Named `reverted`
         // rather than `kept_as_decoded`: every place on this list is a
         // substitution somebody has to answer for.
-        let reverted = zip(writing, decided).filter { $0.1 == false }.map {
+        let reverted = zip(changes, decided).filter { $0.1 == false }.map {
             "\($0.0.now) -> \($0.0.was)"
         }
         Pipeline.logRewrite(by: "vocabulary", from: text, to: chosen)
@@ -1537,8 +1299,7 @@ struct Pipeline: Equatable, Codable {
         guard step.vocabulary.isOn(\.termJudge) else { return false }
         guard let refusal = await SentenceReadings.shared.judgeRefusal(for: step.vocabulary.prompt)
         else { return true }
-        Log.write("term judge: not asked — \(refusal); the old gates decide every place,"
-            + " and a learned spelling is written as before")
+        Log.write("term judge: not asked — \(refusal); every place is left as it stands")
         return false
     }
 

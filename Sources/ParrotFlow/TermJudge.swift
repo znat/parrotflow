@@ -50,7 +50,7 @@ enum TermJudge {
         case ask
         case leave
 
-        /// As `VocabularyPass.settle` writes it: write, keep what was heard, or open.
+        /// As `VocabularyPass.settling` reads it: write, keep what was heard, or open.
         var decided: Bool? {
             switch self {
             case .write: return true
@@ -276,8 +276,8 @@ enum TermJudge {
         return Judgement(verdict: low == asked.count ? .leave : .ask, asked: asked)
     }
 
-    /// One judgement per change, nil where the old gates decide: a place with
-    /// no cut-offs, and every place when the scorer fails. The failure comes
+    /// One judgement per change, nil where the judge gives none: every place
+    /// when the scorer fails, even after some were answered. The failure comes
     /// back too.
     ///
     /// With `v1` a group place is skipped too: that adapter was trained on one
@@ -285,12 +285,11 @@ enum TermJudge {
     /// the cut-offs were measured on. `v2` was trained with the other members
     /// listed, so it asks each one.
     static func judge(
-        _ changes: [VocabularyPass.Change], cutoffs: [Cutoffs?], in text: String,
+        _ changes: [VocabularyPass.Change], cutoffs: Cutoffs, in text: String,
         asking: Asking, by scorer: some JudgeScoring
     ) async -> (judged: [Judgement?], failure: Error?) {
         var judged = [Judgement?](repeating: nil, count: changes.count)
         for (index, change) in changes.enumerated() {
-            guard let cutoffs = cutoffs[index] else { continue }
             let group = change.group.count > 1
             do {
                 switch asking {

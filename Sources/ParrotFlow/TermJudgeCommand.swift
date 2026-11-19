@@ -234,18 +234,22 @@ enum TermJudgeCommand {
         expect(TermJudge.span(of: quoted), "sod", "the span loses the marks training stripped")
         var group = second
         group.group = ["Zod", "Sodium"]
-        let places = await TermJudge.judge([second, second, group], cutoffs: [cutoffs, nil, cutoffs], in: two,
+        let places = await TermJudge.judge([second, group], cutoffs: cutoffs, in: two,
                                            asking: .v1(vocabulary: vocabulary), by: scorer)
-        expect(places.judged.map { $0.map { "\($0.verdict)" } ?? "old" }, ["ask", "old", "old"],
-               "only a place with cut-offs, outside a group, is judged")
-        let banded = await TermJudge.judge([second, second], cutoffs: [cutoffs, TermJudge.Cutoffs(write: 0.5, leave: 0.2)],
-                                           in: two, asking: .v1(vocabulary: vocabulary), by: scorer)
-        expect(banded.judged.map { $0.map { "\($0.verdict)" } ?? "old" }, ["ask", "write"],
-               "each place is read by its own cut-offs")
-        let failed = await TermJudge.judge([second, second], cutoffs: [cutoffs, cutoffs], in: two,
+        expect(places.judged.map { $0.map { "\($0.verdict)" } ?? "none" }, ["ask", "none"],
+               "v1 judges a place outside a group only")
+        let failed = await TermJudge.judge([second, second], cutoffs: cutoffs, in: two,
                                            asking: .v1(vocabulary: ["Zod"]), by: scorer)
         expect(failed.judged.allSatisfy { $0 == nil } && failed.failure != nil, true,
-               "a scorer failure leaves every place to the old gates")
+               "a scorer failure judges no place")
+        let rained = place("rained", now: "Zod", at: "rained", in: two)
+        let midway = await TermJudge.judge([second, rained], cutoffs: cutoffs, in: two,
+                                           asking: .v1(vocabulary: vocabulary), by: scorer)
+        expect(midway.judged.allSatisfy { $0 == nil } && midway.failure != nil, true,
+               "a failure after one answer judges no place")
+        let kept = VocabularyPass.settling(midway.judged.map { $0?.verdict.decided }, in: two,
+                                           changes: [second, rained])
+        expect(kept, two, "a place the judge does not answer keeps what is in the text")
         return failures + (await v2Cases())
     }
 
@@ -309,10 +313,10 @@ enum TermJudgeCommand {
                ["Kaelan", "Kaelin"], "a member spelled as the heard word is not asked")
 
         let scorer = FakeScorer(answers: Dictionary(uniqueKeysWithValues: zip(asked.map(\.prompt), [0.95, 0.02])))
-        let judged = await TermJudge.judge([place], cutoffs: [cutoffs], in: kaylin,
+        let judged = await TermJudge.judge([place], cutoffs: cutoffs, in: kaylin,
                                            asking: .v2(definitions: definitions, rivals: [[]]),
                                            by: scorer)
-        expect(judged.judged.map { $0.map { "\($0.verdict) \($0.member ?? "-")" } ?? "old" }, ["write Kaelan"],
+        expect(judged.judged.map { $0.map { "\($0.verdict) \($0.member ?? "-")" } ?? "none" }, ["write Kaelan"],
                "v2 judges a group place")
         return failures
     }

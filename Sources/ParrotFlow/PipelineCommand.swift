@@ -180,42 +180,23 @@ enum PipelineCommand {
             judgeAdapter ?? judging?.vocabulary.judgeAdapter, if: judging != nil
         )
 
-        // `--warm`. The sentence gate never makes a dictation wait, so in a
-        // one-shot run nothing has loaded the sentence model and the two
-        // tests that read the sentence are skipped every time. This is the
-        // only way to see them from the command line. Off by default: it is a
-        // download, and `make test` must not need one.
+        // `--warm`. A stage that reads a model never makes a dictation wait,
+        // so in a one-shot run it is skipped unless this loads the model first.
+        // Off by default: it is a download, and `make test` must not need one.
         //
-        // A failure here refuses the run rather than falling back. The gate
-        // skips itself in silence when a model is missing — that is right in
-        // the app and wrong here, where a skipped gate and a gate that decided
-        // nothing print the same sentence.
+        // A failure here refuses the run rather than falling back: a skipped
+        // stage and a stage that changed nothing print the same text.
         if warm, #available(macOS 14, *) {
             let readsParse = config.readsParse
             let failures = Blocking.run { () async -> [String] in
                 var found: [String] = []
-                // Only what the pipeline's own steps will read. A fixture that
-                // switches a gate off has nothing to do with these weights, and
-                // `--warm` is a download.
-                if config.readsSlots {
-                    do { _ = try await SlotModel.shared.prepare() } catch {
-                        found.append("slot model — \(error.localizedDescription)")
-                    }
-                }
                 if readsParse {
                     do { _ = try await SyrinxParser.shared.prepare() } catch {
                         found.append("parser — \(error.localizedDescription)")
                     }
                 }
-                // Only for a pipeline that reads them. It is 935 MB, and a
-                // fixture that does not has nothing to read them with. The
-                // gate is read off the fixture's own steps: the resolved
-                // config adds a vocabulary step the fixture may not run.
-                let gates = config.gatesSentence && pipeline.steps.contains {
-                    $0.stage == .vocabulary
-                        && ($0.vocabulary.isOn(\.slotGate) || $0.vocabulary.isOn(\.portrait))
-                }
-                if pipeline.stages.contains(.contextSpelling) || config.readsReadings || gates {
+                // Only for a pipeline that reads them. It is 935 MB.
+                if pipeline.stages.contains(.contextSpelling) || config.readsReadings {
                     do { try await SentenceReadings.shared.prepare() } catch {
                         found.append("sentence readings — \(error.localizedDescription)")
                     }
@@ -224,7 +205,7 @@ enum PipelineCommand {
             }
             for failure in failures { print("✗ --warm: \(failure)") }
             if !failures.isEmpty {
-                print("  the sentence gate would be skipped, and the run would not say so")
+                print("  a stage would be skipped, and the run would not say so")
                 return 1
             }
         }
