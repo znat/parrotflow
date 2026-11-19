@@ -213,6 +213,8 @@ enum VocabularyPass {
         /// reading rather than one alternative, and the judge asks about each
         /// member — see `SoundGroup`.
         var group: [String] = []
+        /// `options[1]` comes from a learned `heard:` spelling.
+        var taught = false
     }
 
     /// One proposal reduced to what the question needs: a span, what stands
@@ -229,6 +231,8 @@ enum VocabularyPass {
         let term: String
         /// Where this reading came from, for `Caps.perTerm`.
         let standing: Standing
+        /// A learned `heard:` spelling: the judge writes it at `Cutoffs.taughtWrite`.
+        var taught = false
     }
 
     // MARK: - Gathering
@@ -252,7 +256,7 @@ enum VocabularyPass {
                 else { continue }
                 found.append(Part(
                     range: range, decoded: String(text[range]), other: rule.replacement,
-                    term: rule.replacement, standing: .rule
+                    term: rule.replacement, standing: .rule, taught: true
                 ))
                 taken.append(range)
             }
@@ -411,14 +415,14 @@ enum VocabularyPass {
             var widths: [String: Int] = [:]
             // And whose reading each one is. First part wins, the same as
             // `widths`, so the two tables always describe the same part.
-            var owners: [String: String] = [:]
+            var owners: [String: Part] = [:]
             for part in group.parts {
                 let reading = written(part, part.other)
                 guard widths[reading] == nil else { continue }
                 widths[reading] = text.distance(
                     from: part.range.lowerBound, to: part.range.upperBound
                 )
-                owners[reading] = part.term
+                owners[reading] = part
             }
             var rest: [String] = []
             for part in group.parts.sorted(by: { left, right in
@@ -455,8 +459,9 @@ enum VocabularyPass {
             built.append(Slot(
                 range: span, options: kept,
                 terms: Array(Set(group.parts.map(\.term))).sorted(),
-                owner: kept.count > 1 ? owners[kept[1]] : nil,
-                standing: group.parts.map(\.standing).min() ?? .wide
+                owner: owners[kept[1]]?.term,
+                standing: group.parts.map(\.standing).min() ?? .wide,
+                taught: owners[kept[1]]?.taught ?? false
             ))
         }
         return capped(built, in: text, to: caps.perTerm)
@@ -1032,17 +1037,19 @@ enum VocabularyPass {
         /// The members of the sound group this place is between, or empty.
         /// Written by `groupSlots`. That list is what the pill offers.
         var group: [String] = []
+        /// See `Slot.taught`.
+        var taught = false
 
         /// The same place, with this member as the reading to write.
         func writing(_ member: String) -> Change {
             Change(range: range, was: was, now: member, terms: terms, owner: member,
-                   standing: standing, group: group)
+                   standing: standing, group: group, taught: taught)
         }
 
         /// The same place, cut to the members still standing, best first.
         func offering(_ members: [String]) -> Change {
             Change(range: range, was: was, now: members.first ?? now, terms: terms,
-                   owner: members.first ?? owner, standing: standing, group: members)
+                   owner: members.first ?? owner, standing: standing, group: members, taught: taught)
         }
     }
 
@@ -1075,7 +1082,7 @@ enum VocabularyPass {
             built.append(Change(range: slot.range, was: slot.options[0],
                                 now: slot.options[1], terms: slot.terms,
                                 owner: slot.owner, standing: slot.standing,
-                                group: slot.group))
+                                group: slot.group, taught: slot.taught))
         }
         return built
     }

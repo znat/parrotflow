@@ -642,8 +642,9 @@ write them out.
 the sentence model. A place is a span the pass found: a learned `heard:`
 spelling, an `expect:` spelling, a near miss, a sound match, or several terms
 that share the heard word. At or above `term_judge_write` (0.7) the term is
-written. Below `term_judge_leave` (0.02) the heard word stays. Between the two,
-the pill asks.
+written. At a place a learned `heard:` spelling opened, the term is written at
+or above `term_judge_taught_write` (0.05) instead. Below `term_judge_leave`
+(0.02) the heard word stays. Between the two, the pill asks.
 
 Nothing else writes or refuses a place. The word lists, the slot's part of
 speech, the two tests that read the sentence, the small-word refusal, the
@@ -682,6 +683,23 @@ bill went up". Now a learned spelling writes nothing by itself. Each place it
 matches goes to the judge like any other. Two kinds of rule still write, and
 the judge is never asked about them: a spelling that differs from its term only
 in capitals, `claude` for `Claude`, and a pattern. They open no place.
+
+**A learned spelling writes at 0.05.** After one correction, the term is right
+at most places its learned spelling opens. The judge reads only the sentence and
+does not know that. Measured on 544 labelled places from learned spellings in
+one speaker's dictations, with the v2.1 adapter:
+
+| write cut-off | right writes | wrong writes | asks |
+|---|---|---|---|
+| 0.7 | 291 | 2 | 113 |
+| 0.05 | 387 | 4 | 15 |
+
+Clear context still wins: a place where the heard word is a plain word scores
+near 0, so it stays. Every `heard:` spelling counts, whatever its `from:`. The
+measured places came from `from: correction` and from entries with no `from:`.
+`expect:` spellings, near misses, sound matches and group places keep
+`term_judge_write`. With `v1`, `term_judge_taught_write` is `term_judge_write`
+unless written.
 
 **An `expect:` spelling opens a place too.** A term can list the spellings the
 recogniser is expected to write for it, for example from text-to-speech tests.

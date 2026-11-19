@@ -544,8 +544,9 @@ enum CheckConfigCommand {
         }
         let cut = step.vocabulary.judgeCutoffs
         let format = step.vocabulary.prompt
-        var what = String(format: "write at %.2f, leave below %.2f", cut.write, cut.leave)
-            + ", prompt \(format.rawValue)"
+        var what = String(format: "write at %.2f", cut.write)
+        if cut.taughtWrite != cut.write { what += String(format: " (%.2f at a learned spelling)", cut.taughtWrite) }
+        what += String(format: ", leave below %.2f", cut.leave) + ", prompt \(format.rawValue)"
         if step.vocabulary.judgeRivals == true {
             what += format == .v2 ? ", rivals on" : ", rivals ignored without v2"
         }

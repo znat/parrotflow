@@ -318,6 +318,33 @@ enum TermJudgeCommand {
                                            by: scorer)
         expect(judged.judged.map { $0.map { "\($0.verdict) \($0.member ?? "-")" } ?? "none" }, ["write Kaelan"],
                "v2 judges a group place")
+
+        let taught = TermJudge.Cutoffs(write: 0.7, leave: 0.02, taughtWrite: 0.05)
+        let deploy = "We deploy on Versal."
+        func placed(_ parts: [VocabularyPass.Part]) -> [VocabularyPass.Change] {
+            VocabularyPass.changes(in: deploy, from: VocabularyPass.slots(in: deploy, from: parts, caps: .standard))
+        }
+        let learned = placed(VocabularyPass.heardParts(
+            in: deploy, rules: [Config.Transcription.Rule(source: "Versal", replacement: "Vercel")],
+            expand: { $0 }, claimed: []))
+        let expected = placed(VocabularyPass.expectedParts(
+            in: deploy, spellings: [ExpectedSpelling(term: "Vercel", spelling: "versal", lang: nil)],
+            language: "en", claimed: [], terms: ["Vercel"]))
+        expect(learned.map(\.taught) + expected.map(\.taught), [true, false],
+               "a learned spelling's place is taught, an expect: place is not")
+        guard let versal = learned.first else { return failures }
+        let sound = VocabularyPass.Change(range: versal.range, was: "Versal", now: "Vercel",
+                                          terms: ["Vercel"], owner: "Vercel", standing: .sound)
+        let question = TermJudge.questions(for: versal, in: deploy, definitions: [:], rivals: []).map(\.prompt)
+        func verdicts(_ changes: [VocabularyPass.Change], at yes: Double) async -> [String] {
+            let scorer = FakeScorer(answers: Dictionary(uniqueKeysWithValues: question.map { ($0, yes) }))
+            return await TermJudge.judge(changes, cutoffs: taught, in: deploy,
+                                         asking: .v2(definitions: [:], rivals: changes.map { _ in [] }), by: scorer)
+                .judged.map { $0.map { "\($0.verdict)" } ?? "none" }
+        }
+        expect(await verdicts(learned + expected + [sound], at: 0.3), ["write", "ask", "ask"],
+               "at P(yes) 0.3 a learned spelling writes, an expect: or sound place asks")
+        expect(await verdicts(learned, at: 0.04), ["ask"], "a learned spelling below its write cut-off asks")
         return failures
     }
 }
