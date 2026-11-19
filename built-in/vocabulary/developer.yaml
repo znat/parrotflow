@@ -1,0 +1,1624 @@
+# ParrotFlow developer vocabulary: public tech terms, each with a definition.
+#
+# The same format as vocabulary.yaml. To use it, copy it to vocabulary.yaml in
+# the config folder, or copy the terms you want under your own `terms:`. A
+# term must not be listed twice: one duplicate key stops the whole file loading.
+#
+#   definition    what the term is, for the term judge
+#   also_a_word   what the word means when it is not the term, by language.
+#                 Loaded and checked; nothing reads it yet
+#   expect        what the recogniser wrote for the term when text-to-speech
+#                 voices said it, by language. Each spelling opens a place for
+#                 the term judge and never writes by itself
+#
+# Built by scripts/build-vocabulary-pack.py, then edited by hand. Terms from:
+#   Operating systems and vendors (Stack Overflow survey "Operating system"; GitHub organisations)
+#   Popular SaaS APIs developers integrate (vendor documentation and GitHub organisations)
+#   Stack Overflow Developer Survey 2024 and 2025, "AI search and developer tools" and "AI models"
+#   Stack Overflow Developer Survey 2024 and 2025, "Cloud development", "Other tools" and "Developer tools"
+#   Stack Overflow Developer Survey 2024 and 2025, "Cloud platforms"
+#   Stack Overflow Developer Survey 2024 and 2025, "Collaborative work management" and "Communication tools"
+#   Stack Overflow Developer Survey 2024 and 2025, "Databases"
+#   Stack Overflow Developer Survey 2024 and 2025, "Integrated development environment"
+#   Stack Overflow Developer Survey 2024 and 2025, "Other frameworks and libraries"
+#   Stack Overflow Developer Survey 2024 and 2025, "Programming, scripting, and markup languages"
+#   Stack Overflow Developer Survey 2024 and 2025, "Web frameworks and technologies"
+#   npm registry, most-depended-upon and most-downloaded packages; State of JS 2024 libraries
+
+terms:
+  JavaScript:
+    definition: programming language for web pages
+  JS:
+    definition: programming language for web pages, same as JavaScript
+  TypeScript:
+    definition: typed superset of JavaScript
+  TS:
+    definition: typed superset of JavaScript, same as TypeScript
+  Python:
+    definition: general-purpose programming language
+    also_a_word:
+      en: large snake
+      fr: large snake
+  Java:
+    definition: object-oriented programming language for the JVM
+    also_a_word:
+      en: coffee (informal)
+  C#:
+    definition: Microsoft programming language for .NET
+    expect:
+      en: [c sharp]
+  C++:
+    definition: systems programming language
+  Go:
+    definition: Google programming language for servers
+    also_a_word:
+      en: to move; to leave
+  Golang:
+    definition: Google programming language for servers, same as Go
+  Rust:
+    definition: memory-safe systems programming language
+    also_a_word:
+      en: red-brown coating on old iron
+  Kotlin:
+    definition: JVM and Android programming language
+  Swift:
+    definition: Apple programming language for apps
+    also_a_word:
+      en: fast; quick
+  PHP:
+    definition: server-side web scripting language
+  Ruby:
+    definition: dynamic scripting language, used by Rails
+    also_a_word:
+      en: deep red gemstone
+  Dart:
+    definition: programming language behind Flutter
+    also_a_word:
+      en: small pointed missile; to move quickly
+  Scala:
+    definition: JVM functional and object-oriented language
+  Elixir:
+    definition: functional language on the Erlang VM
+    also_a_word:
+      en: magic potion; sweet medicinal drink
+      fr: magic potion; sweet medicinal drink
+  Erlang:
+    definition: concurrent functional programming language
+  Haskell:
+    definition: pure functional programming language
+  Clojure:
+    definition: Lisp dialect for the JVM
+  Lua:
+    definition: lightweight embeddable scripting language
+  Perl:
+    definition: text-processing scripting language
+  Julia:
+    definition: numerical computing programming language
+  Zig:
+    definition: low-level systems programming language
+  OCaml:
+    definition: functional programming language
+    expect:
+      fr: [o camel]
+  F#:
+    definition: functional language for .NET
+    expect:
+      en: [f sharp]
+  Objective-C:
+    definition: older Apple programming language
+  Obj-C:
+    definition: older Apple programming language, same as Objective-C
+  Bash:
+    definition: Unix shell and scripting language
+    also_a_word:
+      en: to hit hard; a big party
+  PowerShell:
+    definition: Microsoft shell and scripting language
+  SQL:
+    definition: query language for relational databases
+  GraphQL:
+    definition: API query language
+  HTML:
+    definition: markup language for web pages
+  CSS:
+    definition: stylesheet language for web pages
+  Sass:
+    definition: CSS preprocessor language
+    also_a_word:
+      en: cheeky talk back
+  SCSS:
+    definition: CSS preprocessor language, same as Sass
+  Solidity:
+    definition: smart contract language for Ethereum
+    also_a_word:
+      en: being firm and strong
+  Fortran:
+    definition: old numerical computing programming language
+  COBOL:
+    definition: legacy business programming language
+    expect:
+      fr: [cobalt]
+  Assembly:
+    definition: low-level machine-code programming language
+    also_a_word:
+      en: group gathered together; putting parts together
+  WebAssembly:
+    definition: binary code format for browsers
+  Wasm:
+    definition: binary code format for browsers, same as WebAssembly
+  Groovy:
+    definition: JVM scripting language
+    also_a_word:
+      en: fashionable; pleasant (old slang)
+  MATLAB:
+    definition: numerical computing environment and language
+  Elm:
+    definition: functional language for web front ends
+    also_a_word:
+      en: tall shade tree
+  Lisp:
+    definition: family of programming languages
+    also_a_word:
+      en: speech habit of slurring s sounds
+  YAML:
+    definition: human-readable configuration file format
+  JSON:
+    definition: data interchange text format
+  TOML:
+    definition: configuration file format
+  Markdown:
+    definition: lightweight text markup format
+    also_a_word:
+      en: reduction in price
+  Nix:
+    definition: declarative package manager and language
+    also_a_word:
+      en: to cancel; nothing (slang)
+  NixOS:
+    definition: declarative package manager and language, same as Nix
+  React:
+    definition: JavaScript UI library
+    also_a_word:
+      en: to respond to something
+  Next.js:
+    definition: React web framework
+    also_a_word:
+      en: coming right after
+  NextJS:
+    definition: React web framework, same as Next.js
+  Vue:
+    definition: JavaScript front-end framework
+    also_a_word:
+      fr: sight; view
+  Vue.js:
+    definition: JavaScript front-end framework, same as Vue
+  Angular:
+    definition: Google TypeScript web framework
+    also_a_word:
+      en: having sharp corners; bony
+  Svelte:
+    definition: compiled JavaScript UI framework
+    also_a_word:
+      en: slim and graceful
+  SvelteKit:
+    definition: application framework for Svelte
+  Nuxt:
+    definition: Vue web framework
+  Remix:
+    definition: React web framework
+    also_a_word:
+      en: new version of a song
+      fr: new version of a song
+  Astro:
+    definition: static-first web framework
+  SolidJS:
+    definition: reactive JavaScript UI library
+    also_a_word:
+      en: firm, not liquid; sturdy
+  Qwik:
+    definition: resumable JavaScript web framework
+    expect:
+      fr: [quick]
+  Express:
+    definition: Node.js web server framework
+    also_a_word:
+      en: to put into words; fast
+      fr: to put into words; fast
+  Express.js:
+    definition: Node.js web server framework, same as Express
+  NestJS:
+    definition: Node.js server framework
+    also_a_word:
+      en: bird's home for eggs
+  Fastify:
+    definition: Node.js web server framework
+  Hono:
+    definition: lightweight JavaScript web framework
+  Django:
+    definition: Python web framework
+  Flask:
+    definition: Python micro web framework
+    also_a_word:
+      en: narrow-necked bottle
+  FastAPI:
+    definition: Python API framework
+  Spring:
+    definition: Java application framework
+    also_a_word:
+      en: season after winter; metal coil
+  Spring Boot:
+    definition: Java application framework, same as Spring
+  Ruby on Rails:
+    definition: Ruby web framework
+    also_a_word:
+      en: bars of a fence; train tracks
+      fr: bars of a fence; train tracks
+  Laravel:
+    definition: PHP web framework
+  Symfony:
+    definition: PHP web framework
+  ASP.NET:
+    definition: Microsoft web framework
+  .NET:
+    definition: Microsoft web framework, same as ASP.NET
+  dotnet:
+    definition: Microsoft web framework, same as ASP.NET
+  Blazor:
+    definition: .NET web UI framework
+  Phoenix:
+    definition: Elixir web framework
+    also_a_word:
+      en: mythical bird reborn from ashes
+      fr: mythical bird reborn from ashes
+  Gin:
+    definition: Go web framework
+    also_a_word:
+      en: clear strong alcoholic drink
+      fr: clear strong alcoholic drink
+  htmx:
+    definition: HTML library for dynamic pages
+  jQuery:
+    definition: JavaScript DOM library
+  Ember:
+    definition: JavaScript web framework
+    also_a_word:
+      en: glowing piece of burning coal
+  Ember.js:
+    definition: JavaScript web framework, same as Ember
+  Gatsby:
+    definition: React static site generator
+  Alpine.js:
+    definition: minimal JavaScript framework for markup
+    also_a_word:
+      en: of high mountains
+      fr: of high mountains
+  Preact:
+    definition: small React alternative
+  WordPress:
+    definition: content management system for websites
+  Drupal:
+    definition: PHP content management system
+  Node.js:
+    definition: JavaScript server runtime
+    also_a_word:
+      en: point where lines meet; small lump
+  Deno:
+    definition: JavaScript and TypeScript runtime
+    expect:
+      en: [dino]
+  Bun:
+    definition: JavaScript runtime and toolkit
+    also_a_word:
+      en: small round bread roll; hair knot
+  React Native:
+    definition: React framework for mobile apps
+  Flutter:
+    definition: Google cross-platform UI toolkit
+    also_a_word:
+      en: to flap wings quickly
+  Electron:
+    definition: framework for desktop apps with web tech
+    also_a_word:
+      en: tiny charged particle in atoms
+      fr: tiny charged particle in atoms
+  Tauri:
+    definition: framework for desktop apps with Rust
+    expect:
+      en: [tory]
+  Ionic:
+    definition: mobile app framework using web tech
+    also_a_word:
+      en: of ions; a Greek column style
+  Capacitor:
+    definition: native runtime for web apps
+    also_a_word:
+      en: part that stores electric charge
+  SwiftUI:
+    definition: Apple declarative UI framework
+  Jetpack Compose:
+    definition: Android declarative UI toolkit
+    also_a_word:
+      en: to write or create; to make up
+      fr: to make up; to write music
+  Expo:
+    definition: toolchain for React Native apps
+    also_a_word:
+      en: large public exhibition
+      fr: large public exhibition
+  Pandas:
+    definition: Python data analysis library
+    also_a_word:
+      en: black and white bears
+      fr: black and white bears
+  NumPy:
+    definition: Python numerical array library
+  SciPy:
+    definition: Python scientific computing library
+  scikit-learn:
+    definition: Python machine learning library
+  sklearn:
+    definition: Python machine learning library, same as scikit-learn
+  Matplotlib:
+    definition: Python plotting library
+  PyTorch:
+    definition: deep learning framework
+    also_a_word:
+      en: flaming light; flashlight
+  TensorFlow:
+    definition: Google machine learning framework
+  Keras:
+    definition: deep learning API
+  JAX:
+    definition: Google numerical computing library
+  Hugging Face Transformers:
+    definition: library of pretrained ML models
+    also_a_word:
+      en: devices that change voltage
+  LangChain:
+    definition: framework for LLM applications
+  LlamaIndex:
+    definition: data framework for LLM applications
+  LangGraph:
+    definition: framework for LLM agent workflows
+  OpenCV:
+    definition: computer vision library
+  Polars:
+    definition: fast DataFrame library
+    also_a_word:
+      en: of the far north or south
+      fr: crime novels
+  Celery:
+    definition: Python task queue
+    also_a_word:
+      en: crunchy green stalk vegetable
+  Pydantic:
+    definition: Python data validation library
+  SQLAlchemy:
+    definition: Python SQL toolkit and ORM
+  Apache Spark:
+    definition: distributed data processing engine
+    also_a_word:
+      en: tiny glowing particle; trigger
+  PySpark:
+    definition: distributed data processing engine, same as Apache Spark
+  Hadoop:
+    definition: distributed storage and processing framework
+  Apache Kafka:
+    definition: distributed event streaming platform
+  Kafka:
+    definition: distributed event streaming platform, same as Apache Kafka
+  RabbitMQ:
+    definition: open-source message broker
+  Unity:
+    definition: cross-platform game engine
+    also_a_word:
+      en: being united; oneness
+  Unreal Engine:
+    definition: 3D game engine
+    also_a_word:
+      en: not real; hard to believe
+  Godot:
+    definition: open-source game engine
+  gRPC:
+    definition: remote procedure call framework
+  tRPC:
+    definition: typed API library for TypeScript
+  Socket.IO:
+    definition: real-time web socket library
+  Three.js:
+    definition: JavaScript 3D graphics library
+    expect:
+      en: [3js]
+  D3:
+    definition: JavaScript data visualization library
+  D3.js:
+    definition: JavaScript data visualization library, same as D3
+  Chart.js:
+    definition: JavaScript charting library
+  Lodash:
+    definition: JavaScript utility library
+  Axios:
+    definition: JavaScript HTTP client
+  RxJS:
+    definition: reactive programming library for JavaScript
+  Redux:
+    definition: JavaScript state management library
+    also_a_word:
+      en: brought back
+  Zustand:
+    definition: React state management library
+    expect:
+      en: [zoostand]
+  Jotai:
+    definition: React atomic state library
+    expect:
+      en: [joe tai]
+  TanStack Query:
+    definition: data fetching library for web apps
+  React Query:
+    definition: data fetching library for web apps, same as TanStack Query
+  TanStack:
+    definition: data fetching library for web apps, same as TanStack Query
+  React Router:
+    definition: routing library for React
+  React Hook Form:
+    definition: form library for React
+  Tailwind CSS:
+    definition: utility-first CSS framework
+    also_a_word:
+      en: wind blowing from behind
+  Tailwind:
+    definition: utility-first CSS framework, same as Tailwind CSS
+  Bootstrap:
+    definition: CSS and component framework
+    also_a_word:
+      en: to start with little outside help
+  shadcn/ui:
+    definition: React component collection
+  shadcn:
+    definition: React component collection, same as shadcn/ui
+  Material UI:
+    definition: React component library
+  MUI:
+    definition: React component library, same as Material UI
+  Chakra UI:
+    definition: React component library
+    also_a_word:
+      en: energy centre of the body
+      fr: energy centre of the body
+  Radix:
+    definition: unstyled React UI primitives
+  Framer Motion:
+    definition: React animation library
+    also_a_word:
+      en: movement; a formal proposal
+      fr: formal proposal in a meeting
+  Zod:
+    definition: TypeScript schema validation library
+  Prisma:
+    definition: TypeScript database ORM
+  Drizzle:
+    definition: TypeScript SQL ORM
+    also_a_word:
+      en: light fine rain
+  TypeORM:
+    definition: TypeScript object-relational mapper library
+  Sequelize:
+    definition: Node.js SQL ORM
+    expect:
+      en: [sqlise]
+  Mongoose:
+    definition: MongoDB library for Node.js
+    also_a_word:
+      en: small snake-hunting mammal
+  Jest:
+    definition: JavaScript test runner
+    also_a_word:
+      en: joke; to joke
+  Vitest:
+    definition: Vite-based JavaScript test runner
+    expect:
+      en: [vtest]
+  Mocha:
+    definition: JavaScript test framework
+    also_a_word:
+      en: coffee with chocolate
+      fr: coffee; coffee-flavoured cake
+  Cypress:
+    definition: end-to-end web testing tool
+    also_a_word:
+      en: tall evergreen tree
+  Playwright:
+    definition: browser automation and testing tool
+    also_a_word:
+      en: person who writes plays
+  Puppeteer:
+    definition: headless Chrome automation library
+    also_a_word:
+      en: person who works puppets
+  Selenium:
+    definition: browser automation tool
+    also_a_word:
+      en: chemical element in trace amounts
+      fr: chemical element in trace amounts
+  pytest:
+    definition: Python testing framework
+  JUnit:
+    definition: Java testing framework
+  Storybook:
+    definition: UI component workshop tool
+    also_a_word:
+      en: book of tales for children
+  ESLint:
+    definition: JavaScript code linter
+  Prettier:
+    definition: opinionated code formatter tool
+    also_a_word:
+      en: more pretty
+  Biome:
+    definition: JavaScript linter and formatter
+    also_a_word:
+      en: large natural region of plants and animals
+  Babel:
+    definition: JavaScript syntax compiler tool
+    also_a_word:
+      en: confused mix of voices
+  Webpack:
+    definition: JavaScript module bundler
+  Vite:
+    definition: front-end build tool
+    also_a_word:
+      fr: quickly
+  Rollup:
+    definition: JavaScript module bundler
+    also_a_word:
+      en: something rolled up
+  esbuild:
+    definition: fast JavaScript bundler
+  Turbopack:
+    definition: Rust-based JavaScript bundler
+  Turborepo:
+    definition: monorepo build system
+  SWC:
+    definition: Rust-based JavaScript compiler
+  date-fns:
+    definition: JavaScript date utility library
+  Moment.js:
+    definition: JavaScript date library
+    also_a_word:
+      en: very short time
+      fr: very short time
+  Pinia:
+    definition: Vue state management library
+  Auth.js:
+    definition: authentication library for web apps
+  NextAuth:
+    definition: authentication library for web apps, same as Auth.js
+  Passport.js:
+    definition: Node.js authentication middleware
+    also_a_word:
+      en: travel identity document
+  Better Auth:
+    definition: TypeScript authentication library
+  Apollo:
+    definition: GraphQL client and server toolkit
+  Nx:
+    definition: monorepo build system
+  pnpm:
+    definition: JavaScript package manager
+  Yarn:
+    definition: JavaScript package manager
+    also_a_word:
+      en: spun thread; a long tale
+  npm:
+    definition: Node.js package manager
+  pip:
+    definition: Python package installer
+    also_a_word:
+      en: small seed; dot on dice
+  Poetry:
+    definition: Python dependency manager
+    also_a_word:
+      en: verse; writing in verse
+  uv:
+    definition: fast Python package manager
+  Conda:
+    definition: Python environment and package manager
+  Cargo:
+    definition: Rust package manager
+    also_a_word:
+      en: goods carried by ship
+      fr: goods carried by ship
+  Maven:
+    definition: Java build tool
+    also_a_word:
+      en: expert; connoisseur
+  Gradle:
+    definition: JVM build automation tool
+  CMake:
+    definition: C++ build system generator
+  Bazel:
+    definition: Google build system
+    expect:
+      en: [basil]
+  Homebrew:
+    definition: macOS package manager
+    also_a_word:
+      en: beer made at home
+  CocoaPods:
+    definition: Swift dependency manager
+    expect:
+      en: [cocopods]
+  PostgreSQL:
+    definition: open-source relational database
+  Postgres:
+    definition: open-source relational database, same as PostgreSQL
+  MySQL:
+    definition: open-source relational database
+  SQLite:
+    definition: embedded SQL database
+  MongoDB:
+    definition: NoSQL document database
+  Mongo:
+    definition: NoSQL document database, same as MongoDB
+  Redis:
+    definition: in-memory key-value store
+  MariaDB:
+    definition: MySQL-compatible relational database
+  SQL Server:
+    definition: Microsoft relational database
+  MSSQL:
+    definition: Microsoft relational database, same as SQL Server
+  Oracle Database:
+    definition: enterprise relational database
+    also_a_word:
+      en: source of wise prophecy
+      fr: source of wise prophecy
+  Cassandra:
+    definition: distributed wide-column database
+  Elasticsearch:
+    definition: search and analytics engine
+    also_a_word:
+      en: stretchy; able to spring back
+      fr: stretchy; rubber band
+  OpenSearch:
+    definition: Elasticsearch fork for search
+  DynamoDB:
+    definition: AWS NoSQL database
+    also_a_word:
+      en: machine that makes electricity
+      fr: machine that makes electricity
+  Firestore:
+    definition: Google cloud document database
+  Firebase:
+    definition: Google app backend platform
+  Neo4j:
+    definition: graph database for connected data
+    expect:
+      en: [neo four j]
+  ClickHouse:
+    definition: analytics column-oriented database
+  InfluxDB:
+    definition: time series database
+  TimescaleDB:
+    definition: time series database on PostgreSQL
+  Timescale:
+    definition: time series database on PostgreSQL, same as TimescaleDB
+  Cosmos DB:
+    definition: Azure globally distributed database
+  DuckDB:
+    definition: embedded analytics SQL database
+  Valkey:
+    definition: open-source Redis fork
+    expect:
+      en: [valky]
+      fr: [valkyrie]
+  Memcached:
+    definition: in-memory caching system
+    expect:
+      en: [memcachd]
+  etcd:
+    definition: distributed key-value store
+  CockroachDB:
+    definition: distributed SQL database
+  BigQuery:
+    definition: Google data warehouse
+  Snowflake:
+    definition: cloud data warehouse
+    also_a_word:
+      en: single flake of snow
+  Databricks:
+    definition: data and AI analytics platform
+  Supabase:
+    definition: open-source Postgres backend platform
+    expect:
+      en: [superbase]
+  Neon:
+    definition: serverless Postgres database
+    also_a_word:
+      en: bright glowing gas light
+      fr: bright glowing gas light
+  PlanetScale:
+    definition: managed MySQL database platform
+  Turso:
+    definition: hosted SQLite database platform
+    expect:
+      en: [terso]
+  Convex:
+    definition: reactive backend platform
+    also_a_word:
+      en: curving outward
+      fr: curving outward
+  Pinecone:
+    definition: vector database service
+    also_a_word:
+      en: seed cone of a pine tree
+  Weaviate:
+    definition: open-source vector database
+  Qdrant:
+    definition: open-source vector database
+    expect:
+      en: [quadrant]
+  Chroma:
+    definition: open-source vector database
+    also_a_word:
+      en: colour intensity; purity of colour
+  pgvector:
+    definition: PostgreSQL vector search extension
+  Upstash:
+    definition: serverless Redis and Kafka service
+  PocketBase:
+    definition: open-source backend in one file
+  Appwrite:
+    definition: open-source backend platform
+  AWS:
+    definition: Amazon cloud platform
+  Amazon Web Services:
+    definition: Amazon cloud platform, same as AWS
+  Microsoft Azure:
+    definition: Microsoft cloud platform
+    also_a_word:
+      en: bright sky blue
+      fr: sky blue
+  Google Cloud:
+    definition: Google cloud platform
+  GCP:
+    definition: Google cloud platform, same as Google Cloud
+  Vercel:
+    definition: hosting platform for web apps
+    expect:
+      en: [versal]
+  Netlify:
+    definition: hosting platform for web sites
+  Heroku:
+    definition: cloud platform for hosting apps
+    expect:
+      en: [hiroku]
+  Cloudflare:
+    definition: CDN and web security platform
+    expect:
+      fr: [crowdflare]
+  Cloudflare Workers:
+    definition: serverless edge functions platform
+    also_a_word:
+      en: people who do jobs
+  DigitalOcean:
+    definition: cloud hosting provider
+  Fly.io:
+    definition: platform for running apps near users
+  Railway:
+    definition: app hosting and deployment platform
+    also_a_word:
+      en: track for trains
+  Render:
+    definition: cloud hosting platform for apps
+    also_a_word:
+      en: to make or give; to display
+  Linode:
+    definition: cloud hosting provider
+  Hetzner:
+    definition: European server hosting provider
+  OVHcloud:
+    definition: European cloud hosting provider
+  OVH:
+    definition: European cloud hosting provider, same as OVHcloud
+  Scaleway:
+    definition: European cloud provider
+  AWS Lambda:
+    definition: serverless function service
+    also_a_word:
+      en: Greek letter l
+      fr: Greek letter; ordinary average person
+  Amazon S3:
+    definition: object storage service
+  S3:
+    definition: object storage service, same as Amazon S3
+  Amazon EC2:
+    definition: virtual server service
+  EC2:
+    definition: virtual server service, same as Amazon EC2
+  CloudFront:
+    definition: AWS content delivery network
+  Amazon SQS:
+    definition: message queue service
+  SQS:
+    definition: message queue service, same as Amazon SQS
+  Amazon EKS:
+    definition: managed Kubernetes service on AWS
+  EKS:
+    definition: managed Kubernetes service on AWS, same as Amazon EKS
+  Google Kubernetes Engine:
+    definition: managed Kubernetes service on Google Cloud
+  GKE:
+    definition: managed Kubernetes service on Google Cloud, same as Google Kubernetes Engine
+  Cloud Run:
+    definition: Google serverless container service
+  App Engine:
+    definition: Google app hosting platform
+  Azure Functions:
+    definition: Microsoft serverless function service
+  Coolify:
+    definition: self-hosted app deployment platform
+  Git:
+    definition: version control system
+    also_a_word:
+      en: annoying person (British slang)
+  Docker:
+    definition: container platform for packaging apps
+    also_a_word:
+      en: dock worker; port labourer
+  Docker Compose:
+    definition: multi-container Docker tool
+  Kubernetes:
+    definition: container orchestration system
+  k8s:
+    definition: container orchestration system, same as Kubernetes
+  kube:
+    definition: container orchestration system, same as Kubernetes
+  Helm:
+    definition: Kubernetes package manager
+    also_a_word:
+      en: steering wheel of a ship
+  Terraform:
+    definition: infrastructure as code tool
+  OpenTofu:
+    definition: open-source Terraform fork
+  Pulumi:
+    definition: infrastructure as code tool
+    expect:
+      en: [palumi]
+      fr: [pullumi]
+  Ansible:
+    definition: IT automation tool
+  Chef:
+    definition: configuration management tool
+    also_a_word:
+      en: head cook; boss
+      fr: head cook; boss
+  Puppet:
+    definition: configuration management tool
+    also_a_word:
+      en: doll moved by strings
+  Vagrant:
+    definition: virtual machine environment tool
+    also_a_word:
+      en: homeless wanderer
+  Nginx:
+    definition: web server and reverse proxy
+    expect:
+      en: [engine x]
+  Apache HTTP Server:
+    definition: open-source web server
+  Caddy:
+    definition: web server with automatic HTTPS
+    also_a_word:
+      en: tea box; golf club carrier
+      fr: shopping trolley
+  Traefik:
+    definition: reverse proxy and load balancer
+  Envoy:
+    definition: proxy for service networking
+    also_a_word:
+      en: messenger sent on a mission
+      fr: sent; envoy
+  Istio:
+    definition: Kubernetes service mesh
+  Consul:
+    definition: service discovery and networking tool
+    also_a_word:
+      en: official representing a country abroad
+      fr: official representing a country abroad
+  Vault:
+    definition: secrets management tool
+    also_a_word:
+      en: arched ceiling; secure room; to leap
+  Nomad:
+    definition: workload scheduler and orchestrator
+    also_a_word:
+      en: person who wanders without a home
+      fr: person who wanders without a home
+  Podman:
+    definition: daemonless container engine
+  Minikube:
+    definition: local Kubernetes cluster tool
+  k3s:
+    definition: lightweight Kubernetes distribution
+    expect:
+      en: [k three s]
+  Rancher:
+    definition: Kubernetes management platform
+    also_a_word:
+      en: person who runs a cattle farm
+  OpenShift:
+    definition: Red Hat Kubernetes platform
+  Argo CD:
+    definition: Kubernetes GitOps deployment tool
+  Flux:
+    definition: Kubernetes GitOps tool
+    also_a_word:
+      en: constant flow or change
+      fr: constant flow or change
+  Jenkins:
+    definition: CI automation server
+  GitHub Actions:
+    definition: CI and automation service
+  GitLab CI:
+    definition: continuous integration service
+  CircleCI:
+    definition: continuous integration service
+  Dependabot:
+    definition: automatic dependency update bot
+  Renovate:
+    definition: automatic dependency update bot
+    also_a_word:
+      en: to repair and refresh a building
+  SonarQube:
+    definition: code quality analysis tool
+    expect:
+      en: [sonar cube]
+  Snyk:
+    definition: security vulnerability scanner
+    expect:
+      en: [sneak]
+  Prometheus:
+    definition: metrics monitoring system
+  Grafana:
+    definition: metrics dashboard tool
+  Datadog:
+    definition: monitoring and observability platform
+  New Relic:
+    definition: application monitoring platform
+  Sentry:
+    definition: error tracking service
+    also_a_word:
+      en: guard standing watch
+  Honeycomb:
+    definition: observability platform for tracing
+    also_a_word:
+      en: wax cells made by bees
+  OpenTelemetry:
+    definition: observability instrumentation standard
+  OTel:
+    definition: observability instrumentation standard, same as OpenTelemetry
+  Jaeger:
+    definition: distributed tracing tool
+    expect:
+      en: [jager]
+  Kibana:
+    definition: Elasticsearch dashboard and search UI
+  Splunk:
+    definition: log search and analytics platform
+  PagerDuty:
+    definition: incident alerting and on-call service
+  Wireshark:
+    definition: network packet analyzer
+  ngrok:
+    definition: tool to expose local servers
+    expect:
+      en: [engroc]
+  Postman:
+    definition: API testing tool
+    also_a_word:
+      en: person who delivers mail
+  Insomnia:
+    definition: API client tool
+    also_a_word:
+      en: inability to sleep
+  Swagger:
+    definition: API documentation tooling
+    also_a_word:
+      en: confident proud walk
+  OpenAPI:
+    definition: API documentation tooling, same as Swagger
+  curl:
+    definition: command-line HTTP client
+    also_a_word:
+      en: to twist into a spiral; lock of hair
+  jq:
+    definition: command-line JSON processor
+  ripgrep:
+    definition: fast command-line text search tool
+  fzf:
+    definition: command-line fuzzy finder
+    expect:
+      en: [fcf]
+  tmux:
+    definition: terminal multiplexer for sessions
+  Zsh:
+    definition: Unix shell, macOS default
+    expect:
+      en: [z shell]
+      fr: [z shell]
+  Make:
+    definition: build automation tool
+    also_a_word:
+      en: to build or create
+  Makefile:
+    definition: build automation tool, same as Make
+  Airflow:
+    definition: workflow orchestration platform
+    also_a_word:
+      en: movement of air
+  dbt:
+    definition: data transformation tool for SQL
+  Apache Flink:
+    definition: stream processing framework
+  Flink:
+    definition: stream processing framework, same as Apache Flink
+  Temporal:
+    definition: durable workflow orchestration platform
+    also_a_word:
+      en: relating to time
+  NATS:
+    definition: lightweight messaging system
+  Jupyter:
+    definition: interactive notebook environment
+    expect:
+      en: [jupiter]
+  Jupyter Notebook:
+    definition: interactive notebook environment, same as Jupyter
+  Google Colab:
+    definition: hosted Jupyter notebook service
+    expect:
+      en: [google collab]
+  Colab:
+    definition: hosted Jupyter notebook service, same as Google Colab
+  Kaggle:
+    definition: data science competition platform
+  MLflow:
+    definition: machine learning lifecycle tool
+  Weights & Biases:
+    definition: ML experiment tracking platform
+    also_a_word:
+      en: heavy loads; unfair leanings
+  W&B:
+    definition: ML experiment tracking platform, same as Weights & Biases
+  wandb:
+    definition: ML experiment tracking platform, same as Weights & Biases
+  Ray:
+    definition: distributed Python computing framework
+    also_a_word:
+      en: narrow beam of light; flat fish
+  Docker Hub:
+    definition: container image registry
+  Stack Overflow:
+    definition: programming question and answer site
+  Visual Studio Code:
+    definition: Microsoft code editor
+  VS Code:
+    definition: Microsoft code editor, same as Visual Studio Code
+  VSCode:
+    definition: Microsoft code editor, same as Visual Studio Code
+  Visual Studio:
+    definition: Microsoft IDE for Windows
+  IntelliJ IDEA:
+    definition: JetBrains Java IDE
+  IntelliJ:
+    definition: JetBrains Java IDE, same as IntelliJ IDEA
+  PyCharm:
+    definition: JetBrains Python IDE
+  WebStorm:
+    definition: JetBrains JavaScript IDE
+  Android Studio:
+    definition: Android app IDE
+  Xcode:
+    definition: Apple IDE for app development
+  Vim:
+    definition: terminal text editor
+    also_a_word:
+      en: energy and enthusiasm
+  Neovim:
+    definition: Vim-based terminal text editor
+  Emacs:
+    definition: extensible text editor
+  Sublime Text:
+    definition: fast code editor
+    also_a_word:
+      en: awe-inspiring; of great beauty
+      fr: awe-inspiring; of great beauty
+  Cursor:
+    definition: AI code editor
+    also_a_word:
+      en: blinking marker on a screen
+  Zed:
+    definition: fast code editor
+  Eclipse:
+    definition: Java IDE and platform
+    also_a_word:
+      en: sun or moon blocked from view
+      fr: sun or moon blocked from view
+  Notepad++:
+    definition: Windows code editor
+    expect:
+      en: [notepad plus plus]
+  GoLand:
+    definition: JetBrains Go IDE
+  Windsurf:
+    definition: AI code editor
+    also_a_word:
+      en: to sail on a board with a sail
+  Warp:
+    definition: terminal app with AI features
+    also_a_word:
+      en: to bend out of shape
+  iTerm2:
+    definition: macOS terminal app
+  iTerm:
+    definition: macOS terminal app, same as iTerm2
+  Ghostty:
+    definition: GPU-accelerated terminal emulator
+    expect:
+      en: [ghosty]
+      fr: [ghosty]
+  Raycast:
+    definition: macOS launcher app
+  GitHub Codespaces:
+    definition: cloud development environments
+  Codespaces:
+    definition: cloud development environments, same as GitHub Codespaces
+  Replit:
+    definition: online IDE and hosting platform
+  CodeSandbox:
+    definition: online code editor and sandbox
+  StackBlitz:
+    definition: browser-based code editor
+  GitHub:
+    definition: code hosting platform
+  GitLab:
+    definition: code hosting and DevOps platform
+  Bitbucket:
+    definition: Atlassian code hosting service
+  Jira:
+    definition: issue tracker from Atlassian
+  Confluence:
+    definition: Atlassian team wiki
+    also_a_word:
+      en: place where rivers join
+      fr: place where rivers join
+  Trello:
+    definition: kanban board tool
+  Asana:
+    definition: work management tool
+    also_a_word:
+      en: yoga posture
+      fr: yoga posture
+  Notion:
+    definition: notes and docs workspace app
+    also_a_word:
+      en: idea or belief
+      fr: idea or belief
+  Linear:
+    definition: issue tracker for software teams
+    also_a_word:
+      en: in a straight line
+  Slack:
+    definition: team chat app
+    also_a_word:
+      en: loose; time with nothing to do
+  Discord:
+    definition: chat app for communities
+    also_a_word:
+      en: disagreement; harsh clash
+  Microsoft Teams:
+    definition: team chat and meetings app
+    also_a_word:
+      en: groups working together
+  Zoom:
+    definition: video meeting app
+    also_a_word:
+      en: to move fast; to enlarge a view
+      fr: to move fast; to enlarge a view
+  Google Meet:
+    definition: video meeting app
+    also_a_word:
+      en: to come together with
+  Miro:
+    definition: online whiteboard tool
+  Figma:
+    definition: collaborative UI design tool
+  Sketch:
+    definition: macOS UI design tool
+    also_a_word:
+      en: quick rough drawing
+      fr: quick rough drawing
+  Loom:
+    definition: screen recording and video messaging tool
+    also_a_word:
+      en: machine for weaving; to appear threateningly
+  ClickUp:
+    definition: project management tool
+  Airtable:
+    definition: spreadsheet-style database app
+  Obsidian:
+    definition: markdown note-taking app
+    also_a_word:
+      en: black volcanic glass
+  Basecamp:
+    definition: project management tool
+    also_a_word:
+      en: starting camp for a climb
+  Monday.com:
+    definition: work management platform
+  Excalidraw:
+    definition: hand-drawn style whiteboard tool
+  Lucidchart:
+    definition: online diagramming tool
+  Calendly:
+    definition: meeting scheduling tool
+    expect:
+      en: [callendly]
+  ChatGPT:
+    definition: OpenAI AI chatbot
+  GitHub Copilot:
+    definition: AI coding assistant
+    also_a_word:
+      en: second pilot of a plane
+      fr: second pilot of a plane
+  Claude:
+    definition: Anthropic AI assistant
+  Claude Code:
+    definition: Anthropic AI coding agent
+    expect:
+      en: [clawed code]
+  Gemini:
+    definition: Google AI model
+  OpenAI:
+    definition: AI company behind ChatGPT
+  Anthropic:
+    definition: AI company behind Claude
+  Mistral:
+    definition: French AI model company
+    also_a_word:
+      en: cold strong wind in southern France
+      fr: cold strong wind in southern France
+  Mistral AI:
+    definition: French AI model company, same as Mistral
+  Llama:
+    definition: Meta open-weight language model
+    also_a_word:
+      en: woolly South American animal
+      fr: woolly South American animal; Tibetan monk
+    expect:
+      en: [lama]
+  Ollama:
+    definition: tool for running local LLMs
+    expect:
+      en: [olama]
+      fr: [olama]
+  Perplexity:
+    definition: AI search engine
+    also_a_word:
+      en: confused state; puzzlement
+  Midjourney:
+    definition: AI image generator
+  Stable Diffusion:
+    definition: open image generation model
+  Hugging Face:
+    definition: machine learning model hub
+  LM Studio:
+    definition: desktop app for local LLMs
+  vLLM:
+    definition: LLM inference server
+    expect:
+      en: [vlm]
+  llama.cpp:
+    definition: C++ local LLM inference engine
+    expect:
+      en: [lama cpp]
+  Codex:
+    definition: OpenAI coding agent
+    also_a_word:
+      en: ancient handwritten book
+      fr: ancient handwritten book
+    expect:
+      en: [codecs]
+  Cline:
+    definition: AI coding agent for VS Code
+  Aider:
+    definition: terminal AI pair programming tool
+    also_a_word:
+      fr: to help
+    expect:
+      en: [ader]
+  Bolt:
+    definition: AI web app builder
+    also_a_word:
+      en: metal fastening pin; to run off
+  Lovable:
+    definition: AI web app builder
+    also_a_word:
+      en: easy to love
+  v0:
+    definition: Vercel AI UI generator
+  DeepSeek:
+    definition: Chinese AI model company
+  Qwen:
+    definition: Alibaba open language model family
+  Groq:
+    definition: fast AI inference provider
+    expect:
+      en: [grok]
+  Together AI:
+    definition: open model inference platform
+  Cohere:
+    definition: enterprise language model company
+    also_a_word:
+      en: to stick together as a whole
+  Replicate:
+    definition: platform for running ML models
+    also_a_word:
+      en: to copy exactly
+  LangSmith:
+    definition: LLM tracing and evaluation platform
+  Whisper:
+    definition: OpenAI speech recognition model
+    also_a_word:
+      en: to speak very softly
+  CUDA:
+    definition: Nvidia GPU computing platform
+  MLX:
+    definition: Apple machine learning framework
+  Core ML:
+    definition: Apple on-device machine learning framework
+  CoreML:
+    definition: Apple on-device machine learning framework, same as Core ML
+  ONNX:
+    definition: machine learning model exchange format
+    expect:
+      en: [onyx]
+  Vercel AI SDK:
+    definition: TypeScript toolkit for AI apps
+    expect:
+      en: [versal aisdk]
+  AI SDK:
+    definition: TypeScript toolkit for AI apps, same as Vercel AI SDK
+  OpenRouter:
+    definition: unified API for many LLMs
+  Pydantic AI:
+    definition: Python agent framework
+  CrewAI:
+    definition: multi-agent AI framework
+  AutoGen:
+    definition: Microsoft multi-agent AI framework
+  MCP:
+    definition: Model Context Protocol for AI tools
+  Stripe:
+    definition: online payments platform
+    also_a_word:
+      en: a long narrow band of colour
+  Twilio:
+    definition: messaging and voice API platform
+  SendGrid:
+    definition: email delivery service
+  Mailgun:
+    definition: email delivery API service
+  Postmark:
+    definition: transactional email service
+    also_a_word:
+      en: official mark stamped on mail
+  Resend:
+    definition: email API for developers
+    also_a_word:
+      en: to send again
+  Algolia:
+    definition: hosted search API service
+  Auth0:
+    definition: authentication and identity service
+    expect:
+      en: [auth zero]
+  Okta:
+    definition: identity and access management service
+  Clerk:
+    definition: authentication and user management service
+    also_a_word:
+      en: office worker who keeps records
+  PostHog:
+    definition: product analytics platform
+  Mixpanel:
+    definition: product analytics platform
+  Amplitude:
+    definition: product analytics platform
+    also_a_word:
+      en: size of a wave swing; breadth
+      fr: size of a wave swing; breadth
+  Segment:
+    definition: customer data pipeline platform
+    also_a_word:
+      en: part cut off from a whole
+      fr: part cut off from a whole
+  LaunchDarkly:
+    definition: feature flag service
+  Contentful:
+    definition: headless content management system
+  Sanity:
+    definition: headless content management system
+    also_a_word:
+      en: healthy state of mind
+  Strapi:
+    definition: headless content management system
+    expect:
+      en: [strappy]
+      fr: [strappy]
+  Ghost:
+    definition: publishing and newsletter platform
+    also_a_word:
+      en: spirit of a dead person
+  Webflow:
+    definition: visual website builder
+  Shopify:
+    definition: e-commerce store platform
+  Zapier:
+    definition: app automation service
+  n8n:
+    definition: workflow automation tool
+  Retool:
+    definition: internal tools builder
+    also_a_word:
+      en: to re-equip a factory
+  Cloudinary:
+    definition: image and video hosting service
+    expect:
+      en: [cludinary]
+  Mapbox:
+    definition: maps and location API platform
+  Plaid:
+    definition: bank account connection API
+    also_a_word:
+      en: tartan cloth pattern
+      fr: tartan cloth pattern
+  Paddle:
+    definition: payments service; also an ML framework
+    also_a_word:
+      en: short oar; to move a boat with an oar
+      fr: stand-up board sport with a paddle
+  Lemon Squeezy:
+    definition: payments platform for software sellers
+  Intercom:
+    definition: customer messaging platform
+    also_a_word:
+      en: two-way speaker system in a building
+  Zendesk:
+    definition: customer support software
+  HubSpot:
+    definition: CRM and marketing platform
+  Salesforce:
+    definition: customer relationship management platform
+  Brevo:
+    definition: email marketing platform
+  Inngest:
+    definition: background jobs and workflow platform
+  Trigger.dev:
+    definition: background jobs platform
+  Pusher:
+    definition: real-time messaging API service
+    also_a_word:
+      en: person or thing that pushes
+  Linux:
+    definition: open-source operating system kernel
+  Ubuntu:
+    definition: popular Linux distribution
+  Debian:
+    definition: stable Linux distribution
+  Fedora:
+    definition: Red Hat Linux distribution
+    also_a_word:
+      en: soft brimmed felt hat
+      fr: soft brimmed felt hat
+  Arch Linux:
+    definition: rolling-release Linux distribution
+    also_a_word:
+      en: curved structure over an opening
+  Alpine Linux:
+    definition: small Linux distribution
+  macOS:
+    definition: Apple desktop operating system
+  Windows:
+    definition: Microsoft operating system
+    also_a_word:
+      en: glass openings in walls
+  WSL:
+    definition: Windows Subsystem for Linux
+  iOS:
+    definition: Apple mobile operating system
+  Android:
+    definition: Google mobile operating system
+    also_a_word:
+      en: robot that looks human
+      fr: robot that looks human
+  Raspberry Pi:
+    definition: small single-board computer
+  Arduino:
+    definition: microcontroller board platform
+  Microsoft:
+    definition: software company behind Windows
+  Google:
+    definition: search and cloud company
+    also_a_word:
+      en: to search the web
+  Apple:
+    definition: maker of Mac and iPhone
+    also_a_word:
+      en: round crunchy fruit
+  Amazon:
+    definition: e-commerce and AWS company
+  Meta:
+    definition: company behind Facebook and Llama
+    also_a_word:
+      en: about itself; self-referential
+      fr: prefix meaning beyond
+  Netflix:
+    definition: streaming service and tech company
+  Atlassian:
+    definition: company behind Jira
+  JetBrains:
+    definition: maker of IntelliJ and PyCharm
+  HashiCorp:
+    definition: company behind Terraform
+  Red Hat:
+    definition: enterprise Linux company
+  Canonical:
+    definition: company behind Ubuntu
+    also_a_word:
+      en: accepted as standard or official
+  Mozilla:
+    definition: company behind Firefox
+  Firefox:
+    definition: Mozilla web browser
+  Google Chrome:
+    definition: Google web browser
+    also_a_word:
+      en: shiny metal plating
+      fr: shiny metal plating
+  Safari:
+    definition: Apple web browser
+    also_a_word:
+      en: wildlife-viewing trip in Africa
+      fr: wildlife-viewing trip in Africa
+  Chromium:
+    definition: open-source browser project
+    also_a_word:
+      en: hard grey metal element
+  Brave:
+    definition: privacy-focused web browser
+    also_a_word:
+      en: ready to face danger
+      fr: ready to face danger
+  Arc:
+    definition: web browser by The Browser Company
+    also_a_word:
+      en: curved line; bow shape
+      fr: curved line; bow shape
+  Nvidia:
+    definition: GPU maker, behind CUDA
+  AMD:
+    definition: processor and GPU maker
+  Intel:
+    definition: x86 processor and chip maker
+    also_a_word:
+      en: secret information gathered
+  Arm:
+    definition: processor architecture company
+    also_a_word:
+      en: limb from shoulder to hand
+  IBM:
+    definition: enterprise computing company

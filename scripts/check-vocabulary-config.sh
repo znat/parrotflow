@@ -473,6 +473,18 @@ got="$(say 'terms:
   Zod:')"
 rejects "no also_a_word: says nothing"   "$got" "also"
 
+# --- the developer pack -------------------------------------------------------
+# built-in/vocabulary/developer.yaml loads whole, every term with a
+# definition, and nothing refused.
+pack="$ROOT/built-in/vocabulary/developer.yaml"
+n="$(grep -cE '^  [^ #]' "$pack")"
+got="$(say "$(cat "$pack")")"
+wants "every pack term loads"            "$got" "$n terms in vocabulary.yaml"
+wants "each with a definition"           "$got" ", $n with a definition"
+rejects "with no expect: refused"        "$got" "\`expect:\`"
+rejects "no definition: refused"         "$got" "\`definition:\`"
+rejects "and no also_a_word: refused"    "$got" "\`also_a_word:\`"
+
 # Without the judge an expected spelling opens a place and writes nothing.
 cat > "$WORK/expected.yaml" <<'YAML'
 languages: [en]
