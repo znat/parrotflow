@@ -260,9 +260,9 @@ terms:
   ASP.NET:
     definition: Microsoft web framework
   .NET:
-    definition: Microsoft web framework, same as ASP.NET
+    definition: Microsoft development platform behind ASP.NET
   dotnet:
-    definition: Microsoft web framework, same as ASP.NET
+    definition: "Microsoft development platform, same as .NET"
   Blazor:
     definition: .NET web UI framework
   Phoenix:

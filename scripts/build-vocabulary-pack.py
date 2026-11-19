@@ -189,8 +189,11 @@ def refused_by(app: str, text: str, names: list[str]) -> tuple[list[tuple[str, s
     with tempfile.TemporaryDirectory() as cfg:
         Path(cfg, 'config.yaml').write_text('transcription:\n  languages: [en, fr]\n')
         Path(cfg, 'vocabulary.yaml').write_text(text)
-        out = subprocess.run([app, '--check-config'], env=dict(os.environ, PARROTFLOW_CONFIG_DIR=cfg),
-                             capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL).stdout
+        run = subprocess.run([app, '--check-config'], env=dict(os.environ, PARROTFLOW_CONFIG_DIR=cfg),
+                             capture_output=True, text=True, timeout=300, stdin=subprocess.DEVNULL)
+    out = run.stdout
+    if run.returncode != 0 or 'terms in vocabulary.yaml' not in out:
+        raise SystemExit(f'--check-config did not read the pack (exit {run.returncode}):\n{out}{run.stderr}')
     said = '\n'.join(line for line in out.splitlines() if 'vocabulary' in line)
     marker = '`expect:` spellings refused, never matched: '
     found = []
