@@ -159,8 +159,9 @@ python3 - "$ROOT/Sources/ParrotFlow/Config.swift" "$SKILL" > "$WORK/vocab.txt" <
 import pathlib, re, sys, yaml
 
 swift = pathlib.Path(sys.argv[1]).read_text()
-term_keys = set(re.search(r"enum CodingKeys: String, CodingKey \{ case (floor[^}]*)\}", swift)
-                .group(1).replace(" ", "").split(","))
+term_body = re.search(r"enum CodingKeys: String, CodingKey \{\s*case (floor[^}]*)\}", swift).group(1)
+term_keys = {m.group(2) or m.group(1)
+             for m in re.finditer(r'\b(?!case\b)(\w+)(?:\s*=\s*"([^"]*)")?', term_body)}
 said_keys = set(re.search(r"case (heard, phonemes[^\n]*)", swift)
                 .group(1).replace(" ", "").split(","))
 term_keys.discard("heard")  # the old spelling of `pronunciations:`
