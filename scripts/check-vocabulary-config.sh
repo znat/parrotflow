@@ -450,6 +450,29 @@ got="$(say 'terms:
   Zod:')"
 rejects "no expect: says nothing"        "$got" "expect"
 
+# --- also a word --------------------------------------------------------------
+# `also_a_word:` says what the term means as an ordinary word, by language. It
+# is loaded and checked, and nothing reads it yet. A bad entry is named and the
+# term still loads.
+got="$(say 'terms:
+  Stripe:
+    also_a_word: {en: a long narrow band of colour}
+  Python:
+    also_a_word: {en: large snake, fr: grand serpent}
+  Swift: {also_a_word: {eng: fast}}
+  Rust: {also_a_word: [red coating]}
+  Go: {also_a_word: {en: ""}}
+  Zod:')"
+wants "a bad also_a_word: does not stop the file" "$got" "6 terms in vocabulary.yaml"
+wants "the terms with one are counted"   "$got" ", 2 also a word"
+wants "a language the app does not dictate in is named" "$got" "Swift (eng is not a language the app dictates in)"
+wants "a bad shape is named"             "$got" "Rust (not a map from a language to one line of text)"
+wants "an empty gloss is named"          "$got" "Go (en is not one line of text)"
+
+got="$(say 'terms:
+  Zod:')"
+rejects "no also_a_word: says nothing"   "$got" "also"
+
 # Without the judge an expected spelling opens a place and writes nothing.
 cat > "$WORK/expected.yaml" <<'YAML'
 languages: [en]

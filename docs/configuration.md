@@ -720,6 +720,13 @@ A spelling two terms expect. A shape that is not a list or a map of lists is
 ignored, and the term still loads. The app never writes `expect:`. Learning a
 correction writes `heard:`, as before.
 
+**`also_a_word:` says what the term means as an ordinary word**, one line per
+language: `Stripe: {also_a_word: {en: a long narrow band of colour}}`. The app
+loads it and checks it, and nothing else reads it yet. A judge prompt line with
+it did not rank places better than the definition alone. A language the app
+does not dictate in, an empty line or a shape that is not a map is ignored,
+and `--check-config` names it. The term still loads.
+
 The defaults follow `term_judge_prompt`. With `v1` both are placeholders, 0.9
 and 0.1. With `v2` they are 0.7 and 0.02, measured with the v2.1 adapter.
 On the 584 labelled places above (461 meant the term, 83 the plain word, 40
