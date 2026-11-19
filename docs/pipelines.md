@@ -306,6 +306,7 @@ name or a mapping, and it cannot be both:
   by_sound: true      # optional; default. false matches spelling only
   term_judge_write: 0.7   # optional; the judge writes at or above this
   term_judge_leave: 0.02  # optional; the heard word stays below this
+  term_judge_taught_write: 0.05  # optional; the write cut-off at a learned heard: spelling
   max_per_slot: 2     # optional; readings per place, the decoder's included
   max_per_term: 2     # optional; places in one sentence about the same name
 ```
@@ -377,7 +378,7 @@ cut-offs and prompt:
 
 ```
   · languages         en, fr
-      vocabulary  term judge on (write at 0.70, leave below 0.02, prompt v2)
+      vocabulary  term judge on (write at 0.70 (0.05 at a learned spelling), leave below 0.02, prompt v2)
 ```
 
 **`max_per_term` is the one to move if a name is being missed.** One name
