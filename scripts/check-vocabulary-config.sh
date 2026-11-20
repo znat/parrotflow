@@ -556,6 +556,11 @@ printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: [developer]
 got="$(say 'terms: {}')"
 wants "the built-in pack loads by name"      "$got" "546 terms in vocabulary.yaml and 1 pack"
 wants "with its definitions"                 "$got" "546 with a definition"
+got="$(say 'terms:
+  Mirza: &colleague
+    definition: a colleague
+  Tasmeen: *colleague')"
+wants "an alias still reads under a pack"    "$got" "548 terms in vocabulary.yaml and 1 pack, 548 matched by sound, 0 by rule, 548 with a definition"
 printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: ["%s"]\n' "$WORK/missing.yaml" > "$WORK/config.yaml"
 got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>/dev/null)"
 wants "a missing pack file is a problem"     "$got" "missing.yaml could not be read"
