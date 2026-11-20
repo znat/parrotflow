@@ -157,9 +157,10 @@ def render(entries: list[Entry], sources: list[str]) -> str:
     head = [
         '# ParrotFlow developer vocabulary: public tech terms, each with a definition.',
         '#',
-        '# The same format as vocabulary.yaml. To use it, copy it to vocabulary.yaml in',
-        '# the config folder, or copy the terms you want under your own `terms:`. A',
-        '# term must not be listed twice: one duplicate key stops the whole file loading.',
+        '# The same format as vocabulary.yaml. To use it, write `packs: [developer]`',
+        '# under `transcription: vocabulary:` in config.yaml. The app reads this file',
+        '# and never writes to it. A term must not be listed twice here: one duplicate',
+        '# key stops the whole pack loading.',
         '#',
         '#   definition    what the term is, for the term judge',
         '#   also_a_word   what the word means when it is not the term, by language.',

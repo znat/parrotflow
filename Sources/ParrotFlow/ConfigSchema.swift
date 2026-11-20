@@ -269,6 +269,11 @@ enum ConfigSchema {
                 keys: Config.Transcription.Vocabulary.schemaKeys,
                 fields: [
             key("enabled", .bool, "false is the only way off.", default: true),
+            key("packs", .list(.text),
+                "Vocabulary files read beside vocabulary.yaml and never written: a built-in"
+                    + " name (developer) or a path starting with / or ~. Your own entry for a"
+                    + " term wins key by key.",
+                default: [String]()),
             key("sound_below", .range(Bounds(min: 0, max: 1)),
                 "How close a run of words must sound to a term, from 0 to 1. Left out,"
                     + " the value in vocabulary.yaml, else 0.85."),

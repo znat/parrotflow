@@ -27,9 +27,18 @@ require you to rewrite `config.yaml`.
 
 If you dictate about code, the app ships about 550 common tech terms with
 definitions: languages, frameworks, databases, cloud services and AI tools.
-They are not loaded until you copy them into `vocabulary.yaml`. See
-[the developer pack](../configuration.md#transcriptionvocabulary) for the
-command, and for adding them to a vocabulary that already has terms.
+Turn them on with one line in `config.yaml`:
+
+```yaml
+transcription:
+  vocabulary:
+    packs: [developer]
+```
+
+The pack is read beside `vocabulary.yaml` and never written to. What the app
+learns about a pack term goes into `vocabulary.yaml`, and your entry wins over
+the pack's. See [`packs:`](../configuration.md#transcriptionvocabulary) for the
+rule, and for packs of your own.
 
 ## Why context matters
 

@@ -631,6 +631,7 @@ transcription:
     enabled: true
     sound_below: 0.85      # how close a run of words must sound to a term
     asks: true             # ask before typing a name the judge is unsure of
+    packs: [developer]     # vocabulary files read beside vocabulary.yaml
 ```
 
 `near_misses` and `by_sound` are also keys here, both on by default. They are
@@ -745,23 +746,39 @@ it did not rank places better than the definition alone. A language the app
 does not dictate in, an empty line or a shape that is not a map is ignored,
 and `--check-config` names it. The term still loads.
 
-**The developer pack** is `built-in/vocabulary/developer.yaml`: about 550
-public tech terms (languages, frameworks, databases, cloud services, AI tools),
-each with a `definition:`, `also_a_word:` where the name is also a word, and
-`expect:` spellings where text-to-speech showed a mishearing. It is a
-vocabulary file like yours, and the app does not read it by itself. With
-nothing learnt yet, copy it in as your vocabulary:
+**`packs:` loads vocabulary files beside `vocabulary.yaml`.** The app reads a
+pack and never writes to it. An entry is the name of a built-in pack, or the
+path of a pack file of your own, starting with `/` or `~`. A pack file has the
+same format as `vocabulary.yaml`, and only its `terms:` are read.
 
-```sh
-cp /Applications/ParrotFlow.app/Contents/Resources/built-in/vocabulary/developer.yaml \
-  ~/.config/parrotflow/vocabulary.yaml
+```yaml
+transcription:
+  vocabulary:
+    packs: [developer, ~/team-terms.yaml]
 ```
 
-If your `vocabulary.yaml` already has terms, copy only the terms you want
-under its `terms:`, and skip any term it already lists. A term written twice
-stops the whole file loading. Then run `--check-config` and check the number
-of terms it reports. `scripts/build-vocabulary-pack.py` built the file from
-data that is not in this repository. Edit the file itself from now on.
+`developer` is `built-in/vocabulary/developer.yaml`: about 550 public tech terms
+(languages, frameworks, databases, cloud services, AI tools), each with a
+`definition:`, `also_a_word:` where the name is also a word, and `expect:`
+spellings where text-to-speech showed a mishearing.
+`scripts/build-vocabulary-pack.py` built it from data that is not in this
+repository.
+
+**Your own entry for a term wins, key by key.** A term in a pack and in
+`vocabulary.yaml` is one term, whatever the case of its name, and it is spelled
+as `vocabulary.yaml` spells it. A key your entry writes wins. A key it leaves
+out or leaves empty comes from the pack. The renderings of both are kept: `pronunciations:` and
+`heard:` lists are joined, yours first. So learning keeps working on a pack
+term. A correction writes `pronunciations:` into `vocabulary.yaml` as usual,
+and the pack's `definition:` and `expect:` still apply. When two packs list a
+term, the earlier pack wins the same way.
+
+The result reads exactly as if the pack had been copied into
+`vocabulary.yaml`. `--check-config` says how many terms each pack brought, and
+how many of them `vocabulary.yaml` also lists. A name that is not a built-in
+pack, or a file that cannot be read or does not parse, is named as a problem.
+The rest of the vocabulary still loads. The app reads a pack of your own when
+`config.yaml` or `vocabulary.yaml` changes, not when the pack file does.
 
 The defaults follow `term_judge_prompt`. With `v1` both are placeholders, 0.9
 and 0.1. With `v2` they are 0.7 and 0.02, measured with the v2.1 adapter.

@@ -49,6 +49,18 @@ rejects() {
   fi
 }
 
+same() {
+  total=$((total + 1))
+  if [ "$2" = "$3" ]; then
+    pass=$((pass + 1))
+    printf '  ✓ %s\n' "$1"
+  else
+    failed="$failed
+      $1"
+    printf '  ✗ %s\n      want  %s\n      got   %s\n' "$1" "$3" "$2"
+  fi
+}
+
 learn() {
   PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --learn "$1" "$2" ${3+"$3"} >/dev/null 2>&1
 }
@@ -343,6 +355,27 @@ else
   printf '  ✗ the pack keeps its terms, definitions, words and spellings\n      before %s\n      after  %s\n' \
     "$before" "$same_pack"
 fi
+
+# --- with `packs: [developer]`, learning writes only to vocabulary.yaml ------
+# The pack file is read and never written. A term typed in another case is
+# written under the pack's spelling, as the copied-in pack above does.
+pack_file="$ROOT/built-in/vocabulary/developer.yaml"
+pack_sum="$(shasum "$pack_file")"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: [developer]\n' > "$WORK/config.yaml"
+printf 'terms: {}\n' > "$WORK/vocabulary.yaml"
+learn versailles vercel
+learn "see sharp" "C#"
+got="$(vocab)"
+wants "a pack term is learnt in vocabulary.yaml" "$got" "heard: versailles"
+wants "under the pack's spelling"                "$got" "Vercel:"
+rejects "and not a second spelling"              "$got" "vercel:"
+rejects "no pack entry is copied in"             "$got" "definition:"
+same "only the learnt terms are written" "$(grep -cE '^  [^ ]' "$WORK/vocabulary.yaml")" "2"
+same "the pack file is unchanged" "$(shasum "$pack_file")" "$pack_sum"
+got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>&1)"
+wants "and both merge with the pack"   "$got" "pack developer: 546 terms, 2 of them also in vocabulary.yaml"
+wants "keeping every definition"       "$got" "546 terms in vocabulary.yaml and 1 pack, 546 matched by sound, 2 by rule, 546 with a definition"
+printf 'transcription:\n  languages: [en]\n' > "$WORK/config.yaml"
 
 # --- the result always parses -----------------------------------------------
 got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>&1)"
