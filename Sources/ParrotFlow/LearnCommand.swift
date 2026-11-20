@@ -13,6 +13,9 @@ enum LearnCommand {
     static func run(
         heard: String, corrected: String, kind: WordKind? = nil, sentence: String? = nil
     ) -> Int32 {
+        // A pack term is spelled the pack's way, as the correction panel does.
+        let terms = (try? ConfigStore.load())?.vocabulary.terms.keys
+        let corrected = terms?.first { $0.caseInsensitiveCompare(corrected) == .orderedSame } ?? corrected
         do {
             try ConfigWriter.addVocabularyPronunciation(
                 term: corrected, heard: heard, kind: kind

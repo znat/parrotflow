@@ -43,9 +43,11 @@ enum PipelineCommand {
         /// fixture asserting on what a stage *found*, and is why the verdicts
         /// of the vocabulary pass were untestable from here at all.
         var models: [String: ModelSpec] = [:]
+        /// `transcription.vocabulary.packs`, laid under `vocabulary:`.
+        var packs: [String] = []
 
         enum CodingKeys: String, CodingKey {
-            case languages, pipeline, transforms, vocabulary, lists, models
+            case languages, pipeline, transforms, vocabulary, lists, models, packs
         }
 
         init(from decoder: Decoder) throws {
@@ -67,6 +69,7 @@ enum PipelineCommand {
             if let v = try c.decodeIfPresent([String: ModelSpec].self, forKey: .models) {
                 models = v
             }
+            packs = try c.decodeIfPresent([String].self, forKey: .packs) ?? []
         }
     }
 
@@ -134,6 +137,16 @@ enum PipelineCommand {
         config.transforms = fixture.transforms
         config.lists = fixture.lists
         if let vocabulary = fixture.vocabulary { config.vocabulary = vocabulary }
+        if !fixture.packs.isEmpty {
+            let own = (try? VocabularyPacks.node(of: String(contentsOf: url, encoding: .utf8)))?
+                .mapping?["vocabulary"]
+            config.vocabulary = VocabularyPacks.vocabulary(own: own, packs: fixture.packs)
+            let refused = config.vocabulary.packs.compactMap { pack in
+                pack.refusal.map { "✗ packs: `\(pack.name)` is not loaded: \($0)" }
+            }
+            refused.forEach { print($0) }
+            guard refused.isEmpty else { return 1 }
+        }
         config.models = fixture.models
 
         // The fixture's own table is checked too, not just its stage list — a

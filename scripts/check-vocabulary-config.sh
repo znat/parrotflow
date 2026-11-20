@@ -501,6 +501,82 @@ same "no judge: the text is kept"       "$(printf '%s\n' "$out" | tail -1)" "pou
 wants "and its place opens"             "$out" "vocabulary.slots = 1"
 wants "and nothing is written"           "$out" 'vocabulary.changes = ""'
 
+# --- packs: read beside vocabulary.yaml, as if copied in --------------------
+# A pack term with an entry of yours is one term: your keys win, the pack fills
+# the rest, renderings are joined. So the counts match the same terms copied in.
+cat > "$WORK/pack.yaml" <<'YAML'
+terms:
+  Zod:
+    definition: schema library for TypeScript
+    expect: [zodd]
+  Hono:
+    definition: web framework for the edge
+    pronunciations: [{heard: hono}]
+YAML
+own='terms:
+  zod:
+    pronunciations:
+      - heard: sod
+  Hono:
+    pronunciations:
+      - heard: honor
+  Mirza:'
+copied='terms:
+  zod:
+    definition: schema library for TypeScript
+    expect: [zodd]
+    pronunciations:
+      - heard: sod
+  Hono:
+    definition: web framework for the edge
+    pronunciations:
+      - heard: honor
+      - heard: hono
+  Mirza:'
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: ["%s", developer-typo]\n' \
+  "$WORK/pack.yaml" > "$WORK/config.yaml"
+got="$(say "$own")"
+wants "a pack's terms are counted with yours" "$got" "3 terms in vocabulary.yaml and 1 pack, 3 matched by sound, 3 by rule, 2 with a definition, 1 expected spelling(s)"
+wants "the pack says what it brought"        "$got" "pack $WORK/pack.yaml: 2 terms, 2 of them also in vocabulary.yaml"
+got="$(complains "$own")"
+rejects "a pack that loads is no problem"     "$got" "pack.yaml"
+got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>/dev/null)"
+wants "an unknown pack name is a problem"     "$got" "✗ transcription.vocabulary.packs: \`developer-typo\` is not loaded: not a built-in pack (have: developer"
+printf 'transcription:\n  languages: [en]\n' > "$WORK/config.yaml"
+got="$(say "$copied")"
+wants "the same terms copied in count the same" "$got" "3 terms in vocabulary.yaml, 3 matched by sound, 3 by rule, 2 with a definition, 1 expected spelling(s)"
+
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: [developer]\n' > "$WORK/config.yaml"
+got="$(say 'terms: {}')"
+wants "the built-in pack loads by name"      "$got" "546 terms in vocabulary.yaml and 1 pack"
+wants "with its definitions"                 "$got" "546 with a definition"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: ["%s"]\n' "$WORK/missing.yaml" > "$WORK/config.yaml"
+got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>/dev/null)"
+wants "a missing pack file is a problem"     "$got" "missing.yaml could not be read"
+printf 'terms:\n  Zod:\n  Zod:\n' > "$WORK/broken.yaml"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: ["%s"]\n' "$WORK/broken.yaml" > "$WORK/config.yaml"
+got="$(say 'terms:
+  Mirza:')"
+wants "a pack that does not parse leaves yours" "$got" "1 terms in vocabulary.yaml,"
+got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>/dev/null)"
+wants "and is a problem"                       "$got" "broken.yaml\` is not loaded"
+printf 'transcription:\n  languages: [en]\n' > "$WORK/config.yaml"
+
+# The pack's `expect:` opens a place under your entry's renderings.
+cat > "$WORK/packed.yaml" <<YAML
+languages: [en]
+packs: ["$WORK/pack.yaml"]
+vocabulary:
+  terms:
+    zod:
+      pronunciations: [{heard: sod}]
+pipeline:
+  - {stage: vocabulary, term_judge: false, by_sound: false, near_misses: false}
+YAML
+out="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --pipeline "$WORK/packed.yaml" "a zodd schema" \
+  --app "" --quiet --vars 2>/dev/null)"
+wants "a fixture's packs open the pack's expected place" "$out" "vocabulary.slots = 1"
+
 printf '\n  %d/%d\n' "$pass" "$total"
 if [ -n "$failed" ]; then
   printf '  failed:%s\n' "$failed"

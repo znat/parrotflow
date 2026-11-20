@@ -68,6 +68,19 @@ list an ordinary word there: a rule fires on every sentence.
 
 ## A first list
 
+For someone who dictates about code, offer the built-in developer pack: about
+550 tech terms with definitions. It is one line in `config.yaml`, under
+`transcription.vocabulary.packs`, and `vocabulary.yaml` is not touched:
+
+```yaml
+transcription:
+  vocabulary:
+    packs: [developer]
+```
+
+`--check-config` then says `vocabulary: pack developer: 546 terms, …`. Their own
+entry for a term wins over the pack's, key by key.
+
 The `vocabulary-corpus` skill, when installed, builds a first vocabulary from a
 codebase and a Slack workspace. Use it for a new setup or a new project.
 

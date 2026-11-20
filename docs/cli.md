@@ -293,7 +293,9 @@ needed fixing, at 0.6 rows per sentence.
 
 `--pipeline` takes a YAML file holding a pipeline — its own, not your config —
 so a case file states the setup it assumes instead of inheriting this machine's.
-`tests/pipelines/` holds the ones the check scripts use.
+`tests/pipelines/` holds the ones the check scripts use. Its `vocabulary:` is a
+`vocabulary.yaml`, and a top-level `packs: [developer]` lays packs under it the
+way `transcription.vocabulary.packs` does.
 
 - `--app <name>` is the app the stage conditions are matched against. An empty
   `--app ""` means "nothing was in front", which is a different question from

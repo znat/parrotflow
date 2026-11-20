@@ -621,6 +621,9 @@ struct Config: Decodable, Equatable {
         /// Every term's `expect:` spellings that are not refused.
         var expected: [ExpectedSpelling] = []
 
+        /// `transcription.vocabulary.packs`, and what each one added.
+        var packs: [VocabularyPacks.Loaded] = []
+
         /// Legacy keys this file was read with, in words, for `notices()`.
         ///
         /// Migration is done here rather than reported here: the file loads
@@ -2039,9 +2042,11 @@ struct Config: Decodable, Equatable {
             var asks: Bool?
             /// Keys of gates the term judge replaced, for `notices()`.
             var retiredKeys: [Pipeline.RetiredVocabularyKey] = []
+            /// Vocabulary files read beside `vocabulary.yaml` — see `VocabularyPacks`.
+            var packs: [String] = []
 
             enum CodingKeys: String, CodingKey, CaseIterable {
-                case enabled, caps, asks
+                case enabled, caps, asks, packs
                 case nearMisses = "near_misses"
                 case bySound = "by_sound"
                 case soundBelow = "sound_below"
@@ -2097,6 +2102,7 @@ struct Config: Decodable, Equatable {
                     soundBelow = written
                 }
                 asks = try c.decodeIfPresent(Bool.self, forKey: .asks)
+                packs = try c.decodeIfPresent([String].self, forKey: .packs) ?? []
                 retiredKeys = Pipeline.RetiredVocabularyKey.written(
                     in: try decoder.container(keyedBy: Pipeline.RetiredVocabularyKey.self))
             }
@@ -3421,6 +3427,11 @@ struct Config: Decodable, Equatable {
         // they were read, so what runs is the default; said here, because a
         // setting that does nothing is exactly what this list is for.
         found += vocabulary.refused.map { "vocabulary: \($0)" }
+        for pack in vocabulary.packs {
+            if let why = pack.refusal {
+                found.append("transcription.vocabulary.packs: `\(pack.name)` is not loaded: \(why)")
+            }
+        }
         found += modelProblems()
         found += replacementProblems()
         // A `path:` that named nothing readable. The entry is gone rather than
@@ -3601,8 +3612,10 @@ struct Config: Decodable, Equatable {
             let byEar = Set(vocabularySounds(in: primaryLanguage).map(\.term)).sorted()
             let defined = vocabulary.terms.values.filter { $0.definition != nil }.count
             let words = vocabulary.terms.values.filter { !$0.alsoAWord.isEmpty }.count
+            let packs = vocabulary.packs.filter { $0.refusal == nil }.count
             said.append("vocabulary: \(vocabulary.terms.count) terms in"
-                + " \(ConfigStore.vocabularyURL.lastPathComponent),"
+                + " \(ConfigStore.vocabularyURL.lastPathComponent)"
+                + (packs == 0 ? "," : " and \(packs) pack\(packs == 1 ? "" : "s"),")
                 + " \(byEar.count) matched by sound, \(rules) by rule"
                 + (defined > 0 ? ", \(defined) with a definition" : "")
                 + (words > 0 ? ", \(words) also a word" : "")
@@ -3638,6 +3651,12 @@ struct Config: Decodable, Equatable {
         }
         for key in retired where transcription.vocabulary.retiredKeys.contains(key) {
             said.append("transcription.vocabulary: \(key.said)")
+        }
+        for pack in vocabulary.packs {
+            if case .added(let terms, let overridden) = pack.outcome {
+                said.append("vocabulary: pack \(pack.name): \(terms) terms, \(overridden) of them"
+                    + " also in \(ConfigStore.vocabularyURL.lastPathComponent), where your entry wins key by key")
+            }
         }
         // Said whether or not there are terms: a file can carry the old
         // file-level key and nothing else.
@@ -4130,7 +4149,7 @@ enum ConfigStore {
             var decoded = try YAMLDecoder().decode(
                 Config.self, from: text, userInfo: [.configDirectory: directory]
             )
-            decoded.vocabulary = loadVocabulary()
+            decoded.vocabulary = loadVocabulary(packs: decoded.transcription.vocabulary.packs)
             config = decoded
         }
         // Every caller reads the config through here — the app at launch and
@@ -4145,16 +4164,20 @@ enum ConfigStore {
     /// reported and skipped rather than thrown: it is learnt state, and losing
     /// dictation entirely because one line of it is malformed would be the
     /// wrong trade.
-    static func loadVocabulary() -> Config.Vocabulary {
-        guard let text = try? String(contentsOf: vocabularyURL, encoding: .utf8),
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else { return Config.Vocabulary() }
-        do {
-            return try YAMLDecoder().decode(Config.Vocabulary.self, from: text)
-        } catch {
-            Log.write("vocabulary.yaml could not be read (\(error)); ignoring it")
-            return Config.Vocabulary()
+    static func loadVocabulary(packs: [String] = []) -> Config.Vocabulary {
+        var own: Node?
+        if let text = try? String(contentsOf: vocabularyURL, encoding: .utf8),
+           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            do {
+                let root = try VocabularyPacks.node(of: text)
+                let alone = try YAMLDecoder().decode(Config.Vocabulary.self, from: root)
+                guard !packs.isEmpty else { return alone }
+                own = root
+            } catch {
+                Log.write("vocabulary.yaml could not be read (\(error)); ignoring it")
+            }
         }
+        return packs.isEmpty ? Config.Vocabulary() : VocabularyPacks.vocabulary(own: own, packs: packs)
     }
 
     /// `built-in/config.example.yaml` — the one copy of the default config's

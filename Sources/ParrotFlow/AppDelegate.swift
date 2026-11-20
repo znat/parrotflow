@@ -4469,7 +4469,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // shipped examples and decodes `config.yaml`, and this is read on
         // interaction paths. An empty vocabulary is a valid answer, so there
         // is nothing to fall back to.
-        return SoundGroup.groups(terms: ConfigStore.loadVocabulary().terms, uses: TermUses.load())
+        let packs = config.transcription.vocabulary.packs
+        return SoundGroup.groups(terms: ConfigStore.loadVocabulary(packs: packs).terms, uses: TermUses.load())
     }
 
     /// The vocabulary term this word is, ignoring case and any possessive.
