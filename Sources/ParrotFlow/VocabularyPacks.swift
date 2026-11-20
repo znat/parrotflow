@@ -110,20 +110,20 @@ enum VocabularyPacks {
         return root.mapping?["terms"]?.mapping ?? [:]
     }
 
-    private static let renderings: Set<String> = ["pronunciations", "heard"]
+    private static let renderings = ["pronunciations", "heard"]
 
+    /// Renderings go into one `pronunciations:` list, yours first, because the
+    /// decoder keeps the first entry of a spelling and reads that list first.
     private static func merged(_ own: Node, under pack: Node) -> Node.Mapping {
-        var out = entry(own)
-        for (key, value) in entry(pack) {
-            guard let written = out[key], written.null == nil else {
-                out[key] = value
-                continue
-            }
-            if renderings.contains(key.string ?? ""),
-               case .sequence(let mine) = written, case .sequence(let theirs) = value {
-                out[key] = .sequence(Node.Sequence(Array(mine) + Array(theirs)))
-            }
+        let mine = entry(own), theirs = entry(pack)
+        var out = mine
+        for (key, value) in theirs where !renderings.contains(key.string ?? "") {
+            if out[key] == nil || out[key]?.null != nil { out[key] = value }
         }
+        let said = [mine, theirs].flatMap { keys in
+            renderings.flatMap { keys[$0]?.sequence.map(Array.init) ?? [] }
+        }
+        if !said.isEmpty { out["pronunciations"] = .sequence(Node.Sequence(said)) }
         return out
     }
 
