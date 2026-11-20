@@ -767,7 +767,7 @@ repository.
 **Your own entry for a term wins, key by key.** A term in a pack and in
 `vocabulary.yaml` is one term, whatever the case of its name, and it is spelled
 as `vocabulary.yaml` spells it. A key your entry writes wins. A key it leaves
-out comes from the pack. The renderings of both are kept: `pronunciations:` and
+out or leaves empty comes from the pack. The renderings of both are kept: `pronunciations:` and
 `heard:` lists are joined, yours first. So learning keeps working on a pack
 term. A correction writes `pronunciations:` into `vocabulary.yaml` as usual,
 and the pack's `definition:` and `expect:` still apply. When two packs list a

@@ -521,6 +521,9 @@ own='terms:
     pronunciations:
       - heard: honor
   Mirza:'
+empty='terms:
+  Hono:
+    pronunciations:'
 copied='terms:
   zod:
     definition: schema library for TypeScript
@@ -538,6 +541,8 @@ printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: ["%s", deve
 got="$(say "$own")"
 wants "a pack's terms are counted with yours" "$got" "3 terms in vocabulary.yaml and 1 pack, 3 matched by sound, 3 by rule, 2 with a definition, 1 expected spelling(s)"
 wants "the pack says what it brought"        "$got" "pack $WORK/pack.yaml: 2 terms, 2 of them also in vocabulary.yaml"
+got="$(say "$empty")"
+wants "an empty key of yours takes the pack's" "$got" "2 terms in vocabulary.yaml and 1 pack, 2 matched by sound, 1 by rule"
 got="$(complains "$own")"
 rejects "a pack that loads is no problem"     "$got" "pack.yaml"
 got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>/dev/null)"

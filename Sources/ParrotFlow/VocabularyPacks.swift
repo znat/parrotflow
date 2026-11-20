@@ -115,7 +115,7 @@ enum VocabularyPacks {
     private static func merged(_ own: Node, under pack: Node) -> Node.Mapping {
         var out = entry(own)
         for (key, value) in entry(pack) {
-            guard let written = out[key] else {
+            guard let written = out[key], written.null == nil else {
                 out[key] = value
                 continue
             }
