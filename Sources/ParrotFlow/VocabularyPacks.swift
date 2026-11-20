@@ -7,7 +7,7 @@ import Yams
 /// Merged as YAML, before decoding, so a pack term reads exactly as it would
 /// copied into `vocabulary.yaml`. A term is one entry whatever its case, under
 /// the person's spelling. Per term, a key the person's entry writes wins, a key
-/// it leaves out comes from the pack, and renderings from both are kept. That
+/// it leaves out or empty comes from the pack, and renderings from both are kept. That
 /// is what keeps learning working: a correction writes `pronunciations:` into
 /// `vocabulary.yaml`, and the pack's `definition:` and `expect:` stay.
 enum VocabularyPacks {
