@@ -1,3 +1,4 @@
+import AVFoundation
 @preconcurrency import CoreML
 import FluidAudio
 import Foundation
@@ -18,10 +19,12 @@ enum TopKPlaces {
     static let blank = 8192
 
     /// A place the rule opened on the decoder's text: the `occurrence`-th
-    /// match, from 0, of `written` read as an `expect:` spelling of `term`.
+    /// of `matches` matches, from 0, of `written` read as an `expect:`
+    /// spelling of `term`.
     struct Place: Equatable, Sendable {
         let written: String
         let occurrence: Int
+        let matches: Int
         let term: String
         let gap: Double
     }
@@ -30,9 +33,12 @@ enum TopKPlaces {
     @TaskLocal static var heard: [Place] = []
 
     /// The terms in `vocabulary.yaml` or in a pack listed by path. A term
-    /// that only a built-in pack lists is never scored.
+    /// that only a built-in pack lists is never scored, and neither is one
+    /// with `floor: off`, which is never matched by sound.
     static func ownTerms(_ vocabulary: Config.Vocabulary) -> [String] {
-        vocabulary.terms.keys.filter { !vocabulary.builtInOnly.contains($0.lowercased()) }.sorted()
+        vocabulary.terms.filter { name, term in
+            !term.never && !vocabulary.builtInOnly.contains(name.lowercased())
+        }.keys.sorted()
     }
 
     /// A term's spellings in `language`: its name, its `expect:` and its
@@ -72,6 +78,7 @@ enum TopKPlaces {
                 probability: $0.confidence
             )
         }
+        guard tokens.allSatisfy({ (0..<TopKPlaces.blank).contains($0.id) }) else { throw Skip.unknownToken }
         let words = scorer.words(tokens)
         let unsure = words.indices.filter { (words[$0].lowest ?? 1) < Self.doubtful }
         guard let last = unsure.last else { return Found() }
@@ -83,6 +90,10 @@ enum TopKPlaces {
             defer { at = Date() }
             return Date().timeIntervalSince(at) * 1000
         }
+        let file = try AVAudioFile(forReading: audio)
+        let seconds = Double(file.length) / file.fileFormat.sampleRate
+        guard seconds * Double(ASRConstants.sampleRate) <= Double(ASRConstants.maxModelSamples)
+        else { throw Skip.overOneWindow }
         let samples = try AudioConverter().resampleAudioFile(audio)
         guard samples.count <= ASRConstants.maxModelSamples else { throw Skip.overOneWindow }
         found.readMs = lap()
@@ -102,7 +113,10 @@ enum TopKPlaces {
             let offset = words[..<index].map { $0.text.count + 1 }.reduce(0, +)
             let start = text.index(text.startIndex, offsetBy: offset)
             let before = pattern.matches(in: text, range: NSRange(text.startIndex..<start, in: text)).count
-            found.places.append(Place(written: written, occurrence: before, term: best.term, gap: best.gap))
+            let all = pattern.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text))
+            found.places.append(Place(
+                written: written, occurrence: before, matches: all, term: best.term, gap: best.gap
+            ))
         }
         found.scoreMs = lap()
         found.calls = scorer.decoderCalls + scorer.jointCalls
@@ -117,17 +131,19 @@ enum TopKPlaces {
     }
 
     enum Skip: Error, CustomStringConvertible {
-        case textDiffers, overOneWindow
+        case textDiffers, overOneWindow, unknownToken
         var description: String {
             switch self {
             case .textDiffers: return "the text and its tokens differ"
+            case .unknownToken: return "a token outside the model's vocabulary"
             case .overOneWindow: return "over 15 s"
             }
         }
     }
 
     /// Each place found again in the vocabulary step's text, where no other
-    /// part stands. A place whose word an earlier stage changed is dropped.
+    /// part stands. When an earlier stage changed how often its word appears,
+    /// the place is dropped: its occurrence no longer names the same word.
     static func parts(
         _ places: [Place], in text: String, claimed: [VocabularyPass.Part]
     ) -> [VocabularyPass.Part] {
@@ -137,7 +153,7 @@ enum TopKPlaces {
             let spelling = ExpectedSpelling(term: place.term, spelling: place.written, lang: nil)
             guard let pattern = spelling.pattern else { continue }
             let matches = pattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
-            guard matches.indices.contains(place.occurrence),
+            guard matches.count == place.matches,
                   let range = Range(matches[place.occurrence].range, in: text),
                   !taken.contains(where: { $0.overlaps(range) })
             else { continue }
@@ -304,11 +320,14 @@ final class TopKScorer {
             dictionary: ["audio_signal": audio, "audio_length": length]
         ))
         guard let encoder = models.encoder else { throw TopKError.noEncoder }
+        guard let melFrames = mel.featureValue(for: "mel"), let melLength = mel.featureValue(for: "mel_length")
+        else { throw TopKError.badOutput("preprocessor") }
         let out = try encoder.prediction(from: MLDictionaryFeatureProvider(dictionary: [
-            "mel": mel.featureValue(for: "mel")!, "mel_length": mel.featureValue(for: "mel_length")!,
+            "mel": melFrames, "mel_length": melLength,
         ]))
         guard let array = out.featureValue(for: "encoder")?.multiArrayValue,
-              let encoded = out.featureValue(for: "encoder_length")?.multiArrayValue
+              let encoded = out.featureValue(for: "encoder_length")?.multiArrayValue,
+              array.dataType == .float32, array.shape.count == 3, array.shape[1].intValue == 1024
         else { throw TopKError.badOutput("encoder") }
         let hidden = array.shape[1].intValue
         let steps = array.shape[2].intValue
@@ -381,7 +400,8 @@ final class TopKScorer {
         return try (0..<out.count).map { index in
             let row = out.features(at: index)
             guard let ids = row.featureValue(for: "top_k_ids")?.multiArrayValue,
-                  let logits = row.featureValue(for: "top_k_logits")?.multiArrayValue
+                  let logits = row.featureValue(for: "top_k_logits")?.multiArrayValue,
+                  ids.count == logits.count
             else { throw TopKError.badOutput("joint") }
             let values = (0..<logits.count).map { logits[$0].doubleValue }
             let top = values.max() ?? 0
@@ -507,7 +527,7 @@ final class TopKScorer {
                 }
             }
         }
-        return (written, best.values.sorted { $0.gap < $1.gap })
+        return (written, best.values.sorted { ($0.gap, $0.term) < ($1.gap, $1.term) })
     }
 }
 

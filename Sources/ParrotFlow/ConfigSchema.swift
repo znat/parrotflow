@@ -378,7 +378,7 @@ enum ConfigSchema {
                     "vocabulary: a local term judge adapter folder."),
                 key("topk_places", .bool,
                     "vocabulary: a doubtful word close to one of your terms in Parakeet's top 64"
-                        + " opens a place.", default: false),
+                        + " opens a place. Unwritten, the transcription.vocabulary value applies."),
                 key("max_per_slot", perSlot, "vocabulary: readings per place. At most 2.",
                     default: 2),
                 key("max_per_term", perTerm,

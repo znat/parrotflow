@@ -581,7 +581,9 @@ printf 'transcription:\n  languages: [en]\n  vocabulary:\n    topk_places: true\
 got="$(say 'terms:
   Mirza:
   Vercel:
-    definition: a colleague')"
+    definition: a colleague
+  Claude:
+    floor: off')"
 wants "top-64 places score your terms, never a built-in-only one" "$got" "top-64 places score 4 term(s) of yours: Hono, Mirza, Vercel, Zod"
 printf 'transcription:\n  languages: [en]\n  vocabulary:\n    topk_places: true\n    packs: [developer]\n' > "$WORK/config.yaml"
 got="$(say 'terms: {}')"
