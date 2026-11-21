@@ -71,7 +71,9 @@ enum TopKPlaces {
         let scorer = TopKScorer(models: models)
         // A token at decode frame 0 or 1 both come back at 0 s; read as 1.
         // The window starts at frame 0 either way.
-        let tokens = (result.tokenTimings ?? []).map {
+        guard let timings = result.tokenTimings, !timings.isEmpty || result.text.isEmpty
+        else { throw Skip.noTimings }
+        let tokens = timings.map {
             HeardToken(
                 id: $0.tokenId,
                 frame: Int(($0.startTime / ASRConstants.secondsPerEncoderFrame).rounded()) + 1,
@@ -114,6 +116,7 @@ enum TopKPlaces {
             let start = text.index(text.startIndex, offsetBy: offset)
             let before = pattern.matches(in: text, range: NSRange(text.startIndex..<start, in: text)).count
             let all = pattern.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text))
+            guard before < all else { continue }
             found.places.append(Place(
                 written: written, occurrence: before, matches: all, term: best.term, gap: best.gap
             ))
@@ -131,11 +134,12 @@ enum TopKPlaces {
     }
 
     enum Skip: Error, CustomStringConvertible {
-        case textDiffers, overOneWindow, unknownToken
+        case textDiffers, overOneWindow, unknownToken, noTimings
         var description: String {
             switch self {
             case .textDiffers: return "the text and its tokens differ"
             case .unknownToken: return "a token outside the model's vocabulary"
+            case .noTimings: return "the decode has no token timings"
             case .overOneWindow: return "over 15 s"
             }
         }
@@ -153,7 +157,7 @@ enum TopKPlaces {
             let spelling = ExpectedSpelling(term: place.term, spelling: place.written, lang: nil)
             guard let pattern = spelling.pattern else { continue }
             let matches = pattern.matches(in: text, range: NSRange(text.startIndex..., in: text))
-            guard matches.count == place.matches,
+            guard matches.count == place.matches, place.occurrence < matches.count,
                   let range = Range(matches[place.occurrence].range, in: text),
                   !taken.contains(where: { $0.overlaps(range) })
             else { continue }

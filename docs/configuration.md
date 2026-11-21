@@ -856,8 +856,9 @@ transcription:
 
 `topk_places: true` (default `false`, experimental) opens one more kind of
 place. A word is doubtful when Parakeet gave its least sure letter piece a
-probability under 0.95. At each doubtful word, every spelling of your terms is
-scored over that word's audio frames, with Parakeet's own top 64. When the best
+probability under 0.95. At each doubtful word, every spelling of your terms, cut into
+at most eight of Parakeet's word pieces, is scored over that word's audio
+frames with Parakeet's own top 64. When the best
 term scores within 3 nats of the word that was written, the word becomes a place
 for that term, unless another place already covers it. If an earlier stage
 changes how often that word appears in the text, the place is dropped. The term judge decides

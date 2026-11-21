@@ -592,6 +592,10 @@ printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: [developer]
 got="$(say 'terms:
   Mirza:')"
 rejects "off by default"                     "$got" "top-64"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: [developer]\n  pipeline:\n    - {stage: vocabulary, topk_places: true}\n' > "$WORK/config.yaml"
+got="$(say 'terms:
+  Mirza:')"
+wants "a vocabulary step alone turns it on"   "$got" "top-64 places score 1 term(s) of yours: Mirza"
 printf 'transcription:\n  languages: [en]\n' > "$WORK/config.yaml"
 
 # The pack's `expect:` opens a place under your entry's renderings.
