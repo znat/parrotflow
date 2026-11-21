@@ -4479,12 +4479,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Is this correction about a name, or about English? The decision is
-    /// `EditWatch.refusal`, which has a case set; this only says why in the log.
-    ///
-    /// `sound` is the second way in: a mishearing can land on an ordinary word
-    /// — `borderplay` -> `boilerplate` — which the word lists always refuse.
-    /// Only `.ordinary`, since punctuation scores 1.00 by construction. On a
-    /// name it is a hurdle instead; `nil`, no ear, skips it.
+    /// `EditWatch.offers`, which has a case set; this only says why in the log.
+    /// `sound` is a hurdle on a name; `nil`, no ear, skips it.
     private func teaches(
         _ change: EditWatch.Change, sound: Float?, language: String
     ) -> Bool {

@@ -3,8 +3,8 @@
 
 Reads `kind: edit` rows from a trace.jsonl, replays each through
 `--edit-diff` to get the shipped `EditWatch.refusal` decision, and scores
-three candidate additions: an age cap, a sentence-end guard, and phoneme
-similarity as a second way in.
+two additions: an age cap and a sentence-end guard. Sound as a second way
+in is gone. It offered mostly non-terms.
 
     python3 scripts/score-offers.py ~/Recordings/ParrotFlow\\ Dev/trace.jsonl
     python3 scripts/score-offers.py --first 86 ~/Recordings/...    # the PR table
@@ -38,7 +38,7 @@ MISHEARD = {
 # are not proposals and do not belong in either column.
 COUNTER = {"Supabase|SuperBase", "Qwen|When", "Qwen|when"}
 ENDS = re.compile(r"[.?!]$")
-MAX_AGE = 30   # EditWatch.window; the floor lives in EditWatch.soundFloor
+MAX_AGE = 30   # EditWatch.window
 
 
 def load(path):
@@ -53,9 +53,8 @@ def load(path):
             [BINARY, "--edit-diff", text, now, "--lang", r.get("lang", "en")],
             capture_output=True, text=True).stdout
         # The binary's own answer, so this scores what ships rather than a
-        # re-implementation of it. The two branches are told apart by the
-        # reason, which is the only place the sound rule announces itself.
-        r["offered"] = "offer: yes" in shown            # after the change
+        # re-implementation of it.
+        r["offered"] = "offer: yes" in shown
         # The `words:` line, not the `offer:` one. `offer:` carries the age
         # and cut rules too, so reading the baseline off it moved the baseline
         # when the cut rule landed -- 22 offers became 20 with nothing changed.
@@ -63,9 +62,6 @@ def load(path):
         sound = re.search(r"sound: ([\d.]+)", shown)
         r["phon"] = float(sound.group(1)) if sound else 0.0
         r["ends"] = bool(ENDS.search((r.get("heard") or "").strip()))
-        # `offers` returns `.ended` only over an accept, so this line means
-        # "would be offered but for the cut rule" -- which is what row 3 is.
-        r["cut"] = "ends a sentence" in shown
         r["key"] = f'{r.get("heard", "")}|{r.get("corrected", "")}'
         if r["key"] not in COUNTER:
             rows.append(r)
@@ -90,7 +86,6 @@ def main():
     rules = [
         ("before: word lists only, any age", lambda r: r["words_only"]),
         (f"+ age <= {MAX_AGE}s", lambda r: r["words_only"] and young(r)),
-        ("+ or it sounds like it", lambda r: (r["offered"] or r["cut"]) and young(r)),
         ("+ the heard side ends a sentence is out (shipped)",
          lambda r: r["offered"] and young(r)),
     ]
