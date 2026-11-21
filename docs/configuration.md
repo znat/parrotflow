@@ -854,6 +854,25 @@ transcription:
     term_judge_adapter: ~/models/term-judge-v2
 ```
 
+`topk_places: true` (default `false`, experimental) opens one more kind of
+place. A word is doubtful when Parakeet gave its least sure letter piece a
+probability under 0.95. At each doubtful word, every spelling of your terms is
+scored over that word's audio frames, with Parakeet's own top 64. When the best
+term scores within 3 nats of the word that was written, the word becomes a place
+for that term, unless another place already covers it. The term judge decides
+it like any other place.
+
+Your terms are those in `vocabulary.yaml` and in packs listed by path. A term
+that only a built-in pack lists is never scored. On a replay of 8,801
+dictations, terms the person lists wrote 45 right and 2 wrong. Built-in pack
+terms the person never says wrote 67 right and 64 wrong. `--check-config` names
+the terms it scores.
+
+It reads clips of 15 s or less. It skips a decode that a padded retry, a second
+opinion or a long-pause splice replaced. The log and the trace say when it
+skipped, and why. It costs about 35 ms to read the clip again, plus about 10 ms
+per doubtful word. It also goes on a `- stage: vocabulary` line.
+
 A definition is a few words in `vocabulary.yaml`, beside the other keys of a
 term. Only `v2` reads it.
 

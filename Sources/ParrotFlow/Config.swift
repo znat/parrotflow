@@ -624,6 +624,10 @@ struct Config: Decodable, Equatable {
         /// `transcription.vocabulary.packs`, and what each one added.
         var packs: [VocabularyPacks.Loaded] = []
 
+        /// Lowercase names of the terms only a built-in pack lists: not in
+        /// `vocabulary.yaml` and not in a pack listed by path.
+        var builtInOnly: Set<String> = []
+
         /// Legacy keys this file was read with, in words, for `notices()`.
         ///
         /// Migration is done here rather than reported here: the file loads
@@ -2057,6 +2061,7 @@ struct Config: Decodable, Equatable {
                 case termJudgePrompt = "term_judge_prompt"
                 case termJudgeRivals = "term_judge_rivals"
                 case termJudgeAdapter = "term_judge_adapter"
+                case topkPlaces = "topk_places"
             }
 
             static var schemaKeys: [String] {
@@ -2087,6 +2092,7 @@ struct Config: Decodable, Equatable {
                 )
                 options.judgeRivals = try c.decodeIfPresent(Bool.self, forKey: .termJudgeRivals)
                 options.judgeAdapter = try PipelineEntry.judgeAdapter(from: c, at: .termJudgeAdapter)
+                options.topkPlaces = try c.decodeIfPresent(Bool.self, forKey: .topkPlaces)
                 // Same range and the same refusal as the old home: a sound
                 // floor outside 0 to 1 silences the sound path on every
                 // dictation and looks like the feature not working.
@@ -2268,6 +2274,7 @@ struct Config: Decodable, Equatable {
                 case termJudgePrompt = "term_judge_prompt"
                 case termJudgeRivals = "term_judge_rivals"
                 case termJudgeAdapter = "term_judge_adapter"
+                case topkPlaces = "topk_places"
             }
 
             static var schemaKeys: [String] {
@@ -2333,6 +2340,7 @@ struct Config: Decodable, Equatable {
                     )
                     vocabulary.judgeRivals = try c.decodeIfPresent(Bool.self, forKey: .termJudgeRivals)
                     vocabulary.judgeAdapter = try Self.judgeAdapter(from: c, at: .termJudgeAdapter)
+                    vocabulary.topkPlaces = try c.decodeIfPresent(Bool.self, forKey: .topkPlaces)
                     // Two spellings, `review: false` and `review: <model>`,
                     // and neither reaches anything now. Read in both shapes so
                     // the message names what was written.
@@ -2363,7 +2371,7 @@ struct Config: Decodable, Equatable {
                 ("vocabulary", [
                     .nearMisses, .bySound, .termJudge, .termJudgeWrite, .termJudgeLeave,
                     .termJudgeTaughtWrite, .termJudgePrompt, .termJudgeRivals, .termJudgeAdapter,
-                    .review, .maxSlots, .maxReadings, .maxPerSlot, .maxPerTerm,
+                    .topkPlaces, .review, .maxSlots, .maxReadings, .maxPerSlot, .maxPerTerm,
                 ]),
             ]
 
@@ -3629,6 +3637,12 @@ struct Config: Decodable, Equatable {
                     + " \(soundBelow) and up, then decided by the term judge"
                     + " — or left as it was heard")
             }
+            if findsTopKPlaces {
+                let own = TopKPlaces.ownTerms(vocabulary)
+                let named = own.prefix(10).joined(separator: ", ") + (own.count > 10 ? ", …" : "")
+                said.append("vocabulary: top-64 places score \(own.count) term(s) of yours"
+                    + (own.isEmpty ? "" : ": \(named)"))
+            }
             let silent = vocabulary.terms
                 .filter { $0.value.never && $0.value.pronunciations.isEmpty }
                 .keys.sorted()
@@ -3692,6 +3706,11 @@ struct Config: Decodable, Equatable {
     /// its prompt — see `TermJudge`.
     var judgesTerms: Bool {
         vocabularySteps.contains { $0.vocabulary.judgeHasAdapter }
+    }
+
+    /// Whether a `vocabulary` step opens top-64 places — see `TopKPlaces`.
+    var findsTopKPlaces: Bool {
+        vocabularySteps.contains { $0.vocabulary.topkPlaces == true }
     }
 
     /// The local adapter the first judging step names, else the first step

@@ -58,6 +58,7 @@ enum VocabularyPacks {
         let mine = Set(at.keys)
 
         var loaded: [Loaded] = []
+        var builtIn: Set<String> = [], listed: Set<String> = mine
         for name in packs {
             let pack: Node.Mapping
             do { pack = try self.terms(of: name) } catch {
@@ -69,6 +70,7 @@ enum VocabularyPacks {
             for (key, entry) in pack {
                 guard let word = key.string?.lowercased() else { continue }
                 if mine.contains(word) { overridden += 1 }
+                if isPath(name) { listed.insert(word) } else { builtIn.insert(word) }
                 if let index = at[word] {
                     terms[index].1 = .mapping(merged(terms[index].1, under: entry))
                 } else {
@@ -89,12 +91,13 @@ enum VocabularyPacks {
                 ?? Config.Vocabulary()
         }
         vocabulary.packs = loaded
+        vocabulary.builtInOnly = builtIn.subtracting(listed)
         return vocabulary
     }
 
     private static func terms(of name: String) throws -> Node.Mapping {
         let url: URL
-        if name.hasPrefix("/") || name.hasPrefix("~") {
+        if isPath(name) {
             url = URL(fileURLWithPath: (name as NSString).expandingTildeInPath)
         } else if builtIn.contains(name) {
             url = directory.appendingPathComponent(name + ".yaml")
@@ -108,6 +111,10 @@ enum VocabularyPacks {
         let root = try node(of: text)
         _ = try YAMLDecoder().decode(Config.Vocabulary.self, from: root)
         return root.mapping?["terms"]?.mapping ?? [:]
+    }
+
+    private static func isPath(_ name: String) -> Bool {
+        name.hasPrefix("/") || name.hasPrefix("~")
     }
 
     private static let renderings = ["pronunciations", "heard"]
