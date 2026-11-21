@@ -50,6 +50,8 @@ terms:
       en: [c sharp]
   C++:
     definition: systems programming language
+    expect:
+      en: [c plus plus]
   Go:
     definition: Google programming language for servers
     also_a_word:
@@ -193,6 +195,8 @@ terms:
       fr: sight; view
   Vue.js:
     definition: JavaScript front-end framework, same as Vue
+    expect:
+      en: [view.js]
   Angular:
     definition: Google TypeScript web framework
     also_a_word:
@@ -325,7 +329,7 @@ terms:
   Tauri:
     definition: framework for desktop apps with Rust
     expect:
-      en: [tory]
+      en: [tory, tori]
   Ionic:
     definition: mobile app framework using web tech
     also_a_word:
@@ -361,6 +365,8 @@ terms:
     definition: Python machine learning library, same as scikit-learn
   Matplotlib:
     definition: Python plotting library
+    expect:
+      en: [matt plotlib]
   PyTorch:
     definition: deep learning framework
     also_a_word:
@@ -432,6 +438,8 @@ terms:
       en: [3js]
   D3:
     definition: JavaScript data visualization library
+    expect:
+      en: [d three]
   D3.js:
     definition: JavaScript data visualization library, same as D3
   Chart.js:
@@ -556,6 +564,8 @@ terms:
     definition: opinionated code formatter tool
     also_a_word:
       en: more pretty
+    expect:
+      en: [pretia]
   Biome:
     definition: JavaScript linter and formatter
     also_a_word:
@@ -570,6 +580,8 @@ terms:
     definition: front-end build tool
     also_a_word:
       fr: quickly
+    expect:
+      en: [vit]
   Rollup:
     definition: JavaScript module bundler
     also_a_word:
@@ -591,6 +603,8 @@ terms:
       fr: very short time
   Pinia:
     definition: Vue state management library
+    expect:
+      en: [pinya]
   Auth.js:
     definition: authentication library for web apps
   NextAuth:
@@ -720,6 +734,8 @@ terms:
       en: [memcachd]
   etcd:
     definition: distributed key-value store
+    expect:
+      en: [at c d]
   CockroachDB:
     definition: distributed SQL database
   BigQuery:
@@ -733,7 +749,7 @@ terms:
   Supabase:
     definition: open-source Postgres backend platform
     expect:
-      en: [superbase]
+      en: [superbase, superbass]
   Neon:
     definition: serverless Postgres database
     also_a_word:
@@ -756,6 +772,8 @@ terms:
       en: seed cone of a pine tree
   Weaviate:
     definition: open-source vector database
+    expect:
+      en: [weavate]
   Qdrant:
     definition: open-source vector database
     expect:
@@ -772,6 +790,8 @@ terms:
     definition: open-source backend in one file
   Appwrite:
     definition: open-source backend platform
+    expect:
+      en: [apprite]
   AWS:
     definition: Amazon cloud platform
   Amazon Web Services:
@@ -836,6 +856,8 @@ terms:
     definition: object storage service, same as Amazon S3
   Amazon EC2:
     definition: virtual server service
+    expect:
+      en: [amazon ec two]
   EC2:
     definition: virtual server service, same as Amazon EC2
   CloudFront:
@@ -917,6 +939,8 @@ terms:
       fr: shopping trolley
   Traefik:
     definition: reverse proxy and load balancer
+    expect:
+      en: [trafik]
   Envoy:
     definition: proxy for service networking
     also_a_word:
@@ -942,10 +966,12 @@ terms:
     definition: daemonless container engine
   Minikube:
     definition: local Kubernetes cluster tool
+    expect:
+      en: [minicube]
   k3s:
     definition: lightweight Kubernetes distribution
     expect:
-      en: [k three s]
+      en: [k three s, k threes]
   Rancher:
     definition: Kubernetes management platform
     also_a_word:
@@ -1039,6 +1065,8 @@ terms:
     definition: command-line JSON processor
   ripgrep:
     definition: fast command-line text search tool
+    expect:
+      en: [ripgrap]
   fzf:
     definition: command-line fuzzy finder
     expect:
@@ -1094,6 +1122,8 @@ terms:
       en: heavy loads; unfair leanings
   W&B:
     definition: ML experiment tracking platform, same as Weights & Biases
+    expect:
+      en: [w and b]
   wandb:
     definition: ML experiment tracking platform, same as Weights & Biases
   Ray:
@@ -1164,6 +1194,8 @@ terms:
       en: to bend out of shape
   iTerm2:
     definition: macOS terminal app
+    expect:
+      en: [i term two]
   iTerm:
     definition: macOS terminal app, same as iTerm2
   Ghostty:
@@ -1351,10 +1383,14 @@ terms:
       en: easy to love
   v0:
     definition: Vercel AI UI generator
+    expect:
+      en: [v zero]
   DeepSeek:
     definition: Chinese AI model company
   Qwen:
     definition: Alibaba open language model family
+    expect:
+      en: [quen]
   Groq:
     definition: fast AI inference provider
     expect:
@@ -1386,7 +1422,7 @@ terms:
   ONNX:
     definition: machine learning model exchange format
     expect:
-      en: [onyx]
+      en: [onyx, onx]
   Vercel AI SDK:
     definition: TypeScript toolkit for AI apps
     expect:
@@ -1429,6 +1465,8 @@ terms:
       en: [auth zero]
   Okta:
     definition: identity and access management service
+    expect:
+      en: [octa]
   Clerk:
     definition: authentication and user management service
     also_a_word:
@@ -1472,6 +1510,8 @@ terms:
     definition: app automation service
   n8n:
     definition: workflow automation tool
+    expect:
+      en: [n eight n]
   Retool:
     definition: internal tools builder
     also_a_word:
