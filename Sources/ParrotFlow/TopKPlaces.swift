@@ -33,9 +33,12 @@ enum TopKPlaces {
     @TaskLocal static var heard: [Place] = []
 
     /// The terms in `vocabulary.yaml` or in a pack listed by path. A term
-    /// that only a built-in pack lists is never scored.
+    /// that only a built-in pack lists is never scored, and neither is one
+    /// with `floor: off`, which is never matched by sound.
     static func ownTerms(_ vocabulary: Config.Vocabulary) -> [String] {
-        vocabulary.terms.keys.filter { !vocabulary.builtInOnly.contains($0.lowercased()) }.sorted()
+        vocabulary.terms.filter { name, term in
+            !term.never && !vocabulary.builtInOnly.contains(name.lowercased())
+        }.keys.sorted()
     }
 
     /// A term's spellings in `language`: its name, its `expect:` and its
