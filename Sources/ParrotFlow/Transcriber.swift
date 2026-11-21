@@ -649,7 +649,14 @@ actor Transcriber {
             let found = try TopKPlaces.places(
                 in: result, audio: audio, models: models, lexicon: TopKLexicon(spellings: spellings)
             )
-            guard found.doubtful > 0 else { return done("no doubtful word") }
+            guard found.doubtful > 0 else {
+                if let lowest = found.lowest {
+                    Log.write(String(format: "top-64 word: none under %.2f; lowest \"%@\" %.3f",
+                                     TopKPlaces.doubtful, lowest.word, lowest.probability))
+                }
+                return done("no doubtful word")
+            }
+            for word in found.words { Log.write("top-64 word: \(word)") }
             if ProcessInfo.processInfo.environment["PARROTFLOW_JUDGE_DUMP"] != nil {
                 for place in found.places {
                     Log.write(String(format: "top-64 place: \"%@\" -> %@, gap %.6f nats",
