@@ -550,6 +550,9 @@ enum CheckConfigCommand {
         if step.vocabulary.judgeRivals == true {
             what += format == .v2 ? ", rivals on" : ", rivals ignored without v2"
         }
+        if step.vocabulary.judgeClauseCut == true {
+            what += format == .v2 ? ", clause cut on" : ", clause cut ignored without v2"
+        }
         if let folder = step.vocabulary.judgeAdapter {
             what += ", adapter \(folder)"
         } else if format != SentenceReadings.judgeFormat {

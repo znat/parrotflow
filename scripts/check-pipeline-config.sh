@@ -185,6 +185,25 @@ check "term_judge_rivals: on a v1 step loads" "$code" "0"
 check "and says it is ignored" \
   "$(steps | grep -c 'rivals ignored without v2')" "1"
 
+run_config judge_clause_cut 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_clause_cut: true'
+
+check "term_judge_clause_cut: true loads" "$code" "0"
+check "and is named on the line with v2" \
+  "$(steps | grep -c 'prompt v2, clause cut on')" "1"
+
+run_config judge_clause_cut_v1 'transcription:
+  languages: [en]
+  pipeline:
+    - {stage: vocabulary, term_judge: true, term_judge_prompt: v1, term_judge_clause_cut: true}'
+
+check "term_judge_clause_cut: on a v1 step loads" "$code" "0"
+check "and says it is ignored" \
+  "$(steps | grep -c 'clause cut ignored without v2')" "1"
+
 run_config judge_crossed 'transcription:
   languages: [en]
   vocabulary:

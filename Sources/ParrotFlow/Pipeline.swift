@@ -119,6 +119,10 @@ struct Pipeline: Equatable, Codable {
         /// with `v2`: a heard word that is one listed term opens a place when
         /// it sounds like another — see `VocabularyPass.rivalSlots`.
         var judgeRivals: Bool?
+        /// Written `term_judge_clause_cut:`. Off until written true, and read
+        /// only with `v2`: the sentence sent to the judge ends at the first
+        /// clause joiner after the place — see `TermJudge.ClauseCut`.
+        var judgeClauseCut: Bool?
         /// Written `term_judge_adapter:`, a local adapter folder in place of
         /// the download, `~` expanded.
         var judgeAdapter: String?
@@ -181,6 +185,7 @@ struct Pipeline: Equatable, Codable {
                 judgeTaughtWrite: judgeTaughtWrite ?? base.judgeTaughtWrite,
                 judgePrompt: judgePrompt ?? base.judgePrompt,
                 judgeRivals: judgeRivals ?? base.judgeRivals,
+                judgeClauseCut: judgeClauseCut ?? base.judgeClauseCut,
                 judgeAdapter: judgeAdapter ?? base.judgeAdapter,
                 topkPlaces: topkPlaces ?? base.topkPlaces
             )
@@ -1217,7 +1222,8 @@ struct Pipeline: Equatable, Codable {
                         of: spans[at], candidate: TermJudge.term(of: changes[index]),
                         terms: config.vocabulary.terms.keys, alike: Set(alike[at].keys))
                 }
-                asking = .v2(definitions: config.vocabulary.terms.compactMapValues(\.definition), rivals: rivals)
+                asking = .v2(definitions: config.vocabulary.terms.compactMapValues(\.definition), rivals: rivals,
+                             cut: step.vocabulary.judgeClauseCut == true ? TermJudge.ClauseCut(language: spoken) : nil)
             } else {
                 asking = .v1(vocabulary: Array(config.vocabulary.terms.keys))
             }

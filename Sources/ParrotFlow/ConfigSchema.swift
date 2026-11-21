@@ -303,6 +303,9 @@ enum ConfigSchema {
             key("term_judge_rivals", .bool,
                 "Experimental, v2 only: a heard word that is one listed term opens a place when it"
                     + " sounds like another listed term.", default: false),
+            key("term_judge_clause_cut", .bool,
+                "Experimental, v2 only: the sentence sent to the judge ends at the first clause joiner"
+                    + " after the place. English joiners only; French is not cut.", default: false),
             key("term_judge_adapter", .text,
                 "Experimental: a local adapter folder in place of the download. Its base must"
                     + " match the sentence model."),
@@ -373,6 +376,9 @@ enum ConfigSchema {
                     "vocabulary: the term judge's prompt, v1 or v2.", default: "v1"),
                 key("term_judge_rivals", .bool,
                     "vocabulary: v2 only, a listed term that sounds like another opens a place.",
+                    default: false),
+                key("term_judge_clause_cut", .bool,
+                    "vocabulary: v2 only, the judge's sentence ends at the first clause joiner after the place.",
                     default: false),
                 key("term_judge_adapter", .text,
                     "vocabulary: a local term judge adapter folder."),

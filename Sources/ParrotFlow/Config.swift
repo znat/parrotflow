@@ -2060,6 +2060,7 @@ struct Config: Decodable, Equatable {
                 case termJudgeTaughtWrite = "term_judge_taught_write"
                 case termJudgePrompt = "term_judge_prompt"
                 case termJudgeRivals = "term_judge_rivals"
+                case termJudgeClauseCut = "term_judge_clause_cut"
                 case termJudgeAdapter = "term_judge_adapter"
                 case topkPlaces = "topk_places"
             }
@@ -2091,6 +2092,7 @@ struct Config: Decodable, Equatable {
                     from: c, at: .termJudgePrompt, named: "transcription.vocabulary.term_judge_prompt"
                 )
                 options.judgeRivals = try c.decodeIfPresent(Bool.self, forKey: .termJudgeRivals)
+                options.judgeClauseCut = try c.decodeIfPresent(Bool.self, forKey: .termJudgeClauseCut)
                 options.judgeAdapter = try PipelineEntry.judgeAdapter(from: c, at: .termJudgeAdapter)
                 options.topkPlaces = try c.decodeIfPresent(Bool.self, forKey: .topkPlaces)
                 // Same range and the same refusal as the old home: a sound
@@ -2273,6 +2275,7 @@ struct Config: Decodable, Equatable {
                 case termJudgeTaughtWrite = "term_judge_taught_write"
                 case termJudgePrompt = "term_judge_prompt"
                 case termJudgeRivals = "term_judge_rivals"
+                case termJudgeClauseCut = "term_judge_clause_cut"
                 case termJudgeAdapter = "term_judge_adapter"
                 case topkPlaces = "topk_places"
             }
@@ -2339,6 +2342,7 @@ struct Config: Decodable, Equatable {
                         from: c, at: .termJudgePrompt, named: "pipeline.vocabulary.term_judge_prompt"
                     )
                     vocabulary.judgeRivals = try c.decodeIfPresent(Bool.self, forKey: .termJudgeRivals)
+                    vocabulary.judgeClauseCut = try c.decodeIfPresent(Bool.self, forKey: .termJudgeClauseCut)
                     vocabulary.judgeAdapter = try Self.judgeAdapter(from: c, at: .termJudgeAdapter)
                     vocabulary.topkPlaces = try c.decodeIfPresent(Bool.self, forKey: .topkPlaces)
                     // Two spellings, `review: false` and `review: <model>`,
@@ -2370,7 +2374,7 @@ struct Config: Decodable, Equatable {
             private static let stageKeys: [(String, [CodingKeys])] = [
                 ("vocabulary", [
                     .nearMisses, .bySound, .termJudge, .termJudgeWrite, .termJudgeLeave,
-                    .termJudgeTaughtWrite, .termJudgePrompt, .termJudgeRivals, .termJudgeAdapter,
+                    .termJudgeTaughtWrite, .termJudgePrompt, .termJudgeRivals, .termJudgeClauseCut, .termJudgeAdapter,
                     .topkPlaces, .review, .maxSlots, .maxReadings, .maxPerSlot, .maxPerTerm,
                 ]),
             ]

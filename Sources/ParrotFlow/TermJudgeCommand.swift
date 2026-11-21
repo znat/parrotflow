@@ -51,6 +51,8 @@ enum TermJudgeCommand {
         let cand: String
         let lines: [[String?]]
         let prompt: String
+        /// Asked with this language's clause cut.
+        let language: String?
     }
 
     static func run(rows path: String, printPrompts: Bool) async -> Int32 {
@@ -143,7 +145,8 @@ enum TermJudgeCommand {
                 continue
             }
             let lines = row.lines.map { TermJudge.Line(term: $0[0] ?? "", definition: $0[1]) }
-            let marked = TermJudge.marked(row.sentence[...], place: lower ..< upper)
+            let clauseCut = row.language.flatMap(TermJudge.ClauseCut.init(language:))
+            let marked = TermJudge.marked(row.sentence[...], place: lower ..< upper, cut: clauseCut)
             if TermJudge.prompt(lines: lines, sentence: marked.sentence, span: marked.span) == row.prompt {
                 formatted += 1
             } else {
@@ -159,7 +162,7 @@ enum TermJudgeCommand {
             var definitions: [String: String] = [:]
             for line in lines { definitions[line.term] = line.definition }
             let built = TermJudge.questions(for: change, in: text, definitions: definitions,
-                                            rivals: lines.dropFirst().map(\.term)).first?.prompt
+                                            rivals: lines.dropFirst().map(\.term), cut: clauseCut).first?.prompt
             if printPrompts { print((built ?? "nil").debugDescription) }
             let got = (built ?? "").components(separatedBy: "\n"), want = row.prompt.components(separatedBy: "\n")
             let isSentence = { (line: String) in line.hasPrefix("Sentence: ") }
@@ -284,6 +287,18 @@ enum TermJudgeCommand {
         expect(TermJudge.questions(for: versal, in: bracketed, definitions: [:], rivals: []).map(\.prompt),
                ["Term: Vercel\nSentence: Ship (beta) on [Versal], then (ask).\nChange \"Versal\" to \"Vercel\"?"],
                "brackets become parentheses and the span loses its comma")
+        let english = TermJudge.ClauseCut(language: "en")
+        expect(TermJudge.questions(for: versal, in: bracketed, definitions: [:], rivals: [], cut: english)
+            .map(\.prompt), ["Term: Vercel\nSentence: Ship (beta) on [Versal].\nChange \"Versal\" to \"Vercel\"?"],
+               "the clause cut ends the sentence at the joiner after the place")
+        let hiking = "We ate and then we deploy on Versal and then go hiking? Next one."
+        let late = VocabularyPass.Change(range: hiking.range(of: "Versal") ?? hiking.startIndex ..< hiking.startIndex,
+                                         was: "Versal", now: "Vercel", terms: ["Vercel"], owner: "Vercel",
+                                         standing: .sound)
+        expect(TermJudge.marked(late, in: hiking, cut: english)?.sentence ?? "nil",
+               "We ate and then we deploy on [Versal]?", "a joiner before the place stays, the end mark follows")
+        expect(TermJudge.ClauseCut(language: "fr") == nil && TermJudge.ClauseCut(language: "de") == nil, true,
+               "French and an unlisted language are not cut")
 
         let cutoffs = TermJudge.Cutoffs(write: 0.8, leave: 0.2)
         func group(_ yes: [(String, Double)]) -> String {
