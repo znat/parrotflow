@@ -281,8 +281,8 @@ cases:
     expect:  "Praisy -> Praisy's"
 
 # One word in another form is not a pronunciation. Two forms of one French
-# verb are homophones, so the sound rule scores them 1.00 and overrules the
-# word lists. `passez` -> `passé` was offered as a rule on 2026-09-08.
+# verb are homophones, so sound scores them 1.00. `passez` -> `passé` was
+# offered as a rule on 2026-09-08.
   - written: "Hello, passez un bon week-end."
     now:     "Hello, passé un bon week-end."
     expect:  "passez -> passé"
@@ -344,13 +344,12 @@ cases:
     expect:  "red crawl -> Redcrawl"
     offer:   "yes"
 
-  # The control the rule must not touch: a mishearing onto an ordinary word,
-  # which is the whole reason the sound rule exists. Neither word has a lemma,
-  # so the two readings cannot share one.
+  # A mishearing onto an ordinary word. Neither word has a lemma, so it is not
+  # another form. Sound no longer lets an ordinary word in, however alike.
   - written: "there is a lot of borderplay in this file"
     now:     "there is a lot of boilerplate in this file"
     expect:  "borderplay -> boilerplate"
-    offer:   "yes, ordinary English but it sounds like it"
+    offer:   "no, ordinary English"
 
   # The pill's window stops at the sentence. A field holding several dictations
   # runs them together with no space after the stop, so counting words alone
@@ -436,7 +435,7 @@ cases:
     offer:   "no, the heard side ends a sentence"
 
   # No ear, no floor: without espeak-ng or the model a name is offered, and an
-  # ordinary word is refused, since only the ear can let it in.
+  # ordinary word is refused, as it is with one.
   - written: "we keep the build in a folder on the laptop"
     now:     "we keep the build in a worktree on the laptop"
     expect:  "folder -> worktree"
@@ -448,6 +447,61 @@ cases:
     expect:  "borderplay -> boilerplate"
     ear:     none
     offer:   "no, ordinary English"
+
+# A side that is only digits is a number, not a name.
+  - written: "the job takes 4000 steps"
+    now:     "the job takes 4003 steps"
+    expect:  "4000 -> 4003"
+    offer:   "no, a number, not a name"
+
+  - written: "we need two of them"
+    now:     "we need 2 of them"
+    expect:  "two -> 2"
+    offer:   "no, a number, not a name"
+
+  - written: "I bought it 4 you"
+    now:     "I bought it for you"
+    expect:  "4 -> for"
+    offer:   "no, a number, not a name"
+
+  - written: "ils sont dix-huit ce soir"
+    now:     "ils sont 18 ce soir"
+    expect:  "dix-huit -> 18"
+    lang:    fr
+    offer:   "no, a number, not a name"
+
+  # Spaces inside the number do not make it a word.
+  - written: "call me at 20 000 later"
+    now:     "call me at 20000 later"
+    expect:  "20 000 -> 20000"
+    offer:   "no, a number, not a name"
+
+  # Punctuation is asked first and is the better answer.
+  - written: "the job takes 4,000 steps"
+    now:     "the job takes 4000 steps"
+    expect:  "4,000 -> 4000"
+    offer:   "no, punctuation, not a name"
+
+  # The guard comes before the name test, so an unknown word against a
+  # number is still refused.
+  - written: "the bus leaves at 9 tonight"
+    now:     "the bus leaves at Nyne tonight"
+    expect:  "9 -> Nyne"
+    ear:     none
+    offer:   "no, a number, not a name"
+
+  # Letters and digits together are not a number. The word lists know
+  # this one, so it is refused as ordinary English.
+  - written: "we deploy on host one"
+    now:     "we deploy on host1"
+    expect:  "host one -> host1"
+    offer:   "no, ordinary English"
+
+  # A capital mid-sentence still makes it a name.
+  - written: "we tried the vee twelve model"
+    now:     "we tried the V12 model"
+    expect:  "vee twelve -> V12"
+    offer:   "yes"
 
 # Not here: the input box between two rules, and a line wrapped onto a second
 # row. Both are several lines of screen, and this set carries one case per line.

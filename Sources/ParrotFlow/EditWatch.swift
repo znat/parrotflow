@@ -574,6 +574,8 @@ final class EditWatch {
     enum Refusal: CustomStringConvertible {
         /// Punctuation or case alone. Not a pronunciation.
         case punctuation
+        /// One side is only digits.
+        case number
         /// Every word it lands on is one the word lists know.
         case ordinary
         /// The heard side ends a sentence, so the pair straddles a cut.
@@ -586,6 +588,7 @@ final class EditWatch {
         var description: String {
             switch self {
             case .punctuation: return "punctuation, not a name"
+            case .number: return "a number, not a name"
             case .ordinary: return "ordinary English"
             case .ended: return "the heard side ends a sentence"
             case .inflected: return "the same word in another form"
@@ -626,6 +629,11 @@ final class EditWatch {
     ) -> Refusal? {
         let letters = { (s: String) in String(s.filter { $0.isLetter || $0.isNumber }) }
         guard !onlyPunctuation(change) else { return .punctuation }
+        let number = { (s: String) in
+            let bare = letters(s)
+            return !bare.isEmpty && bare.allSatisfy(\.isNumber)
+        }
+        guard !number(change.was), !number(change.now) else { return .number }
         let said = change.now.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         for (offset, word) in said.enumerated() {
             let bare = letters(word)
@@ -643,15 +651,6 @@ final class EditWatch {
         return .ordinary
     }
 
-    /// The floor a correction onto an ordinary word clears to be offered anyway.
-    ///
-    /// 0.65 on the same 86: mishearings found go from 62% to 85%. It buys
-    /// `borderplay` -> `boilerplate` and `this fluency` -> `disfluency`, which
-    /// land on words the dictionaries know and are still the decoder's fault.
-    /// Not the spelling floor `refusal` rejects: that asked spelling to *find*
-    /// the pair, this asks sound to classify one already in hand.
-    static let soundFloor: Float = 0.65
-
     /// The floor a correction onto an unknown or capitalised word clears.
     ///
     /// 207 recorded name-path pairs, hand-labelled 170 mishearings and 37 not:
@@ -663,10 +662,9 @@ final class EditWatch {
     ///
     /// Inflection is the sound rule's blind spot. Two forms of one French verb
     /// are homophones — `passez` and `passé` both come out /pase/ — so
-    /// `soundsAlike` scores them 1.00 and the ordinary-English refusal is
-    /// overruled. `passez` -> `passé` was offered as a vocabulary rule on
-    /// 2026-09-08. Writing it would make the app spell one form as another in
-    /// every sentence afterwards.
+    /// `soundsAlike` scores them 1.00. `passez` -> `passé` was offered as a
+    /// vocabulary rule on 2026-09-08. Writing it would make the app spell one
+    /// form as another in every sentence afterwards.
     ///
     /// `NLTagger`'s lemma answers it: both forms return `passer`. It is the
     /// dictionary form, so one test covers tense, gender and number in any
@@ -683,7 +681,7 @@ final class EditWatch {
     /// Both sides must have one, which is what keeps the test from reaching a
     /// name. A word no dictionary knows returns no lemma at all — `Prezi`,
     /// `borderplay` and `Mik` all do — so the rule can only ever fire on two
-    /// known words, and never on the mishearings the sound rule is there for.
+    /// known words, and never on a name.
     ///
     /// The words alone, not the sentence around them. Measured on the pairs
     /// this has to separate, a lone form lemmatises the same as one in its
@@ -717,15 +715,17 @@ final class EditWatch {
     /// out at both callers and could drift.
     ///
     /// A heard side ending a sentence is a cut, not a word: `Q.` -> `cue`
-    /// scores 1.00 because neither ear says the stop, so sound alone lets it
-    /// through. 4 of the 122 recorded corrections, all noise, recall unchanged.
+    /// scores 1.00 because neither ear says the stop, so the sound floor
+    /// cannot stop it. 4 of the 122 recorded corrections, all noise, recall
+    /// unchanged.
     ///
-    /// `inflected` is the other thing sound cannot see, and it beats the sound
-    /// rule rather than joining it: two forms of one verb score 1.00 on every
-    /// ear there is.
+    /// `inflected` is the other thing sound cannot see: two forms of one verb
+    /// score 1.00 on every ear there is.
     ///
-    /// On the name path sound is a hurdle, not a way in: `folder` -> `worktree`
-    /// lands on a word no list knows and is a change of mind, not a mishearing.
+    /// Sound is a hurdle, never a way in: `folder` -> `worktree` lands on a
+    /// word no list knows and is a change of mind, not a mishearing. An
+    /// ordinary word used to get in at sound 0.65; a replay of 518 hand edits
+    /// found 74 offers that way, about 49 of them not terms.
     static func offers(_ change: Change, sound: Float?, language: String) -> Refusal? {
         // Only ever over an accept. Asked first it shadowed `punctuation` on
         // `rebase.` -> `rebase:`, which was already refused for a better reason.
@@ -743,13 +743,8 @@ final class EditWatch {
             if let sound, sound < nameFloor { return .unlike }
             return ended ? .ended : nil
         }
-        guard case .ordinary = refusal else { return refusal }
-        // Ahead of the sound rule rather than inside it. Both refuse, but the
-        // word lists get there first whenever the two forms do not sound alike
-        // — `grand` -> `grande` — and "ordinary English" is the vaguer of two
-        // true answers. `punctuation` still wins: `refusal` asks it first.
-        if inflected { return .inflected }
-        if let sound, sound >= soundFloor { return ended ? .ended : nil }
+        // "ordinary English" is the vaguer of two true answers.
+        if case .ordinary = refusal, inflected { return .inflected }
         return refusal
     }
 
