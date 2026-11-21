@@ -14,6 +14,10 @@ import Foundation
 enum TopKPlaces {
     static let doubtful: Float = 0.95
     static let opens = 3.0
+    /// How far the search reaches. Past `opens` only for a replay with
+    /// `PARROTFLOW_JUDGE_DUMP`: 6 nats cost 2.8x the model calls with a
+    /// 545-term pack, 4 nats 1.3x.
+    static let reach = ProcessInfo.processInfo.environment["PARROTFLOW_JUDGE_DUMP"] == nil ? opens : 6.0
     static let maxPieces = 8
     static let mark = "▁"
     static let blank = 8192
@@ -92,10 +96,13 @@ enum TopKPlaces {
         guard seconds * Double(ASRConstants.sampleRate) <= Double(ASRConstants.maxModelSamples)
         else { throw Skip.overOneWindow }
         let unsure = words.indices.filter { (words[$0].lowest ?? 1) < Self.doubtful }
-        guard let last = unsure.last else { return Found() }
+        let lowest = words.compactMap { word in word.lowest.map { (word: word.text, probability: $0) } }
+            .min { $0.probability < $1.probability }
+        guard let last = unsure.last else { return Found(lowest: lowest) }
         let text = words.map(\.text).joined(separator: " ")
         guard text == result.text else { throw Skip.textDiffers }
-        var found = Found(doubtful: unsure.count)
+        var found = Found(doubtful: unsure.count, lowest: lowest)
+        let terms = Set(lexicon.owners.values.joined().map(\.term))
         let samples = try AudioConverter().resampleAudioFile(audio)
         guard samples.count <= ASRConstants.maxModelSamples else { throw Skip.overOneWindow }
         found.readMs = lap()
@@ -103,22 +110,33 @@ enum TopKPlaces {
         found.encodeMs = lap()
         let states = try scorer.states(tokens, upTo: words[last].tokens.lowerBound)
         found.contextMs = lap()
-        for index in unsure {
-            let word = words[index]
-            guard let best = try scorer.gaps(
-                at: word, frames: frames, context: states[word.tokens.lowerBound],
-                lexicon: lexicon, bound: opens
-            )?.gaps.first, best.gap <= opens else { continue }
-            let written = TopKScorer.strippingEnds(word.text)
+        func open(_ index: Int, _ gaps: [TermGap]?) -> Doubt.Outcome {
+            guard let gaps else { return .noScore }
+            guard let best = gaps.first else { return .noTerm }
+            guard best.gap <= opens else { return .tooFar }
+            let written = TopKScorer.strippingEnds(words[index].text)
             guard let pattern = ExpectedSpelling(term: best.term, spelling: written, lang: nil).pattern
-            else { continue }
+            else { return .noPattern }
             let offset = words[..<index].map { $0.text.count + 1 }.reduce(0, +)
             let start = text.index(text.startIndex, offsetBy: offset)
             let before = pattern.matches(in: text, range: NSRange(text.startIndex..<start, in: text)).count
             let all = pattern.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text))
-            guard before < all else { continue }
+            guard before < all else { return .notInText }
             found.places.append(Place(
                 written: written, occurrence: before, matches: all, term: best.term, gap: best.gap
+            ))
+            return .place
+        }
+        for index in unsure {
+            let word = words[index]
+            let gaps = try scorer.gaps(
+                at: word, frames: frames, context: states[word.tokens.lowerBound],
+                lexicon: lexicon, bound: reach
+            )?.gaps
+            found.words.append(Doubt(
+                written: TopKScorer.strippingEnds(word.text), lowest: word.lowest ?? 1, best: gaps?.first,
+                itself: terms.filter { TopKScorer.isSameWord(word.text, term: $0) }.min(),
+                outcome: open(index, gaps)
             ))
         }
         found.scoreMs = lap()
@@ -129,8 +147,42 @@ enum TopKPlaces {
     struct Found {
         var places: [Place] = []
         var doubtful = 0
+        var words: [Doubt] = []
+        /// The least sure word of the decode, doubtful or not.
+        var lowest: (word: String, probability: Float)?
         var readMs = 0.0, encodeMs = 0.0, contextMs = 0.0, scoreMs = 0.0
         var calls = 0
+    }
+
+    /// One doubtful word: the closest term within `reach`, and why it did
+    /// or did not open a place. `itself` is a term the word already spells,
+    /// which is never scored against it.
+    struct Doubt: CustomStringConvertible {
+        enum Outcome { case place, tooFar, noTerm, noScore, noPattern, notInText }
+        let written: String
+        let lowest: Float
+        let best: TermGap?
+        let itself: String?
+        let outcome: Outcome
+
+        var description: String {
+            var line = String(format: "\"%@\" min %.3f", written, lowest)
+            if let itself { line += ", already the term \(itself)" }
+            if let best {
+                let gap = String(format: "%.2f", best.gap).replacingOccurrences(of: "-0.00", with: "0.00")
+                line += String(format: ", best %@ (\"%@\") gap %@", best.term, best.spelling, gap)
+            } else if outcome == .noTerm {
+                line += String(format: ", no term within %g nats", TopKPlaces.reach)
+            }
+            switch outcome {
+            case .place: return line + " — place"
+            case .tooFar: return line + String(format: " — no place (gap > %g)", TopKPlaces.opens)
+            case .noTerm: return line + " — no place"
+            case .noScore: return line + " — no place (the written word has no score)"
+            case .noPattern: return line + " — no place (no pattern for the written word)"
+            case .notInText: return line + " — no place (not found again in the text)"
+            }
+        }
     }
 
     enum Skip: Error, CustomStringConvertible {
