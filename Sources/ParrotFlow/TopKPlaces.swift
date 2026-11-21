@@ -33,12 +33,9 @@ enum TopKPlaces {
     @TaskLocal static var heard: [Place] = []
 
     /// The terms in `vocabulary.yaml` or in a pack listed by path. A term
-    /// that only a built-in pack lists is never scored, and neither is one
-    /// with `floor: off`, which is never matched by sound.
+    /// that only a built-in pack lists is never scored.
     static func ownTerms(_ vocabulary: Config.Vocabulary) -> [String] {
-        vocabulary.terms.filter { name, term in
-            !term.never && !vocabulary.builtInOnly.contains(name.lowercased())
-        }.keys.sorted()
+        vocabulary.terms.keys.filter { !vocabulary.builtInOnly.contains($0.lowercased()) }.sorted()
     }
 
     /// A term's spellings in `language`: its name, its `expect:` and its
@@ -82,11 +79,6 @@ enum TopKPlaces {
         }
         guard tokens.allSatisfy({ (0..<TopKPlaces.blank).contains($0.id) }) else { throw Skip.unknownToken }
         let words = scorer.words(tokens)
-        let unsure = words.indices.filter { (words[$0].lowest ?? 1) < Self.doubtful }
-        guard let last = unsure.last else { return Found() }
-        let text = words.map(\.text).joined(separator: " ")
-        guard text == result.text else { throw Skip.textDiffers }
-        var found = Found(doubtful: unsure.count)
         var at = Date()
         func lap() -> Double {
             defer { at = Date() }
@@ -96,6 +88,11 @@ enum TopKPlaces {
         let seconds = Double(file.length) / file.fileFormat.sampleRate
         guard seconds * Double(ASRConstants.sampleRate) <= Double(ASRConstants.maxModelSamples)
         else { throw Skip.overOneWindow }
+        let unsure = words.indices.filter { (words[$0].lowest ?? 1) < Self.doubtful }
+        guard let last = unsure.last else { return Found() }
+        let text = words.map(\.text).joined(separator: " ")
+        guard text == result.text else { throw Skip.textDiffers }
+        var found = Found(doubtful: unsure.count)
         let samples = try AudioConverter().resampleAudioFile(audio)
         guard samples.count <= ASRConstants.maxModelSamples else { throw Skip.overOneWindow }
         found.readMs = lap()

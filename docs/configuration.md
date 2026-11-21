@@ -865,14 +865,13 @@ changes how often that word appears in the text, the place is dropped. The term 
 it like any other place.
 
 Your terms are those in `vocabulary.yaml` and in packs listed by path. A term
-that only a built-in pack lists is never scored, and neither is a term with
-`floor: off`. On a replay of 8,801 dictations, terms the person lists wrote 45
-right and 2 wrong. Built-in pack terms the person never says wrote 67 right and
-64 wrong. `--check-config` says how many terms it scores and names up to ten.
+that only a built-in pack lists is never scored. On a replay of 8,801
+dictations, terms the person lists wrote 45 right and 2 wrong. Built-in pack
+terms the person never says wrote 67 right and 64 wrong. `--check-config` says how many terms it scores and names up to ten.
 
 It reads clips of 15 s or less. It skips a decode that a padded retry, a second
 opinion or a long-pause splice replaced. The log and the trace say when it
-skipped, and why. It costs about 35 ms to read the clip again, plus about 10 ms
+skipped, and why. It costs about 45 ms to read the clip again, plus about 15 ms
 per doubtful word. It also goes on a `- stage: vocabulary` line.
 
 A definition is a few words in `vocabulary.yaml`, beside the other keys of a
