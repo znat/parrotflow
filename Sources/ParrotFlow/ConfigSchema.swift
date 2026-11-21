@@ -306,6 +306,10 @@ enum ConfigSchema {
             key("term_judge_adapter", .text,
                 "Experimental: a local adapter folder in place of the download. Its base must"
                     + " match the sentence model."),
+            key("topk_places", .bool,
+                "Experimental: a doubtful word where Parakeet's own top 64 find one of your terms"
+                    + " nearly as likely opens a place. Your terms only, clips of 15 s or less.",
+                default: false),
             key("caps", .object(caps),
                 "Bench only. Both perSlot and perTerm are required here. On a pipeline"
                     + " step they are max_per_slot and max_per_term."),
@@ -372,6 +376,9 @@ enum ConfigSchema {
                     default: false),
                 key("term_judge_adapter", .text,
                     "vocabulary: a local term judge adapter folder."),
+                key("topk_places", .bool,
+                    "vocabulary: a doubtful word close to one of your terms in Parakeet's top 64"
+                        + " opens a place. Unwritten, the transcription.vocabulary value applies."),
                 key("max_per_slot", perSlot, "vocabulary: readings per place. At most 2.",
                     default: 2),
                 key("max_per_term", perTerm,

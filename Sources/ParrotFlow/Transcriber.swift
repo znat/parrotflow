@@ -372,6 +372,9 @@ actor Transcriber {
         // returned empty.
         let firstPass = Trace.current?.open("decode pass 1", kind: .decode)
         var result = try await asr.transcribe(url, decoderState: &decoderState)
+        // How the result stopped being the first pass, when it did. Its token
+        // frames then no longer index the clip, and `topk_places` skips it.
+        var repaired: String?
         firstPass?.close(String(format: "reached %.2fs", Self.lastWordEnd(result)))
 
         // Here rather than after the retries below, because an invented ending
@@ -409,6 +412,7 @@ actor Transcriber {
                 ))
                 Trace.current?.recordArm("long-pause retry")
                 result = spliced.result
+                repaired = "long-pause splice"
             } else if Self.lastWordEnd(retried) > Self.lastWordEnd(result) {
                 Log.write(String(
                     format: "closed %d long pause(s) and reached %.2fs, but nothing could be "
@@ -482,6 +486,7 @@ actor Transcriber {
                 ))
                 Trace.current?.recordArm(Self.silenceArm(recovered.pad))
                 result = recovered.result
+                repaired = "padded retry"
             } else {
                 Log.write(String(
                     format: "decoder returned %@ for %.2fs of speech, "
@@ -530,6 +535,7 @@ actor Transcriber {
                 ))
                 Trace.current?.recordArm(Self.silenceArm(best.pad))
                 result = best.result
+                repaired = "second opinion"
             } else if let rejected = mostRecovered(
                 further.filter { !Self.extends(result, by: $0.result) }
             ) {
@@ -613,9 +619,54 @@ actor Transcriber {
         // Only when there is one. Absent says "no press", which is the honest
         // answer off the hotkey path and the one `input` declines on.
         if let press { seed.set("press.run", .int(press)) }
-        return await Self.applyReplacements(
-            to: text, config: config, app: app, seed: seed, progress: progress
-        )
+        let places = topKPlaces(result, audio: url, config: config, models: models, repaired: repaired)
+        return await TopKPlaces.$heard.withValue(places) {
+            await Self.applyReplacements(
+                to: text, config: config, app: app, seed: seed, progress: progress
+            )
+        }
+    }
+
+    /// `topk_places`: the rule's places on this decode, and one trace line
+    /// saying what it did or why it skipped. FluidAudio drops `<unk>` from
+    /// the timings, so a word after one is scored on a left context that
+    /// lacks it.
+    private func topKPlaces(
+        _ result: ASRResult, audio: URL, config: Config, models: AsrModels, repaired: String?
+    ) -> [TopKPlaces.Place] {
+        guard config.findsTopKPlaces else { return [] }
+        let span = Trace.current?.open("top-64 places", kind: .part)
+        func done(_ said: String, _ places: [TopKPlaces.Place] = []) -> [TopKPlaces.Place] {
+            Log.write("top-64 places: \(said)")
+            span?.close(said)
+            return places
+        }
+        if let repaired { return done("skipped: \(repaired)") }
+        let language = Pipeline.language(of: result.text, config: config)
+        let spellings = TopKPlaces.spellings(of: config.vocabulary, in: language)
+        guard !spellings.isEmpty else { return done("skipped: no terms of yours") }
+        do {
+            let found = try TopKPlaces.places(
+                in: result, audio: audio, models: models, lexicon: TopKLexicon(spellings: spellings)
+            )
+            guard found.doubtful > 0 else { return done("no doubtful word") }
+            if ProcessInfo.processInfo.environment["PARROTFLOW_JUDGE_DUMP"] != nil {
+                for place in found.places {
+                    Log.write(String(format: "top-64 place: \"%@\" -> %@, gap %.6f nats",
+                                     place.written, place.term, place.gap))
+                }
+            }
+            return done(String(
+                format: "%d place(s) at %d doubtful word(s); read %.0f ms, encode %.0f ms,"
+                    + " context %.0f ms, scoring %.0f ms, %d model calls",
+                found.places.count, found.doubtful, found.readMs, found.encodeMs,
+                found.contextMs, found.scoreMs, found.calls
+            ), found.places)
+        } catch let skip as TopKPlaces.Skip {
+            return done("skipped: \(skip)")
+        } catch {
+            return done("skipped: \(error.localizedDescription)")
+        }
     }
 
     /// Decodes the clip again with silence at both ends, on a decoder state of

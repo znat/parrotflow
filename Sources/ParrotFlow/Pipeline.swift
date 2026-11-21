@@ -122,6 +122,10 @@ struct Pipeline: Equatable, Codable {
         /// Written `term_judge_adapter:`, a local adapter folder in place of
         /// the download, `~` expanded.
         var judgeAdapter: String?
+        /// Written `topk_places:`. Off until written true: a doubtful word
+        /// where Parakeet's own top 64 find one of your terms nearly as
+        /// likely opens a place — see `TopKPlaces`.
+        var topkPlaces: Bool?
 
         var prompt: TermJudge.Format { judgePrompt ?? .v2 }
 
@@ -177,7 +181,8 @@ struct Pipeline: Equatable, Codable {
                 judgeTaughtWrite: judgeTaughtWrite ?? base.judgeTaughtWrite,
                 judgePrompt: judgePrompt ?? base.judgePrompt,
                 judgeRivals: judgeRivals ?? base.judgeRivals,
-                judgeAdapter: judgeAdapter ?? base.judgeAdapter
+                judgeAdapter: judgeAdapter ?? base.judgeAdapter,
+                topkPlaces: topkPlaces ?? base.topkPlaces
             )
         }
     }
@@ -1053,6 +1058,7 @@ struct Pipeline: Equatable, Codable {
         var nearMisses = 0
         var bySound = 0
         var rivals = 0
+        var topk = 0
         // Where this stage's time goes, split at its two model calls.
         var soundSeconds = 0.0
         var ears = VocabularyPass.Ears()
@@ -1067,7 +1073,7 @@ struct Pipeline: Equatable, Codable {
             let protected = [exact.protected].filter { !$0.isEmpty }
                 + learnedWritten.map(\.now).filter { !exact.protected.components(separatedBy: "; ").contains($0) }
             let wrote: [String: Scope.Value] = [
-                "count": .int(exact.count + learned.count + nearMisses + bySound + rivals),
+                "count": .int(exact.count + learned.count + nearMisses + bySound + rivals + topk),
                 "changes": .string(changes.joined(separator: "; ")),
                 "before": .string(handed),
                 "protected": .string(NSOrderedSet(array: protected).array
@@ -1130,6 +1136,15 @@ struct Pipeline: Equatable, Codable {
             parts += heard
         }
 
+        // Doubtful words where Parakeet's own top 64 find one of your terms
+        // nearly as likely as what it wrote. Opened in the transcriber, which
+        // has the audio, and found again here — see `TopKPlaces`.
+        if step.vocabulary.topkPlaces == true {
+            let found = TopKPlaces.parts(TopKPlaces.heard, in: text, claimed: parts)
+            topk = found.count
+            parts += found
+        }
+
         // The places where several terms share the word that was heard. Built
         // before the others and not from parts: a group place carries every
         // member as a reading, where a part carries one alternative. A part
@@ -1164,6 +1179,7 @@ struct Pipeline: Equatable, Codable {
                 + (expectedCount > 0 ? ", \(expectedCount) expected" : "") + ", not written)"
         }
         if bySound > 0 { census += " (\(bySound) by sound)" }
+        if topk > 0 { census += " (\(topk) by top-64)" }
         if rivals > 0 { census += " + \(rivals) between listed terms" }
         if !slots.isEmpty, ProcessInfo.processInfo.environment["PARROTFLOW_JUDGE_DUMP"] != nil {
             census += " — " + slots.map {

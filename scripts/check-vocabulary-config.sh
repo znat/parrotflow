@@ -573,6 +573,29 @@ got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>/dev/null)"
 wants "and is a problem"                       "$got" "broken.yaml\` is not loaded"
 printf 'transcription:\n  languages: [en]\n' > "$WORK/config.yaml"
 
+# --- topk_places scores your terms only ---------------------------------------
+# A term only the built-in pack lists is never scored. A pack term you also list
+# is, and so is a term from a pack listed by path.
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    topk_places: true\n    packs: [developer, "%s"]\n' \
+  "$WORK/pack.yaml" > "$WORK/config.yaml"
+got="$(say 'terms:
+  Mirza:
+  Vercel:
+    definition: a colleague')"
+same "top-64 places score your terms, never a built-in-only one" "$(printf '%s\n' "$got" | grep top-64)" "top-64 places score 4 term(s) of yours: Hono, Mirza, Vercel, Zod"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    topk_places: true\n    packs: [developer]\n' > "$WORK/config.yaml"
+got="$(say 'terms: {}')"
+same "the built-in pack alone gives no term to score" "$(printf '%s\n' "$got" | grep top-64)" "top-64 places score 0 term(s) of yours"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: [developer]\n' > "$WORK/config.yaml"
+got="$(say 'terms:
+  Mirza:')"
+rejects "off by default"                     "$got" "top-64"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: [developer]\n  pipeline:\n    - {stage: vocabulary, topk_places: true}\n' > "$WORK/config.yaml"
+got="$(say 'terms:
+  Mirza:')"
+same "a vocabulary step alone turns it on"   "$(printf '%s\n' "$got" | grep top-64)" "top-64 places score 1 term(s) of yours: Mirza"
+printf 'transcription:\n  languages: [en]\n' > "$WORK/config.yaml"
+
 # The pack's `expect:` opens a place under your entry's renderings.
 cat > "$WORK/packed.yaml" <<YAML
 languages: [en]
