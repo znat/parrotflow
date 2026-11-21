@@ -10,6 +10,9 @@
 #
 # The v2 rows are a slice of the frozen judge-v2 test files, each joined with
 # the sentence, offsets and lines it was built from.
+#
+# The clause-cut rows are invented sentences whose prompts judge-v2's
+# context.py built with its S2 cut. Every one must rebuild byte for byte.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="$ROOT/.build/release/ParrotFlow"
@@ -28,4 +31,12 @@ second="$("$BIN" --term-judge "$ROWS" --prompts 2>/dev/null)"
 echo "✓ two runs built the same $(printf '%s\n' "$first" | wc -l | tr -d ' ') prompts"
 
 "$BIN" --term-judge "$ROWS" 2>/dev/null || exit 1
-"$BIN" --term-judge "$V2ROWS" 2>/dev/null
+"$BIN" --term-judge "$V2ROWS" 2>/dev/null || exit 1
+
+CUTROWS="$ROOT/tests/term-judge-clause-cut.jsonl"
+out="$("$BIN" --term-judge "$CUTROWS" 2>/dev/null)"; code=$?
+printf '%s\n' "$out"
+[ "$code" = 0 ] || exit 1
+n="$(grep -c . "$CUTROWS")"
+printf '%s\n' "$out" | grep -qx "$n/$n also rebuilt from a place as the vocabulary step reads it" \
+  || { echo "✗ a clause-cut row is not rebuilt byte for byte"; exit 1; }

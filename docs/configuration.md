@@ -840,6 +840,37 @@ dictations of a 518-term developer vocabulary at `sound_below: 0.60`, it opened
 73 places in 66 of them and added 98 questions. It wrote nothing, and 3 of its
 4 questions to the person were about a word that was already right.
 
+`term_judge_clause_cut: true` (default `false`, experimental, read only with
+`v2`) shortens the sentence the judge reads. The judge reads the one sentence
+that holds the place. With this key, that sentence ends at the first clause
+joiner after the place: `, and`, `and`, `but`, `so`, `then`, `;` or ` — `,
+case ignored. Everything before the place stays. The sentence keeps its own end
+mark. So "Deploy on Versal and then tomorrow we'll go hiking." is read as
+"Deploy on [Versal]." With the key off, the judge leaves that place at P(yes)
+0.0008, because the everyday talk after it reads as plain speech.
+
+The joiners are listed per language, and only English has any. French is not
+cut, because no French list has been measured. The language is the one
+detected for the dictation, so French that reads as English gets the English
+cut. The measured version also cut French at `;` and ` — `. This one does not.
+
+Measured with the v2.1 adapter:
+
+- On 544 labelled places from learned spellings in one speaker's dictations,
+  13 more terms were written (95% CI +4 to +22), with no new wrong write.
+- On 780 places from public speech, 6 more plain words were written (CI −1 to
+  +13, inside the noise), 14 fewer places were asked, and the English AUC fell
+  by 0.017 (CI −0.031 to −0.003).
+- On 12 invented places with an everyday tail after a joiner, 11 terms were
+  written instead of 1.
+- It also cuts away an everyday tail that proves a plain word. Of 5 invented
+  places like "I picked up the prism and the light made a rainbow", 2 were
+  written.
+
+A joiner before the place is not cut, and neither is a tail joined by
+"before", "while", "although" or a bare comma. It also goes on a
+`- stage: vocabulary` line.
+
 `term_judge_adapter: <folder>` loads a local adapter in place of the download.
 Its `adapter_config.json` must name the sentence model in `base_model` and
 `base_revision`, and `adapters.safetensors` must be there to read; no sha256

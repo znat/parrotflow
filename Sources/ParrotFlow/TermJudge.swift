@@ -28,7 +28,47 @@ enum TermJudge {
         case v1(vocabulary: [String])
         /// `rivals[i]` is what `rivals(of:candidate:terms:alike:)` gave for
         /// change `i`. A group place lists its other members instead.
-        case v2(definitions: [String: String], rivals: [[String]])
+        case v2(definitions: [String: String], rivals: [[String]], cut: ClauseCut? = nil)
+    }
+
+    /// Ends the sentence after the place at the first clause joiner of the
+    /// dictation's language. Written `term_judge_clause_cut:`. Ported from
+    /// `judge-v2/scripts/context.py` (`s2`).
+    struct ClauseCut {
+        let joiner: NSRegularExpression
+
+        /// Measured on English only (judge-v2/CONTEXT-RESULT.md). French is not
+        /// measured, so it is not cut. Neither is a language with no entry.
+        static let joiners: [String: [String]] = [
+            "en": [#",\s*and\s"#, #"\s(?:and|but|so|then)\s"#, ";", #"\s—\s"#],
+            "fr": [],
+        ]
+
+        init?(language: String) {
+            guard let list = Self.joiners[language], !list.isEmpty,
+                  let joiner = try? NSRegularExpression(pattern: list.joined(separator: "|"),
+                                                        options: .caseInsensitive)
+            else { return nil }
+            self.joiner = joiner
+        }
+
+        /// `tail` up to its first joiner, without the marks before it, plus the
+        /// sentence's own end mark. Unchanged when it holds no joiner.
+        func callAsFunction(_ tail: String) -> String {
+            guard let hit = joiner.firstMatch(in: tail, range: NSRange(tail.startIndex..., in: tail)),
+                  let at = Range(hit.range, in: tail) else { return tail }
+            func trimmed(_ text: Substring, _ drop: (Character) -> Bool) -> Substring {
+                var text = text
+                while let last = text.last, drop(last) { text = text.dropLast() }
+                return text
+            }
+            let space = { (c: Character) in c.isWhitespace }
+            let closing = trimmed(trimmed(tail[...], space)) { "\"'\u{201D}\u{2019}\u{00BB})]".contains($0) }
+            let mark = closing.last.flatMap { ".?!".contains($0) ? $0 : nil }
+            let kept = trimmed(trimmed(trimmed(tail[..<at.lowerBound], space)) { ",;:\u{2014}-".contains($0) }, space)
+            guard let mark, !(kept.last.map { ".?!".contains($0) } ?? false) else { return String(kept) }
+            return kept + String(mark)
+        }
     }
 
     /// One `Term:` line of the v2 prompt.
@@ -188,22 +228,27 @@ enum TermJudge {
     /// span in brackets. The span loses what training's `clean` stripped from
     /// both ends: anything but a letter, a digit, `_` or `'`. Nil when nothing
     /// is left.
-    static func marked(_ change: VocabularyPass.Change, in text: String) -> (sentence: String, span: String)? {
+    static func marked(
+        _ change: VocabularyPass.Change, in text: String, cut: ClauseCut? = nil
+    ) -> (sentence: String, span: String)? {
         let heard = heard(change, in: text)
         let word = { (c: Character) in c.isLetter || c.isNumber || c == "_" || c == "'" }
         let said = heard.text[heard.place]
         guard let first = said.firstIndex(where: word), let last = said.lastIndex(where: word) else { return nil }
-        return marked(heard.text[heard.sentence], place: first ..< heard.text.index(after: last))
+        return marked(heard.text[heard.sentence], place: first ..< heard.text.index(after: last), cut: cut)
     }
 
     /// `text` with `[` and `]` around `place`. Brackets already there become
     /// parentheses, as they did in training, so the marker is the only pair.
-    static func marked(_ text: Substring, place: Range<String.Index>) -> (sentence: String, span: String) {
+    static func marked(
+        _ text: Substring, place: Range<String.Index>, cut: ClauseCut? = nil
+    ) -> (sentence: String, span: String) {
         func plain(_ part: Substring) -> String {
             String(part.map { $0 == "[" ? "(" : $0 == "]" ? ")" : $0.isNewline ? " " : $0 })
         }
         let span = plain(text[place])
-        let sentence = plain(text[..<place.lowerBound]) + "[" + span + "]" + plain(text[place.upperBound...])
+        let tail = plain(text[place.upperBound...])
+        let sentence = plain(text[..<place.lowerBound]) + "[" + span + "]" + (cut.map { $0(tail) } ?? tail)
         return (sentence.trimmingCharacters(in: .whitespaces), span)
     }
 
@@ -230,9 +275,9 @@ enum TermJudge {
     /// already written there, each prompt listing the other members.
     static func questions(
         for change: VocabularyPass.Change, in text: String,
-        definitions: [String: String], rivals: [String]
+        definitions: [String: String], rivals: [String], cut: ClauseCut? = nil
     ) -> [(term: String, prompt: String)] {
-        guard let place = marked(change, in: text) else { return [] }
+        guard let place = marked(change, in: text, cut: cut) else { return [] }
         let candidates = change.group.count > 1
             ? change.group.filter { $0.caseInsensitiveCompare(place.span) != .orderedSame }
             : [term(of: change)]
@@ -308,9 +353,9 @@ enum TermJudge {
                     guard !group else { continue }
                     judged[index] = try await judge(change, in: text, vocabulary: vocabulary,
                                                     by: scorer, cutoffs: cutoffs)
-                case .v2(let definitions, let rivals):
+                case .v2(let definitions, let rivals, let cut):
                     let questions = questions(for: change, in: text, definitions: definitions,
-                                              rivals: index < rivals.count ? rivals[index] : [])
+                                              rivals: index < rivals.count ? rivals[index] : [], cut: cut)
                     guard !questions.isEmpty else { continue }
                     var asked: [Asked] = []
                     for question in questions {
