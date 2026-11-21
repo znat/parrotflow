@@ -586,6 +586,11 @@ same "top-64 places score your terms, never a built-in-only one" "$(printf '%s\n
 printf 'transcription:\n  languages: [en]\n  vocabulary:\n    topk_places: true\n    packs: [developer]\n' > "$WORK/config.yaml"
 got="$(say 'terms: {}')"
 same "the built-in pack alone gives no term to score" "$(printf '%s\n' "$got" | grep top-64)" "top-64 places score 0 term(s) of yours"
+got="$(say 'terms:
+  Mirza:
+  Claude:
+    floor: off')"
+same "a term with floor: off is never scored" "$(printf '%s\n' "$got" | grep top-64)" "top-64 places score 1 term(s) of yours: Mirza"
 printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: [developer]\n' > "$WORK/config.yaml"
 got="$(say 'terms:
   Mirza:')"
