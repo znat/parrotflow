@@ -192,6 +192,17 @@ actor SentenceReadings {
     /// Loaded into the model and switched off. See `SentenceReadings+Judge.swift`.
     var judge: Judge?
 
+    /// Set by the app only. A CLI binary shares the release app's support
+    /// folder, and a release from before the 1.7B still reads the 0.6B there.
+    private var retiresOldModel = false
+
+    /// Removes the 0.6B sentence model now if the 1.7B is loaded, else right
+    /// after it loads. A failed load keeps it.
+    func retireOldModelOnceLoaded() {
+        retiresOldModel = true
+        if loaded != nil { RetiredModels.prune(.qwenBase06, in: AppVariant.supportDirectory) }
+    }
+
     /// The first `WordVectors.layer` blocks, sharing the loaded weights. Built
     /// with the model, so before any adapter. See `SentenceReadings+Vectors.swift`.
     /// Nil until built: the word vectors then throw, so the portrait and the
@@ -260,7 +271,7 @@ actor SentenceReadings {
         do {
             let context = adopt(try await task.value)
             ModelDownloads.report(Self.download.id, .installed)
-            RetiredModels.prune(.qwenBase06, in: AppVariant.supportDirectory)
+            if retiresOldModel { RetiredModels.prune(.qwenBase06, in: AppVariant.supportDirectory) }
             return context
         } catch {
             ModelDownloads.report(

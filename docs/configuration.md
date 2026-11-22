@@ -205,7 +205,8 @@ after the same backup. See [cli.md](cli.md#--upgrade-config).
 models folder only, and only these names with their `.lock` files:
 `qwen3-embedding-0.6b-4bit` (the old word vectors, 335 MB) and
 `modernbert-base-64`. `qwen3-0.6b-base-4bit` (the old sentence model) goes
-once the 1.7B sentence model has loaded, so a machine always has one of them.
+once the app has loaded the 1.7B sentence model, so a machine always has one
+of them. A command-line run never removes it.
 Nothing else in the folder is touched. A folder whose lock another process
 holds, an older build still downloading into it, is left for the next launch.
 The log names each folder removed and its size. A failure is logged and the

@@ -13,7 +13,8 @@ import Foundation
 ///
 /// `qwen3-0.6b-base-4bit` is the sentence model before it moved to 1.7B.
 /// `SentenceReadings` prunes it once the 1.7B has loaded, so a machine is
-/// never left with neither.
+/// never left with neither, and only in the app: see
+/// `retireOldModelOnceLoaded`.
 ///
 /// `mmbert-small-64` is the slot model's own earlier cache. `SlotModel` prunes
 /// it once the parrotflow-syrinx package has loaded, so a machine is never

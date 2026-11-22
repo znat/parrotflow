@@ -7,7 +7,9 @@
 # It must remove exactly the retired caches and their locks, leave every other
 # model alone, and leave a cache whose lock another process holds. The old
 # 0.6B sentence model stays until `--sentence-model-loaded`, which runs what a
-# load of the 1.7B adds.
+# load of the 1.7B adds in the app. A CLI load of the 1.7B, under a scratch
+# home holding a clone of the real model, must leave the 0.6B alone: the CLI
+# shares the release app's models folder.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN=""
@@ -87,5 +89,31 @@ out="$("$BIN" --prune-retired "$WORK/support" --sentence-model-loaded 2>/dev/nul
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 check "a held 0.6B lock keeps its cache" "$(present qwen3-0.6b-base-4bit)" present
 check "and says so" "$(printf '%s\n' "$out" | grep -c 'Qwen3 0.6B Base cache is in use')" 1
+
+REAL=""
+for d in "$HOME/Library/Application Support/ParrotFlow/models/qwen3-1.7b-base-4bit" \
+         "$HOME/Library/Application Support/ParrotFlow Dev/models/qwen3-1.7b-base-4bit"; do
+  [ -f "$d/config.json" ] && { REAL="$d"; break; }
+done
+if [ -z "$REAL" ]; then
+  echo "  - no Qwen3 1.7B on this machine, the CLI load case is skipped"
+else
+  export CFFIXED_USER_HOME="$WORK/home"
+  HM="$WORK/home/Library/Application Support/ParrotFlow/models"
+  mkdir -p "$HM"
+  cp -cR "$REAL" "$HM/" 2>/dev/null || cp -R "$REAL" "$HM/"
+  Q="$HM/qwen3-1.7b-base-4bit"
+  mv "$Q/config.json" "$Q/config.json.real"
+  echo '{"model_type": "not-a-model"}' > "$Q/config.json"
+  out="$("$BIN" --sentence-model 2>&1)"
+  check "the CLI reads the scratch home" "$(printf '%s\n' "$out" | grep -c 'not-a-model')" 1
+  rm "$Q/config.json"; mv "$Q/config.json.real" "$Q/config.json"
+  [ "$failed" = 0 ] || { echo "  ✗ stopped: a load here could reach the real models folder"; exit 1; }
+  mkdir -p "$HM/qwen3-0.6b-base-4bit"
+  head -c 2000000 /dev/zero > "$HM/qwen3-0.6b-base-4bit/model.safetensors"
+  out="$("$BIN" --sentence-model 2>&1)"
+  check "the CLI loads the 1.7B" "$(printf '%s\n' "$out" | grep -c 'sentence readings ready')" 1
+  check "a CLI load keeps the 0.6B" "$([ -e "$HM/qwen3-0.6b-base-4bit" ] && echo present || echo gone)" present
+fi
 
 [ "$failed" = 0 ] && echo "every retired cache check passed" || exit 1
