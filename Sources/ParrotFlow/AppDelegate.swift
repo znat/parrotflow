@@ -568,6 +568,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Whatever the config says: a cache nothing reads takes the disk
         // whether transcription is on or not.
         RetiredModels.launch()
+        if #available(macOS 14, *) {
+            Task { await SentenceReadings.shared.retireOldModelOnceLoaded() }
+        }
         // Before the first read and before the file is watched, so the write
         // is not taken for an edit.
         let upgraded = ConfigMigration.atLaunch()

@@ -893,7 +893,7 @@ if let index = arguments.firstIndex(of: "--word-vector") {
 
 // For scripts/check-retired-models.sh: the launch prune, on a folder the
 // caller names. Never defaults to the app's own. `--sentence-model-loaded`
-// adds what `SentenceReadings` prunes once the 1.7B has loaded.
+// adds what the app prunes once the 1.7B has loaded.
 if let index = arguments.firstIndex(of: "--prune-retired") {
     guard arguments.indices.contains(index + 1) else {
         print("usage: ParrotFlow --prune-retired <support directory> [--sentence-model-loaded]")

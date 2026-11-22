@@ -724,7 +724,9 @@ changes every portrait. `scripts/check-word-vector.sh` compares the Swift vector
 `--prune-retired <folder>` runs the launch's removal of retired model caches on
 `<folder>/models`, for `scripts/check-retired-models.sh`. Add
 `--sentence-model-loaded` to also remove the old Qwen3 0.6B sentence model, as
-a load of the 1.7B does. Point it at a throwaway folder.
+the app does once it has loaded the 1.7B. Point it at a throwaway folder. No
+other command removes the 0.6B, even one that loads the 1.7B: the CLI shares
+the release app's models folder.
 
 ## Is this sentence mark real
 
