@@ -150,15 +150,14 @@ extension SentenceReadings: JudgeScoring {
                 Log.write("term judge: loaded \(local.path)")
             } else {
                 try await loadJudge()
-                ModelDownloads.report(Self.judgeDownload.id, .installed)
                 Log.write("term judge: loaded")
             }
+            // A local folder has no row unless a reload left the download's.
+            ModelDownloads.report(Self.judgeDownload.id, .installed)
         } catch {
-            if local == nil {
-                ModelDownloads.report(
-                    Self.judgeDownload.id, .failed(ModelDownloads.failure(error, needs: "20 MB"))
-                )
-            }
+            ModelDownloads.report(
+                Self.judgeDownload.id, .failed(ModelDownloads.failure(error, needs: "20 MB"))
+            )
             // The adapter loaded before came from another folder, so it may
             // have been trained for another prompt.
             if let loaded = judge, let context = try? await context() {
