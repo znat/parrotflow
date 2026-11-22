@@ -722,8 +722,9 @@ changes every portrait. `scripts/check-word-vector.sh` compares the Swift vector
 `scripts/word-vector-reference.py`, the same function through mlx-lm.
 
 `--prune-retired <folder>` runs the launch's removal of retired model caches on
-`<folder>/models`, for `scripts/check-retired-models.sh`. Point it at a
-throwaway folder.
+`<folder>/models`, for `scripts/check-retired-models.sh`. Add
+`--sentence-model-loaded` to also remove the old Qwen3 0.6B sentence model, as
+a load of the 1.7B does. Point it at a throwaway folder.
 
 ## Is this sentence mark real
 

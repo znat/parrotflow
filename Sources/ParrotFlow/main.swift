@@ -892,14 +892,17 @@ if let index = arguments.firstIndex(of: "--word-vector") {
 }
 
 // For scripts/check-retired-models.sh: the launch prune, on a folder the
-// caller names. Never defaults to the app's own.
+// caller names. Never defaults to the app's own. `--sentence-model-loaded`
+// adds what `SentenceReadings` prunes once the 1.7B has loaded.
 if let index = arguments.firstIndex(of: "--prune-retired") {
     guard arguments.indices.contains(index + 1) else {
-        print("usage: ParrotFlow --prune-retired <support directory>")
+        print("usage: ParrotFlow --prune-retired <support directory> [--sentence-model-loaded]")
         exit(2)
     }
     let folder = URL(fileURLWithPath: arguments[index + 1], isDirectory: true)
-    for cache in RetiredModels.atLaunch {
+    var caches = RetiredModels.atLaunch
+    if arguments.contains("--sentence-model-loaded") { caches.append(.qwenBase06) }
+    for cache in caches {
         print(RetiredModels.prune(cache, in: folder) ?? "models: no \(cache.name)")
     }
     Log.flush()

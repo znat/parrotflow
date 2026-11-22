@@ -260,6 +260,7 @@ actor SentenceReadings {
         do {
             let context = adopt(try await task.value)
             ModelDownloads.report(Self.download.id, .installed)
+            RetiredModels.prune(.qwenBase06, in: AppVariant.supportDirectory)
             return context
         } catch {
             ModelDownloads.report(
