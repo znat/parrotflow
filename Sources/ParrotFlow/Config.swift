@@ -3712,6 +3712,12 @@ struct Config: Decodable, Equatable {
         vocabularySteps.contains { $0.vocabulary.judgeHasAdapter }
     }
 
+    /// Whether the term judge is fetched, so whether it has a download row.
+    /// A local `term_judge_adapter:` folder is loaded, never fetched.
+    var downloadsJudge: Bool {
+        judgesTerms && judgeAdapter == nil
+    }
+
     /// Whether a `vocabulary` step opens top-64 places — see `TopKPlaces`.
     var findsTopKPlaces: Bool {
         vocabularySteps.contains { $0.vocabulary.topkPlaces == true }

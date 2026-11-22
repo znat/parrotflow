@@ -134,7 +134,7 @@ extension SentenceReadings: JudgeScoring {
     }
 
     static let judgeDownload = ModelDownload(
-        id: "term-judge", name: "Term judge", megabytes: 20, peak: 20,
+        id: "term-judge", name: "Vocabulary adapter", megabytes: 20, peak: 20,
         group: .language, blocking: false,
         costOfFailure: "every vocabulary place is left as it was heard"
     )

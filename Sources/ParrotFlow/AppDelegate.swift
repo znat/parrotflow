@@ -739,8 +739,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task.detached(priority: .background) { await SentenceReadings.shared.warm() }
         }
         if announceErrors, config.judgesTerms, #available(macOS 14, *) {
+            if config.downloadsJudge { ModelDownloads.shared.expect(SentenceReadings.judgeDownload) }
             let local = config.judgeAdapter
-            if local == nil { ModelDownloads.shared.expect(SentenceReadings.judgeDownload) }
             Task.detached(priority: .background) { await SentenceReadings.shared.warmJudge(from: local) }
         }
         // After the load, not with the other watchers: a transform can be
@@ -2527,7 +2527,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             SentenceReadings.download,
             off: config.readsSentenceModel ? nil : ModelDownload.gateOff
         )
-        if #available(macOS 14, *), config.judgesTerms {
+        if #available(macOS 14, *), config.downloadsJudge {
             downloads.expect(SentenceReadings.judgeDownload)
         }
         downloads.expect(NeuralPhonemes.soundDownload)

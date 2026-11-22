@@ -5,7 +5,9 @@
 #
 # `--prune-retired <folder>` runs what a launch runs, on the folder it is given.
 # It must remove exactly the retired caches and their locks, leave every other
-# model alone, and leave a cache whose lock another process holds.
+# model alone, and leave a cache whose lock another process holds. The old
+# 0.6B sentence model stays until `--sentence-model-loaded`, which runs what a
+# load of the 1.7B adds.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN=""
@@ -38,31 +40,52 @@ fill() {
   done
 }
 
+hold() {
+  rm -f "$WORK/held"
+  python3 -c '
+import fcntl, sys, time
+f = open(sys.argv[1], "w"); fcntl.flock(f, fcntl.LOCK_EX); open(sys.argv[2], "w").close(); time.sleep(20)
+' "$M/$1" "$WORK/held" &
+  holder=$!
+  for _ in $(seq 1 50); do [ -e "$WORK/held" ] && break; sleep 0.1; done
+}
+
 fill
 out="$("$BIN" --prune-retired "$WORK/support" 2>/dev/null)"
-for d in qwen3-embedding-0.6b-4bit qwen3-embedding.lock qwen3-0.6b-base-4bit qwen3-0.6b-base.lock \
-         modernbert-base-64 modernbert-base-64.lock; do
+for d in qwen3-embedding-0.6b-4bit qwen3-embedding.lock modernbert-base-64 modernbert-base-64.lock; do
   check "$d is removed" "$(present "$d")" gone
 done
-for d in qwen3-1.7b-base-4bit qwen3-1.7b-base.lock term-judge term-judge.lock tinyclick-mlx; do
-  check "$d is kept" "$(present "$d")" present
+for d in qwen3-0.6b-base-4bit qwen3-0.6b-base.lock qwen3-1.7b-base-4bit qwen3-1.7b-base.lock \
+         term-judge term-judge.lock tinyclick-mlx; do
+  check "$d is kept at launch" "$(present "$d")" present
 done
 check "the log names the size" "$(printf '%s\n' "$out" | grep -c 'qwen3-embedding-0.6b-4bit, 2 MB')" 1
 
 out="$("$BIN" --prune-retired "$WORK/support" 2>/dev/null)"
 check "a second run removes nothing" "$(printf '%s\n' "$out" | grep -c removed)" 0
 
+out="$("$BIN" --prune-retired "$WORK/support" --sentence-model-loaded 2>/dev/null)"
+for d in qwen3-0.6b-base-4bit qwen3-0.6b-base.lock; do
+  check "$d is removed once the 1.7B loads" "$(present "$d")" gone
+done
+for d in qwen3-1.7b-base-4bit qwen3-1.7b-base.lock term-judge term-judge.lock tinyclick-mlx; do
+  check "$d is kept once the 1.7B loads" "$(present "$d")" present
+done
+check "the log names it" "$(printf '%s\n' "$out" | grep -c 'Qwen3 0.6B Base cache, qwen3-0.6b-base-4bit, 2 MB')" 1
+
 fill
-python3 -c '
-import fcntl, sys, time
-f = open(sys.argv[1], "w"); fcntl.flock(f, fcntl.LOCK_EX); open(sys.argv[2], "w").close(); time.sleep(20)
-' "$M/qwen3-embedding.lock" "$WORK/held" &
-holder=$!
-for _ in $(seq 1 50); do [ -e "$WORK/held" ] && break; sleep 0.1; done
+hold qwen3-embedding.lock
 out="$("$BIN" --prune-retired "$WORK/support" 2>/dev/null)"
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 check "a held lock keeps its cache" "$(present qwen3-embedding-0.6b-4bit)" present
 check "and says so" "$(printf '%s\n' "$out" | grep -c 'Qwen3-Embedding 0.6B cache is in use')" 1
-check "the others still go" "$(present qwen3-0.6b-base-4bit)" gone
+check "the others still go" "$(present modernbert-base-64)" gone
+
+fill
+hold qwen3-0.6b-base.lock
+out="$("$BIN" --prune-retired "$WORK/support" --sentence-model-loaded 2>/dev/null)"
+kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+check "a held 0.6B lock keeps its cache" "$(present qwen3-0.6b-base-4bit)" present
+check "and says so" "$(printf '%s\n' "$out" | grep -c 'Qwen3 0.6B Base cache is in use')" 1
 
 [ "$failed" = 0 ] && echo "every retired cache check passed" || exit 1

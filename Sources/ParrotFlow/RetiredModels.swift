@@ -9,8 +9,11 @@ import Foundation
 /// vocabulary slot gate reads mmBERT-small through `SlotModel`.
 ///
 /// `qwen3-embedding-0.6b-4bit` held the word vectors, which the sentence model
-/// now gives, and `qwen3-0.6b-base-4bit` the sentence model before it moved to
-/// 1.7B. Both go at launch, in `launch`.
+/// now gives. It goes at launch, in `launch`.
+///
+/// `qwen3-0.6b-base-4bit` is the sentence model before it moved to 1.7B.
+/// `SentenceReadings` prunes it once the 1.7B has loaded, so a machine is
+/// never left with neither.
 ///
 /// `mmbert-small-64` is the slot model's own earlier cache. `SlotModel` prunes
 /// it once the parrotflow-syrinx package has loaded, so a machine is never
@@ -49,7 +52,7 @@ enum RetiredModels {
     }
 
     /// What no stage of this version reads and nothing else prunes.
-    static let atLaunch: [Cache] = [.modernBERT, .qwenEmbedding, .qwenBase06]
+    static let atLaunch: [Cache] = [.modernBERT, .qwenEmbedding]
 
     /// Off the main thread: a removal is seconds of disk work.
     static func launch(in supportDirectory: URL = AppVariant.supportDirectory) {
