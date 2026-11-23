@@ -266,10 +266,11 @@ extension JudgeMemory {
                 }
                 let hits = matching(key, in: keyed)
                 move = decide(judgement.verdict, counted: hits.counted, basis: .neighbours, matched: hits.matched)
+                // Old rows, and a use whose heard word differed only in case.
                 let fallback = stored.filter(\.termSpelling).count
-                if let found = move, fallback > 0 {
-                    move = Move(verdict: found.verdict,
-                                reason: found.reason + "; \(fallback) of \(stored.count) stored read on the term spelling")
+                if fallback > 0 {
+                    Log.write("judge memory: \(fallback) of \(stored.count) stored answers for \(term)"
+                        + " have no heard: spelling and are read on the term's")
                 }
             }
             guard let move else { continue }

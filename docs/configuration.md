@@ -892,6 +892,9 @@ place's term:
   a leave they confirm, becomes an ask. A verdict is never turned straight to
   its opposite.
 
+An ask leaves the place as it already stands until you answer. With
+`asks: false`, or a pill you dismiss, that is what stays: for a learned
+spelling, a write the memory turned into an ask keeps the heard word.
 A place shared by several terms is left as judged. The log says each move and
 its reason, such as `judge memory: "Versal" -> Vercel ask -> write (history 3 yes / 0 no)`.
 Measured on 544 corrected places from one speaker, replayed in time order
