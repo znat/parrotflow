@@ -62,6 +62,10 @@ enum JudgeMemoryReplayCommand {
                     print("row \(number + 1): needs z or p")
                     return 2
                 }
+                guard row.wantKey.map({ $0.count == 2 }) ?? true else {
+                    print("row \(number + 1): want_key needs [left, right]")
+                    return 2
+                }
                 rows.append((row.id ?? String(number + 1), row))
             }
         } catch {
@@ -153,7 +157,7 @@ enum JudgeMemoryReplayCommand {
                 checked += 1
                 if want != memory.rawValue { failures.append("\(place.id): \(memory.rawValue), want \(want)") }
             }
-            if let wantKey = row.wantKey, wantKey.count == 2 {
+            if let wantKey = row.wantKey {
                 checked += 1
                 let got = place.key ?? .none
                 if got != JudgeMemory.Key(left: wantKey[0], right: wantKey[1]) {

@@ -218,7 +218,7 @@ run_config judge_memory_off 'transcription:
   vocabulary:
     term_judge: true'
 
-check "term_judge_memory is off unless written" "$(steps | grep -c 'memory on')" "0"
+check "term_judge_memory is off unless written" "$code$(steps | grep -c 'memory on')" "00"
 
 run_config judge_memory_step_off 'transcription:
   languages: [en]
