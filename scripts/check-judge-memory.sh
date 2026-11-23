@@ -19,6 +19,7 @@ while read -r heard term want; do
 done <<'PAIRS'
 Versal Vercel auto-apply
 prism Prisma open
+Zorvecks Zorvex auto-apply
 PAIRS
 
 out="$("$BIN" --judge-memory-replay "$ROWS" 2>/dev/null)"; code=$?

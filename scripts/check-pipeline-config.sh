@@ -220,6 +220,25 @@ run_config judge_memory_off 'transcription:
 
 check "term_judge_memory is off unless written" "$(steps | grep -c 'memory on')" "0"
 
+run_config judge_memory_step_off 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_memory: true
+  pipeline:
+    - {stage: vocabulary, term_judge_memory: false}'
+
+check "a step's term_judge_memory: false wins over the block" "$code$(steps | grep -c 'memory on')" "00"
+
+run_config judge_memory_step_on 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+  pipeline:
+    - {stage: vocabulary, term_judge_memory: true}'
+
+check "term_judge_memory: true on a step loads and is named" "$code$(steps | grep -c 'memory on')" "01"
+
 run_config judge_crossed 'transcription:
   languages: [en]
   vocabulary:

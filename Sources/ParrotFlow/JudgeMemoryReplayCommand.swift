@@ -111,7 +111,9 @@ enum JudgeMemoryReplayCommand {
         var checked = 0, keyFired = 0, mixed = 0, ordinaryRows = 0, unkeyedMoves = 0
         for place in places {
             let row = place.row
-            let past = places.filter { $0.row.term == row.term && $0.row.at < row.at }
+            let past = places.filter {
+                $0.row.term.caseInsensitiveCompare(row.term) == .orderedSame && $0.row.at < row.at
+            }
             let taught = row.taught ?? past.contains {
                 $0.yes && $0.heard.caseInsensitiveCompare(place.heard) == .orderedSame
             }
