@@ -204,6 +204,22 @@ check "term_judge_clause_cut: on a v1 step loads" "$code" "0"
 check "and says it is ignored" \
   "$(steps | grep -c 'clause cut ignored without v2')" "1"
 
+run_config judge_memory 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_memory: true'
+
+check "term_judge_memory: true loads" "$code" "0"
+check "and is named on the line" "$(steps | grep -c 'prompt v2, memory on')" "1"
+
+run_config judge_memory_off 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true'
+
+check "term_judge_memory is off unless written" "$(steps | grep -c 'memory on')" "0"
+
 run_config judge_crossed 'transcription:
   languages: [en]
   vocabulary:

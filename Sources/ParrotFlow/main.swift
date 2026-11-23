@@ -466,6 +466,14 @@ if let index = arguments.firstIndex(of: "--term-judge") {
     exit(await TermJudgeCommand.run(rows: arguments[index + 1], printPrompts: arguments.contains("--prompts")))
 }
 
+if let index = arguments.firstIndex(of: "--judge-memory-replay") {
+    guard arguments.indices.contains(index + 1) else {
+        print("usage: ParrotFlow --judge-memory-replay <rows.jsonl> [--verbose]")
+        exit(2)
+    }
+    exit(await JudgeMemoryReplayCommand.run(rows: arguments[index + 1], verbose: arguments.contains("--verbose")))
+}
+
 if let index = arguments.firstIndex(of: "--selector") {
     // The places are counted after the flags are dropped, or
     // `--selector "text" --ranges` reads as a call with a place in it and

@@ -873,6 +873,33 @@ A joiner before the place is not cut, and neither is a tail joined by
 "before", "while", "although" or a bare comma. It also goes on a
 `- stage: vocabulary` line.
 
+`term_judge_memory: true` (default `false`, experimental) makes the judge
+remember your answers. Each time you answer the pill, or correct a term by
+hand, `vocabulary-uses.yaml` keeps the sentence: yes when the term belonged
+there, no when the plain word did. Typed rows (`from: seeded`) do not count.
+With this key, the judge's verdict on a place reads those answers for the
+place's term:
+
+- All the term's answers count when they all agree and the heard word is not
+  an ordinary word. An ordinary word is one `--word-gate <heard> <term>`
+  calls `open`.
+- Otherwise only the answers whose sentence shares a neighbour word with the
+  place count. The neighbour words are the nearest noun, proper noun, verb,
+  adjective or adverb left and right of the place, read in its clause on the
+  heard spelling. The term and the heard spelling are never a neighbour.
+- At least two counted answers that agree, and none against, move the verdict
+  one step. An ask becomes a write or a leave. A write the answers refuse, or
+  a leave they confirm, becomes an ask. A verdict is never turned straight to
+  its opposite.
+
+A place shared by several terms is left as judged. The log says each move and
+its reason, such as `judge memory: "Versal" -> Vercel ask -> write (history 3 yes / 0 no)`.
+Measured on 544 corrected places from one speaker, replayed in time order
+with the clause cut on: wrong leaves fell from 52 to 30, wrong writes stayed
+at 5, and asks rose from 33 to 48. It also goes on a `- stage: vocabulary`
+line. `--judge-memory-replay` replays it on labelled places
+(see [cli.md](cli.md)).
+
 `term_judge_adapter: <folder>` loads a local adapter in place of the download.
 Its `adapter_config.json` must name the sentence model in `base_model` and
 `base_revision`, and `adapters.safetensors` must be there to read; no sha256
