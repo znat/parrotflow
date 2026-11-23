@@ -123,6 +123,9 @@ struct Pipeline: Equatable, Codable {
         /// only with `v2`: the sentence sent to the judge ends at the first
         /// clause joiner after the place — see `TermJudge.ClauseCut`.
         var judgeClauseCut: Bool?
+        /// Written `term_judge_memory:`. Off until written true: a term's
+        /// stored answers move the judge's verdict — see `JudgeMemory`.
+        var judgeMemory: Bool?
         /// Written `term_judge_adapter:`, a local adapter folder in place of
         /// the download, `~` expanded.
         var judgeAdapter: String?
@@ -186,6 +189,7 @@ struct Pipeline: Equatable, Codable {
                 judgePrompt: judgePrompt ?? base.judgePrompt,
                 judgeRivals: judgeRivals ?? base.judgeRivals,
                 judgeClauseCut: judgeClauseCut ?? base.judgeClauseCut,
+                judgeMemory: judgeMemory ?? base.judgeMemory,
                 judgeAdapter: judgeAdapter ?? base.judgeAdapter,
                 topkPlaces: topkPlaces ?? base.topkPlaces
             )
@@ -1156,7 +1160,8 @@ struct Pipeline: Equatable, Codable {
         // that lands on the same span is dropped — the group's reading of it
         // is the wider question, and a second slot over the same words would
         // be a question nobody can answer twice.
-        let groups = SoundGroup.groups(terms: config.vocabulary.terms, uses: TermUses.load())
+        let uses = TermUses.load()
+        let groups = SoundGroup.groups(terms: config.vocabulary.terms, uses: uses)
         var opened = VocabularyPass.groupSlots(in: text, groups: groups)
         if !opened.isEmpty {
             parts = parts.filter { part in
@@ -1249,6 +1254,12 @@ struct Pipeline: Equatable, Codable {
                         Log.write("term judge prompt: \(line)")
                     }
                 }
+            }
+            if step.vocabulary.judgeMemory == true, result.failure == nil {
+                judged = await JudgeMemory.revise(
+                    judged, changes: changes, in: text, uses: uses, language: spoken,
+                    cut: step.vocabulary.prompt == .v2 && step.vocabulary.judgeClauseCut == true
+                        ? TermJudge.ClauseCut(language: spoken) : nil)
             }
             span?.close("\(judged.compactMap { $0 }.count) of \(changes.count) judged")
         }

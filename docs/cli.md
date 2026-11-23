@@ -853,6 +853,25 @@ byte for byte. `--term-judge <rows.jsonl>` runs either kind of row.
 `scripts/check-judge-adapter.sh` checks the base and sha256 refusals with no
 model.
 
+```sh
+$PF --judge-memory-replay <rows.jsonl> [--verbose]   # no judge model
+```
+
+Replays `term_judge_memory` on labelled places in time order. One JSON row per
+place: `term`, `sentence` (the judge's sentence, heard spelling in brackets),
+`label` (1 when the term belonged), `at` (compared as a string; rows with the
+same `at` are one dictation) and `z` (the judge's logit) or `p`. `heard`
+defaults to the bracketed text. The verdict uses the `v2` cut-offs, and the
+learned-spelling cut-off when an earlier row said yes to the same term and
+heard word, unless `taught` says otherwise. `words` (`at`, `len`, `text`,
+`upos`) stands in for the parse. Without it the cached parser reads the
+sentence, and nothing is downloaded. It prints right and wrong writes and
+leaves, and asks, for four arms: the judge alone, neighbour words alone, the
+whole history alone, and the memory rule. `--verbose` adds one line per row.
+`want` and `want_key` are checked when a row has them.
+`scripts/check-judge-memory.sh` runs tests/judge-memory-cases.jsonl with no
+model.
+
 ## What the word after a removed mark becomes
 
 ```sh

@@ -6335,7 +6335,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             picked = created
         case .counter: picked = nil
         }
-        let replaced = word.word == open.standing ? nil : open.standing
+        // A place the app had already written still keeps the recogniser's
+        // spelling: `term_judge_memory` reads a row's neighbours on it.
+        let replaced = word.word == open.standing
+            ? (word.word == open.was ? nil : open.was) : open.standing
         let rows: [CorrectionRecording.Row] = picked.map {
             [.use(term: $0, span: word.word, heard: replaced)]
         } ?? [.counter(term: open.term, span: word.word)]
