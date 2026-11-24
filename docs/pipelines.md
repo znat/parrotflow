@@ -1518,10 +1518,15 @@ the text above the caret when there is no screen. Neither read happens in a
 denied app, so there it has nothing to match against and leaves the sentence
 alone. A password field is never read; the rest of its window still is. It
 never waits for the model:
-until it is in memory, the text goes through as dictated. Each rewrite costs one
+until it is in memory, the text goes through as dictated. It never respells a
+word the vocabulary step left open for the pill: the pill finds that word again
+in the text that lands, and a respelled word would be a dropped question. The
+log says `context spelling: left "<word>" alone; the vocabulary step asks about
+it`. Each rewrite costs one
 model pass, so at most 8 are scored, exact matches first, and scoring stops at 5
 seconds with what it finished. `--context-spelling-test <cases.json>` runs it
-over a case file, and `scripts/check-context-spelling.sh` scores the invented
+over a case file, where a case's `open` lists the places the vocabulary step
+leaves for the pill (`{was, now, word}`), and `scripts/check-context-spelling.sh` scores the invented
 cases in `tests/context-spelling-cases.json`. Both need the sentence model
 already cached.
 

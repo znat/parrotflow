@@ -93,7 +93,18 @@ enum OpenPlaces {
     /// Returned left to right, which is the order the questions are asked in
     /// and the order the write walks.
     static func located(_ places: [Open], in text: String) -> [Placed] {
+        let (found, gone) = find(places, in: text)
+        for place in gone {
+            Log.write("selector: \"\(place.standing)\" is not in the text that"
+                + " landed; not asked")
+        }
+        return found
+    }
+
+    /// `located` without the log: context spelling looks before the text has landed.
+    static func find(_ places: [Open], in text: String) -> (found: [Placed], gone: [Open]) {
         var found: [Placed] = []
+        var gone: [Open] = []
         var taken: [Range<String.Index>] = []
         func words(before at: String.Index) -> Int {
             text[..<at].split(separator: " ").count
@@ -105,14 +116,13 @@ enum OpenPlaces {
                 abs(words(before: $0.lowerBound) - place.word)
                     < abs(words(before: $1.lowerBound) - place.word)
             }) else {
-                Log.write("selector: \"\(place.standing)\" is not in the text that"
-                    + " landed; not asked")
+                gone.append(place)
                 continue
             }
             taken.append(at)
             found.append(Placed(range: at, open: place))
         }
-        return found.sorted { $0.range.lowerBound < $1.range.lowerBound }
+        return (found.sorted { $0.range.lowerBound < $1.range.lowerBound }, gone)
     }
 
     /// The text with each answered place written the way it was answered.
@@ -189,6 +199,13 @@ enum OpenPlaces {
         lock.lock()
         if places.isEmpty { byRun.removeValue(forKey: run) } else { byRun[run] = places }
         lock.unlock()
+    }
+
+    /// The places, left where they are for the pill.
+    static func peek(for run: Int) -> [Open] {
+        lock.lock()
+        defer { lock.unlock() }
+        return byRun[run] ?? []
     }
 
     /// The places, and they are gone. One dictation asks once.

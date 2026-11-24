@@ -96,12 +96,13 @@ enum ContextSpelling {
             Log.write("context spelling: no screen and no text above the caret")
             return unchanged
         }
-        let found = capped(candidates(
+        let all = candidates(
             in: text, screen: screen, language: language,
             tokens: Tagger.tokens(in: text, language: language)
-        ))
+        )
+        let found = capped(sparing(all, in: text, scope: scope))
         guard !found.isEmpty else {
-            Log.write("context spelling: no candidate")
+            if all.isEmpty { Log.write("context spelling: no candidate") }
             return unchanged
         }
         guard await SentenceReadings.shared.isLoaded else {
@@ -173,6 +174,29 @@ enum ContextSpelling {
             scored.delta = total - heard
             return scored
         }
+    }
+
+    /// The candidates clear of every place the vocabulary step asks about.
+    /// The pill finds that word again in the text that lands, so a respelled
+    /// word is a question it drops.
+    static func sparing(_ candidates: [Candidate], in text: String, scope: Scope) -> [Candidate] {
+        guard case .int(let run)? = scope["press.run"] else { return candidates }
+        let held = OpenPlaces.find(OpenPlaces.peek(for: run), in: text).found.map {
+            (word: $0.open.standing, range: NSRange($0.range, in: text))
+        }
+        var left: [String] = []
+        let kept = candidates.filter { candidate in
+            guard let place = held.first(where: {
+                candidate.start < $0.range.upperBound && $0.range.location < candidate.end
+            }) else { return true }
+            if !left.contains(place.word) { left.append(place.word) }
+            return false
+        }
+        if !left.isEmpty {
+            Log.write("context spelling: left \(left.map { "\"\($0)\"" }.joined(separator: ", "))"
+                + " alone; the vocabulary step asks about it")
+        }
+        return kept
     }
 
     /// One model pass each, about 100-200ms. The 47 prototype cases never

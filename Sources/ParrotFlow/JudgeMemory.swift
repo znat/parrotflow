@@ -134,11 +134,18 @@ enum JudgeMemory {
     }
 
     /// The verdict the counted answers give, nil when it stays.
+    ///
+    /// - Parameter jump: with this many answers agreeing, a leave the answers
+    ///   contradict becomes a write, and a write a leave. Replay only.
     static func decide(
-        _ verdict: TermJudge.Verdict, counted: [Bool], basis: Basis, matched: Key? = nil
+        _ verdict: TermJudge.Verdict, counted: [Bool], basis: Basis, matched: Key? = nil,
+        jump: Int? = nil
     ) -> Move? {
         guard let yes = evidence(counted) else { return nil }
-        let moved = moved(verdict, by: yes)
+        var moved = moved(verdict, by: yes)
+        if let jump, counted.count >= jump, verdict != .ask, moved == .ask {
+            moved = yes ? .write : .leave
+        }
         guard moved != verdict else { return nil }
         let tally = "\(counted.filter { $0 }.count) yes / \(counted.filter { !$0 }.count) no"
         switch basis {
