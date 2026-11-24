@@ -66,6 +66,7 @@ enum JudgeMemoryReplayCommand {
     }
 
     static func run(rows path: String, verbose: Bool, jumps: [Int] = []) async -> Int32 {
+        let jumps = jumps.reduce(into: [Int]()) { if !$0.contains($1) { $0.append($1) } }
         var rows: [(String, Row)] = []
         do {
             let lines = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n")
