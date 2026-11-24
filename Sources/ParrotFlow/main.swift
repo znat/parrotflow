@@ -468,10 +468,21 @@ if let index = arguments.firstIndex(of: "--term-judge") {
 
 if let index = arguments.firstIndex(of: "--judge-memory-replay") {
     guard arguments.indices.contains(index + 1) else {
-        print("usage: ParrotFlow --judge-memory-replay <rows.jsonl> [--verbose]")
+        print("usage: ParrotFlow --judge-memory-replay <rows.jsonl> [--verbose] [--jump 3,4,5]")
         exit(2)
     }
-    exit(await JudgeMemoryReplayCommand.run(rows: arguments[index + 1], verbose: arguments.contains("--verbose")))
+    var jumps: [Int] = []
+    if let at = arguments.firstIndex(of: "--jump") {
+        let given = arguments.indices.contains(at + 1) ? arguments[at + 1] : ""
+        let parsed = given.split(separator: ",").compactMap { Int($0) }
+        guard !parsed.isEmpty, parsed.count == given.split(separator: ",").count, parsed.allSatisfy({ $0 >= 2 }) else {
+            print("--jump needs answer counts of 2 or more, like 3,4,5")
+            exit(2)
+        }
+        jumps = parsed
+    }
+    exit(await JudgeMemoryReplayCommand.run(
+        rows: arguments[index + 1], verbose: arguments.contains("--verbose"), jumps: jumps))
 }
 
 if let index = arguments.firstIndex(of: "--selector") {

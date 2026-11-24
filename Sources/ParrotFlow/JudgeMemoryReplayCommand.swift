@@ -1,6 +1,6 @@
 import Foundation
 
-/// `--judge-memory-replay <rows.jsonl> [--verbose]` — replays `JudgeMemory` on
+/// `--judge-memory-replay <rows.jsonl> [--verbose] [--jump 3,4,5]` — replays `JudgeMemory` on
 /// labelled places in time order, with no judge model.
 ///
 /// One row per place:
@@ -19,6 +19,10 @@ import Foundation
 ///
 /// `want` (write, ask or leave) and `want_key` ([left, right]) are checked
 /// when present. Prints counts, and with `--verbose` one line per row.
+///
+/// `--jump N` adds an arm where N or more agreeing answers move a leave
+/// straight to a write, and a write to a leave. The app never jumps. Each arm
+/// is also split by basis, and its jumps are counted with the wrong ones by term.
 enum JudgeMemoryReplayCommand {
 
     private struct Row: Decodable {
@@ -52,7 +56,16 @@ enum JudgeMemoryReplayCommand {
 
     private static let arms = ["live", "key", "prior", "memory"]
 
-    static func run(rows path: String, verbose: Bool) async -> Int32 {
+    private struct Jumps {
+        var leaveToWrite = 0, wrongWrites = 0, writeToLeave = 0, wrongLeaves = 0
+        var byBasis: [String: (all: Int, wrong: Int)] = [:]
+        var ordinary = (all: 0, wrong: 0)
+        var wrongByTerm: [String: Int] = [:]
+        /// Label-no places where N or more counted answers say yes and none no.
+        var exposed = 0
+    }
+
+    static func run(rows path: String, verbose: Bool, jumps: [Int] = []) async -> Int32 {
         var rows: [(String, Row)] = []
         do {
             let lines = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n")
@@ -109,7 +122,10 @@ enum JudgeMemoryReplayCommand {
         places.sort { ($0.row.at, $0.id) < ($1.row.at, $1.id) }
 
         let cutoffs = TermJudge.Cutoffs.defaults(for: .v2)
-        var counts = Dictionary(uniqueKeysWithValues: arms.map { ($0, [String: Int]()) })
+        let jumpArms = jumps.map { "jump \($0)" }
+        var counts = Dictionary(uniqueKeysWithValues: (arms + jumpArms).map { ($0, [String: Int]()) })
+        var byBasis: [String: [String: Int]] = [:]
+        var jumped = Dictionary(uniqueKeysWithValues: jumps.map { ($0, Jumps()) })
         var moves: [String: Int] = [:]
         var failures: [String] = []
         var checked = 0, keyFired = 0, mixed = 0, ordinaryRows = 0, unkeyedMoves = 0
@@ -142,8 +158,38 @@ enum JudgeMemoryReplayCommand {
                 unkeyedMoves += 1
             }
             let memory = memoryMove?.verdict ?? live
-            for (arm, verdict) in zip(arms, [live, keyMove?.verdict ?? live, priorMove?.verdict ?? live, memory]) {
+            let counted = basis == .history ? history : keyed?.counted
+            let jumpVerdicts = jumps.map { n in
+                JudgeMemory.decide(live, counted: counted ?? [], basis: basis, jump: n)?.verdict ?? live
+            }
+            for (arm, verdict) in zip(arms + jumpArms,
+                                      [live, keyMove?.verdict ?? live, priorMove?.verdict ?? live, memory] + jumpVerdicts) {
                 counts[arm, default: [:]][grade(verdict, yes: place.yes), default: 0] += 1
+            }
+            let side = basis == .history ? "history" : "key"
+            for (arm, verdict) in zip(["memory"] + jumpArms, [memory] + jumpVerdicts) {
+                byBasis["\(arm) \(side)", default: [:]][grade(verdict, yes: place.yes), default: 0] += 1
+            }
+            for (n, verdict) in zip(jumps, jumpVerdicts) {
+                if !place.yes, let counted, counted.count >= n, JudgeMemory.evidence(counted) == true {
+                    jumped[n]?.exposed += 1
+                }
+                guard verdict != memory else { continue }
+                let wrong = (verdict == .write) != place.yes
+                if verdict == .write {
+                    jumped[n]?.leaveToWrite += 1
+                    jumped[n]?.wrongWrites += wrong ? 1 : 0
+                } else {
+                    jumped[n]?.writeToLeave += 1
+                    jumped[n]?.wrongLeaves += wrong ? 1 : 0
+                }
+                let tally = jumped[n]?.byBasis[side] ?? (0, 0)
+                jumped[n]?.byBasis[side] = (tally.all + 1, tally.wrong + (wrong ? 1 : 0))
+                if ordinary {
+                    jumped[n]?.ordinary.all += 1
+                    jumped[n]?.ordinary.wrong += wrong ? 1 : 0
+                }
+                if wrong { jumped[n]?.wrongByTerm[row.term, default: 0] += 1 }
             }
             if let memoryMove {
                 moves["\(grade(live, yes: place.yes)) -> \(grade(memory, yes: place.yes))"
@@ -151,7 +197,8 @@ enum JudgeMemoryReplayCommand {
             }
             if verbose {
                 let key = place.key.map { "\($0.left ?? "-") \($0.right ?? "-")" } ?? "none"
-                print("\(place.id)\t\(live.rawValue)\t\(memory.rawValue)\t\(key)\t\(memoryMove?.reason ?? "")")
+                let jumpColumns = jumpVerdicts.map { "\t\($0.rawValue)" }.joined()
+                print("\(place.id)\t\(live.rawValue)\t\(memory.rawValue)\(jumpColumns)\t\(key)\t\(memoryMove?.reason ?? "")")
             }
             if let want = row.want {
                 checked += 1
@@ -174,15 +221,37 @@ enum JudgeMemoryReplayCommand {
         print("key fired on \(keyFired), mixed history on \(mixed), ordinary heard word on \(ordinaryRows)")
         if unkeyedMoves > 0 { print("\(unkeyedMoves) row(s) could have moved but have no key") }
         let columns = ["right write", "wrong write", "right leave", "wrong leave", "ask yes", "ask no"]
-        print("arm".padding(toLength: 8, withPad: " ", startingAt: 0) + columns.joined(separator: " | "))
-        for arm in arms {
-            let cells = columns.map { column in
-                String(counts[arm]?[column] ?? 0).padding(toLength: column.count, withPad: " ", startingAt: 0)
+        func table(_ names: [String], _ counts: [String: [String: Int]], width: Int) {
+            print("arm".padding(toLength: width, withPad: " ", startingAt: 0) + columns.joined(separator: " | "))
+            for arm in names {
+                let cells = columns.map { column in
+                    String(counts[arm]?[column] ?? 0).padding(toLength: column.count, withPad: " ", startingAt: 0)
+                }
+                print(arm.padding(toLength: width, withPad: " ", startingAt: 0) + cells.joined(separator: " | "))
             }
-            print(arm.padding(toLength: 8, withPad: " ", startingAt: 0) + cells.joined(separator: " | "))
         }
+        table(arms + jumpArms, counts, width: 8)
         for (move, count) in moves.sorted(by: { ($0.value, $1.key) > ($1.value, $0.key) }) {
             print("move \(move): \(count)")
+        }
+        if !jumps.isEmpty {
+            print("by basis")
+            table((["memory"] + jumpArms).flatMap { ["\($0) history", "\($0) key"] }, byBasis, width: 16)
+        }
+        for n in jumps {
+            guard let j = jumped[n] else { continue }
+            let sides = ["history", "key"].map { side in
+                let tally = j.byBasis[side] ?? (0, 0)
+                return "\(side) \(tally.all) (\(tally.wrong) wrong)"
+            }
+            print("jump \(n): leave -> write \(j.leaveToWrite) (\(j.wrongWrites) wrong),"
+                + " write -> leave \(j.writeToLeave) (\(j.wrongLeaves) wrong); \(sides.joined(separator: ", "))")
+            print("jump \(n): on an ordinary heard word \(j.ordinary.all) (\(j.ordinary.wrong) wrong);"
+                + " label-no places with \(n)+ yes and 0 no counted: \(j.exposed)")
+            if !j.wrongByTerm.isEmpty {
+                print("jump \(n) wrong by term: " + j.wrongByTerm.sorted { ($0.value, $1.key) > ($1.value, $0.key) }
+                    .map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+            }
         }
         guard checked > 0 else { return 0 }
         for failure in failures { print("✗ \(failure)") }

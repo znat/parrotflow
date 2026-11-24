@@ -854,7 +854,7 @@ byte for byte. `--term-judge <rows.jsonl>` runs either kind of row.
 model.
 
 ```sh
-$PF --judge-memory-replay <rows.jsonl> [--verbose]   # no judge model
+$PF --judge-memory-replay <rows.jsonl> [--verbose] [--jump 3,4,5]   # no judge model
 ```
 
 Replays `term_judge_memory` on labelled places in time order. One JSON row per
@@ -869,6 +869,12 @@ sentence, and nothing is downloaded. It prints right and wrong writes and
 leaves, and asks, for four arms: the judge alone, neighbour words alone, the
 whole history alone, and the memory rule. `--verbose` adds one line per row.
 `want` and `want_key` are checked when a row has them.
+`--jump N` adds an arm per N, a rule the app does not ship: N or more agreeing
+answers and none against move a leave straight to a write, and a write to a
+leave. The memory and jump arms are also split by basis (history or neighbour
+key). Each jump arm prints how many leaves became writes and writes leaves, how
+many of those were wrong, how many landed on an ordinary heard word, the wrong
+ones by term, and how many label-no places had N or more yes answers counted.
 `scripts/check-judge-memory.sh` runs tests/judge-memory-cases.jsonl with no
 model.
 
