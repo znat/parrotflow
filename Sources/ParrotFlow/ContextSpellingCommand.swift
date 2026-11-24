@@ -5,7 +5,8 @@ import MLX
 /// context spelling pass over a case file, one JSON row per case.
 ///
 /// A case holds `text`, `context`, and optionally `code`, `place`, `people`
-/// and `roster` joined on `; `, `input: {text}` and `language`. With a
+/// and `roster` joined on `; `, `input: {text}`, `language`, and `open`: the
+/// places the vocabulary step leaves for the pill, `{was, now, word}`. With a
 /// reference in the same shape, it prints per case whether the candidate set,
 /// the gains and the output agree.
 ///
@@ -28,6 +29,13 @@ enum ContextSpellingCommand {
         var roster: String?
         var input: Input?
         var language: String?
+        var open: [Open]?
+
+        struct Open: Decodable {
+            var was: String
+            var now: String
+            var word: Int
+        }
     }
 
     struct Chosen: Codable {
@@ -118,10 +126,18 @@ enum ContextSpellingCommand {
                 .compactMap { $0 }.first { !$0.isEmpty } ?? ""
         }
         let language = item.language ?? "en"
+        // A run no press has, so the places reach the filter the way the stage reads them.
+        let run = -1 - index
+        OpenPlaces.record(run: run, (item.open ?? []).map {
+            OpenPlaces.Open(was: $0.was, now: $0.now, wrote: false, term: $0.now, word: $0.word)
+        })
+        defer { OpenPlaces.forget(run) }
         let finding = CFAbsoluteTimeGetCurrent()
-        let found = ContextSpelling.capped(ContextSpelling.candidates(
-            in: item.text, screen: screen, language: language,
-            tokens: Tagger.tokens(in: item.text, language: language)))
+        let found = ContextSpelling.capped(ContextSpelling.sparing(
+            ContextSpelling.candidates(
+                in: item.text, screen: screen, language: language,
+                tokens: Tagger.tokens(in: item.text, language: language)),
+            in: item.text, scope: Scope(values: ["press.run": .int(run)])))
         let findMs = ((CFAbsoluteTimeGetCurrent() - finding) * 10000).rounded() / 10
         var result = Row(case: index, text: item.text, candidates: found, chosen: [],
                          output: item.text, candidatesMs: findMs)
