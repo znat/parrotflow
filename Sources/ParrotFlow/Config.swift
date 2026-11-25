@@ -2062,6 +2062,7 @@ struct Config: Decodable, Equatable {
                 case termJudgeRivals = "term_judge_rivals"
                 case termJudgeClauseCut = "term_judge_clause_cut"
                 case termJudgeMemory = "term_judge_memory"
+                case termJudgeOrdinaryLeave = "term_judge_ordinary_leave"
                 case termJudgeAdapter = "term_judge_adapter"
                 case topkPlaces = "topk_places"
             }
@@ -2095,6 +2096,7 @@ struct Config: Decodable, Equatable {
                 options.judgeRivals = try c.decodeIfPresent(Bool.self, forKey: .termJudgeRivals)
                 options.judgeClauseCut = try c.decodeIfPresent(Bool.self, forKey: .termJudgeClauseCut)
                 options.judgeMemory = try c.decodeIfPresent(Bool.self, forKey: .termJudgeMemory)
+                options.judgeOrdinaryLeave = try c.decodeIfPresent(Bool.self, forKey: .termJudgeOrdinaryLeave)
                 options.judgeAdapter = try PipelineEntry.judgeAdapter(from: c, at: .termJudgeAdapter)
                 options.topkPlaces = try c.decodeIfPresent(Bool.self, forKey: .topkPlaces)
                 // Same range and the same refusal as the old home: a sound
@@ -2279,6 +2281,7 @@ struct Config: Decodable, Equatable {
                 case termJudgeRivals = "term_judge_rivals"
                 case termJudgeClauseCut = "term_judge_clause_cut"
                 case termJudgeMemory = "term_judge_memory"
+                case termJudgeOrdinaryLeave = "term_judge_ordinary_leave"
                 case termJudgeAdapter = "term_judge_adapter"
                 case topkPlaces = "topk_places"
             }
@@ -2347,6 +2350,7 @@ struct Config: Decodable, Equatable {
                     vocabulary.judgeRivals = try c.decodeIfPresent(Bool.self, forKey: .termJudgeRivals)
                     vocabulary.judgeClauseCut = try c.decodeIfPresent(Bool.self, forKey: .termJudgeClauseCut)
                     vocabulary.judgeMemory = try c.decodeIfPresent(Bool.self, forKey: .termJudgeMemory)
+                    vocabulary.judgeOrdinaryLeave = try c.decodeIfPresent(Bool.self, forKey: .termJudgeOrdinaryLeave)
                     vocabulary.judgeAdapter = try Self.judgeAdapter(from: c, at: .termJudgeAdapter)
                     vocabulary.topkPlaces = try c.decodeIfPresent(Bool.self, forKey: .topkPlaces)
                     // Two spellings, `review: false` and `review: <model>`,
@@ -2379,7 +2383,7 @@ struct Config: Decodable, Equatable {
                 ("vocabulary", [
                     .nearMisses, .bySound, .termJudge, .termJudgeWrite, .termJudgeLeave,
                     .termJudgeTaughtWrite, .termJudgePrompt, .termJudgeRivals, .termJudgeClauseCut, .termJudgeMemory,
-                    .termJudgeAdapter,
+                    .termJudgeOrdinaryLeave, .termJudgeAdapter,
                     .topkPlaces, .review, .maxSlots, .maxReadings, .maxPerSlot, .maxPerTerm,
                 ]),
             ]

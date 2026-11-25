@@ -126,6 +126,10 @@ struct Pipeline: Equatable, Codable {
         /// Written `term_judge_memory:`. Off until written true: a term's
         /// stored answers move the judge's verdict — see `JudgeMemory`.
         var judgeMemory: Bool?
+        /// Written `term_judge_ordinary_leave:`. Off until written true: an ask
+        /// on ordinary words of the dictation's language becomes a leave — see
+        /// `OrdinaryLeave`.
+        var judgeOrdinaryLeave: Bool?
         /// Written `term_judge_adapter:`, a local adapter folder in place of
         /// the download, `~` expanded.
         var judgeAdapter: String?
@@ -190,6 +194,7 @@ struct Pipeline: Equatable, Codable {
                 judgeRivals: judgeRivals ?? base.judgeRivals,
                 judgeClauseCut: judgeClauseCut ?? base.judgeClauseCut,
                 judgeMemory: judgeMemory ?? base.judgeMemory,
+                judgeOrdinaryLeave: judgeOrdinaryLeave ?? base.judgeOrdinaryLeave,
                 judgeAdapter: judgeAdapter ?? base.judgeAdapter,
                 topkPlaces: topkPlaces ?? base.topkPlaces
             )
@@ -1261,6 +1266,8 @@ struct Pipeline: Equatable, Codable {
                     cut: step.vocabulary.prompt == .v2 && step.vocabulary.judgeClauseCut == true
                         ? TermJudge.ClauseCut(language: spoken) : nil)
             }
+            judged = OrdinaryLeave.revise(
+                judged, changes: changes, uses: uses, language: spoken, options: step.vocabulary)
             span?.close("\(judged.compactMap { $0 }.count) of \(changes.count) judged")
         }
         gateSeconds = Date().timeIntervalSince(gatedAt)

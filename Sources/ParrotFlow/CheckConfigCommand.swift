@@ -554,6 +554,7 @@ enum CheckConfigCommand {
             what += format == .v2 ? ", clause cut on" : ", clause cut ignored without v2"
         }
         if step.vocabulary.judgeMemory == true { what += ", memory on" }
+        if step.vocabulary.judgeOrdinaryLeave == true { what += ", ordinary leave on" }
         if let folder = step.vocabulary.judgeAdapter {
             what += ", adapter \(folder)"
         } else if format != SentenceReadings.judgeFormat {

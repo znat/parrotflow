@@ -878,6 +878,23 @@ ones by term, and how many label-no places had N or more yes answers counted.
 `scripts/check-judge-memory.sh` runs tests/judge-memory-cases.jsonl with no
 model.
 
+```sh
+$PF --ordinary-leave <rows.jsonl>   # no judge model
+```
+
+Runs `term_judge_ordinary_leave` on invented places with the config's first
+vocabulary step and its `vocabulary-uses.yaml`. One JSON row per place: `id`,
+`term`, `sentence` (heard spelling in brackets) and `p`, the judge's P(yes),
+which the step's cut-offs turn into a verdict. `taught` and `group` (the
+members) set the place. The language is detected on the sentence unless
+`language` names it. `want` (the
+verdict after the rule), `why` (`ordinary` when the ask leaves, else why it is
+kept: `not an ask`, `group`, `taught`, `case-only`, `not ordinary`,
+`confirmed`) and `ordinary` (the word lists alone) are checked when present.
+It prints one line per row, `<n>/<n> as expected` and `moved <n>`.
+`scripts/check-ordinary-leave.sh` runs tests/ordinary-leave-cases.jsonl with
+the key on, unwritten, and written false on a step.
+
 ## What the word after a removed mark becomes
 
 ```sh

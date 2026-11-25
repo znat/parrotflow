@@ -239,6 +239,43 @@ run_config judge_memory_step_on 'transcription:
 
 check "term_judge_memory: true on a step loads and is named" "$code$(steps | grep -c 'memory on')" "01"
 
+run_config ordinary_leave 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_ordinary_leave: true'
+
+check "term_judge_ordinary_leave: true loads" "$code" "0"
+check "and is named on the line" "$(steps | grep -c 'prompt v2, ordinary leave on')" "1"
+
+run_config ordinary_leave_off 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true'
+
+check "term_judge_ordinary_leave is off unless written" "$code$(steps | grep -c 'ordinary leave on')" "00"
+
+run_config ordinary_leave_step_off 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_ordinary_leave: true
+  pipeline:
+    - {stage: vocabulary, term_judge_ordinary_leave: false}'
+
+check "a step's term_judge_ordinary_leave: false wins over the block" \
+  "$code$(steps | grep -c 'ordinary leave on')" "00"
+
+run_config ordinary_leave_step_on 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+  pipeline:
+    - {stage: vocabulary, term_judge_ordinary_leave: true}'
+
+check "term_judge_ordinary_leave: true on a step loads and is named" \
+  "$code$(steps | grep -c 'ordinary leave on')" "01"
+
 run_config judge_crossed 'transcription:
   languages: [en]
   vocabulary:
