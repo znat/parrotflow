@@ -485,6 +485,14 @@ if let index = arguments.firstIndex(of: "--judge-memory-replay") {
         rows: arguments[index + 1], verbose: arguments.contains("--verbose"), jumps: jumps))
 }
 
+if let index = arguments.firstIndex(of: "--ordinary-leave") {
+    guard arguments.indices.contains(index + 1) else {
+        print("usage: ParrotFlow --ordinary-leave <rows.jsonl>")
+        exit(2)
+    }
+    exit(OrdinaryLeaveCommand.run(rows: arguments[index + 1]))
+}
+
 if let index = arguments.firstIndex(of: "--selector") {
     // The places are counted after the flags are dropped, or
     // `--selector "text" --ranges` reads as a call with a place in it and

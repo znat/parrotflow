@@ -407,7 +407,10 @@ It publishes `vocabulary.slots` (how many places the sentence offered),
 With the term judge on, the default, it also publishes `vocabulary.term_judge`, one
 `heard -> term P(yes) verdict` per question joined by `; `, and
 `vocabulary.term_judge_ms`. With `term_judge_memory: true` the verdict is the
-one after the memory, and the log says which places it moved. A place asks one question. With
+one after the memory, and the log says which places it moved. With
+`term_judge_ordinary_leave: true` an ask on ordinary words of the dictation's
+language is a leave, unless you confirmed the term at that spelling; the log
+says which places it moved. A place asks one question. With
 `term_judge_prompt: v2`, a group place asks one per member, and a written group
 place says which member: `write Kaelin`.
 Under `v2` with `term_judge_rivals: true`, a heard word that is one listed term

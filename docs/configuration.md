@@ -903,6 +903,35 @@ at 5, and asks rose from 33 to 48. It also goes on a `- stage: vocabulary`
 line. `--judge-memory-replay` replays it on labelled places
 (see [cli.md](cli.md)).
 
+`term_judge_ordinary_leave: true` (default `false`, experimental) stops the
+pill from asking about ordinary words. It runs after the judge and after
+`term_judge_memory`, and is independent of it. An ask becomes a leave when all
+of these hold:
+
+- Every word heard at the place is an ordinary word of the dictation's
+  language, and one of them has two letters or more. "quand" is ordinary in
+  French; "T S" is spelled, not said. A word is split at hyphens, and an
+  elided prefix of one or two letters is split off, so "qu'en" is "qu" and
+  "en". A longer word before the apostrophe stays whole: "cloud's" is not
+  ordinary, as wordfreq counts it.
+- The heard word is not the term with other capitals or spaces: "stripe" for
+  `Stripe` still asks.
+- The place is not a learned `heard:` spelling.
+- You never confirmed the term at that heard spelling: no row of
+  `vocabulary-uses.yaml` for the term, from a correction or a pill answer,
+  has that `heard:`. Typed rows (`from: seeded`) and counters do not count.
+
+A write stays a write, and a place shared by several terms is left as judged.
+The ordinary words are those wordfreq counts at least once per million words
+(Zipf 3.0) in that language, in `built-in/data/ordinary-<lang>.txt`. A
+language with no list has no ordinary word. The log says each move, such as
+`ordinary word: "quand" -> Qwen ask -> leave (ordinary in fr, never confirmed)`.
+Replayed on one speaker's dictations in time order, it removed 8 of 11 French
+asks (7 answered with the plain word, 1 never answered) with no term answer
+lost, and 23 of 63 English asks (16 plain, 7 never answered) at the cost of 5
+of the 25 asks answered with the term. It also goes on a `- stage: vocabulary` line. `--ordinary-leave` runs it
+on invented places (see [cli.md](cli.md)).
+
 `term_judge_adapter: <folder>` loads a local adapter in place of the download.
 Its `adapter_config.json` must name the sentence model in `base_model` and
 `base_revision`, and `adapters.safetensors` must be there to read; no sha256

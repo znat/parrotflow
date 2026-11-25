@@ -1,0 +1,13 @@
+{"id": "fr-quand", "term": "Qwen", "sentence": "Dis-moi [quand] tu pars demain matin avec les enfants.", "p": 0.3, "want": "leave", "why": "ordinary", "ordinary": true}
+{"id": "en-quen", "term": "Qwen", "sentence": "We should test [Quen] on the new laptop tonight.", "p": 0.3, "want": "ask", "why": "not ordinary", "ordinary": false}
+{"id": "fr-qu-en", "term": "Qwen", "sentence": "Je ne sais vraiment pas [qu'en] penser pour le moment.", "p": 0.3, "want": "leave", "why": "ordinary", "ordinary": true}
+{"id": "confirmed", "term": "Claude", "sentence": "Ask [cloud] to review the pull request before lunch.", "p": 0.3, "want": "ask", "why": "confirmed", "ordinary": true}
+{"id": "seeded-and-counter", "term": "Claudia", "sentence": "Ask [cloud] to review the pull request before lunch.", "p": 0.3, "want": "leave", "why": "ordinary", "ordinary": true}
+{"id": "case-only", "term": "Stripe", "sentence": "Pay the last invoice with [stripe] today.", "p": 0.3, "want": "ask", "why": "case-only", "ordinary": true}
+{"id": "other-letters", "term": "Stryp", "sentence": "Pay the last invoice with [stripe] today.", "p": 0.3, "want": "leave", "why": "ordinary", "ordinary": true}
+{"id": "spelled", "term": "TS", "sentence": "Run the [T S] build again before you push.", "p": 0.3, "want": "ask", "why": "case-only", "ordinary": false}
+{"id": "spelled-other", "term": "Tess", "sentence": "Run the [T S] build again before you push.", "p": 0.3, "want": "ask", "why": "not ordinary", "ordinary": false}
+{"id": "taught", "term": "Qwen", "sentence": "Dis-moi [quand] tu pars demain matin avec les enfants.", "p": 0.03, "taught": true, "want": "ask", "why": "taught", "ordinary": true}
+{"id": "write", "term": "Qwen", "sentence": "Dis-moi [quand] tu pars demain matin avec les enfants.", "p": 0.9, "want": "write", "why": "not an ask", "ordinary": true}
+{"id": "group", "term": "Qwen", "sentence": "Dis-moi [quand] tu pars demain matin avec les enfants.", "p": 0.3, "group": ["Qwen", "Gwen"], "want": "ask", "why": "group", "ordinary": true}
+{"id": "possessive", "term": "Clawd", "sentence": "Ask [cloud's] team to review the pull request.", "p": 0.3, "want": "ask", "why": "not ordinary", "ordinary": false}

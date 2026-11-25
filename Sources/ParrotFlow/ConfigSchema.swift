@@ -310,6 +310,10 @@ enum ConfigSchema {
                 "Experimental: the term's stored answers, from corrections and the pill, move the"
                     + " judge's verdict one step: an ask to a write or a leave, a write or a leave to an ask.",
                 default: false),
+            key("term_judge_ordinary_leave", .bool,
+                "Experimental: an ask on a word that is ordinary in the dictation's language becomes a"
+                    + " leave, unless you confirmed the term at that spelling before. A write stays a write.",
+                default: false),
             key("term_judge_adapter", .text,
                 "Experimental: a local adapter folder in place of the download. Its base must"
                     + " match the sentence model."),
@@ -386,6 +390,9 @@ enum ConfigSchema {
                     default: false),
                 key("term_judge_memory", .bool,
                     "vocabulary: the term's stored answers move the judge's verdict one step.",
+                    default: false),
+                key("term_judge_ordinary_leave", .bool,
+                    "vocabulary: an ask on an ordinary word of the dictation's language becomes a leave.",
                     default: false),
                 key("term_judge_adapter", .text,
                     "vocabulary: a local term judge adapter folder."),

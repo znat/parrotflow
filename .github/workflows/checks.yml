@@ -457,6 +457,10 @@ jobs:
       - name: The term judge's memory of your answers
         run: scripts/check-judge-memory.sh
 
+      # An ask on an ordinary word becomes a leave, on invented places. No model.
+      - name: The term judge's ordinary-word leave
+        run: scripts/check-ordinary-leave.sh
+
       # The adapter the app downloads must name the base it loads, and its
       # bytes must match the pinned sha256. Folders written by the script.
       - name: The term judge adapter's base and checksum

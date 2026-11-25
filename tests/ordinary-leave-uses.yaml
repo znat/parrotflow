@@ -1,0 +1,16 @@
+# Stored answers for tests/ordinary-leave-cases.jsonl. Invented sentences.
+terms:
+  "Claude":
+    - said: "Ask Claude to read the diff."
+      span: "Claude"
+      from: chosen
+      heard: "Cloud"
+  "Claudia":
+    - said: "Ask Claudia to read the diff."
+      span: "Claudia"
+      from: seeded
+      heard: "cloud"
+    - said: "Put the cloud back here."
+      span: "cloud"
+      from: correction
+      counter: true
