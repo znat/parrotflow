@@ -929,7 +929,9 @@ language with no list has no ordinary word. The log says each move, such as
 Replayed on one speaker's dictations in time order, it removed 8 of 11 French
 asks (7 answered with the plain word, 1 never answered) with no term answer
 lost, and 23 of 63 English asks (16 plain, 7 never answered) at the cost of 5
-of the 25 asks answered with the term. It also goes on a `- stage: vocabulary` line. `--ordinary-leave` runs it
+of the 25 asks answered with the term. The replay had no learned-spelling
+condition: one of the 7 unanswered English asks is a learned spelling today,
+which the rule keeps. It also goes on a `- stage: vocabulary` line. `--ordinary-leave` runs it
 on invented places (see [cli.md](cli.md)).
 
 `term_judge_adapter: <folder>` loads a local adapter in place of the download.

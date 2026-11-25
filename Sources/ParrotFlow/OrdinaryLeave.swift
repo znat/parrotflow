@@ -6,7 +6,7 @@ import Foundation
 /// stays a write, and a group place is left as judged.
 ///
 /// Replayed on the dev trace, group places kept: French 8 of 11 asks gone, 0
-/// term answers lost; English 23 of 63 asks gone, 5 of 25 term answers lost.
+/// term answers lost; English 22 of 63 asks gone, 5 of 25 term answers lost.
 enum OrdinaryLeave {
 
     /// Why a place keeps its ask.

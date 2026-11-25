@@ -27,8 +27,9 @@ run on 'transcription:
     term_judge_ordinary_leave: true'
 printf '%s\n' "$out"
 n="$(grep -c . "$ROWS")"
-[ "$code" = 0 ] && printf '%s\n' "$out" | grep -qx "$n/$n as expected" \
-  || { echo "✗ a place did not get the verdict or the reason its row wants"; exit 1; }
+if [ "$code" != 0 ] || ! printf '%s\n' "$out" | grep -qx "$n/$n as expected"; then
+  echo "✗ a place did not get the verdict or the reason its row wants"; exit 1
+fi
 
 run off 'transcription:
   languages: [en, fr]'
