@@ -100,6 +100,9 @@ cp "$ROOT/built-in/data/wordpiece.txt" "$APP/Contents/Resources/wordpiece.txt"
 cp "$ROOT/built-in/data/syrinx-heads.safetensors" "$APP/Contents/Resources/syrinx-heads.safetensors"
 # The centres the word vectors subtract, one per language. See WordVectors.centreURL.
 cp "$ROOT"/built-in/data/portrait-centre-*.f32 "$APP/Contents/Resources/"
+# The ordinary words, one list per language, and their CC BY-SA notice. See OrdinaryLeave.listURL.
+cp "$ROOT"/built-in/data/ordinary-*.txt "$APP/Contents/Resources/"
+cp "$ROOT/built-in/data/README.md" "$APP/Contents/Resources/ordinary-words-notice.md"
 
 # SwiftPM resource bundles, which the binary looks for beside itself.
 #
