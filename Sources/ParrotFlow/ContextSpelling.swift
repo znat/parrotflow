@@ -464,16 +464,21 @@ enum ContextSpelling {
         }
 
         var out: [Candidate] = []
-        func bare(_ word: some StringProtocol) -> String {
-            word.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.symbols))
+        /// A word as written, and without the sentence's marks: `.config,` is
+        /// `.config`, and "dot config" holds no `.config`.
+        func asWritten(_ word: Substring) -> [String] {
+            var bare = word.lowercased()[...]
+            while let last = bare.last, ".,;:!?\"')".contains(last) { bare = bare.dropLast() }
+            while let first = bare.first, "\"'(".contains(first) { bare = bare.dropFirst() }
+            return [word.lowercased(), String(bare)]
         }
         for span in spans {
             let ns = norm(span.text)
-            let spanWords = span.n > 1 ? Set(span.text.split(whereSeparator: \.isWhitespace).map(bare)) : []
+            let spanWords = span.n > 1 ? Set(span.text.split(whereSeparator: \.isWhitespace).flatMap(asWritten)) : []
             for term in terms.order {
                 guard let kind = terms.kinds[term] else { continue }
                 // The term is already there: "<name>, do" would eat "do".
-                if spanWords.contains(bare(term)) { continue }
+                if spanWords.contains(term.lowercased()) { continue }
                 let nt = norm(term)
                 if span.text.lowercased() == term.lowercased(), !kind.isCode { continue }
                 let exact = ns == nt

@@ -140,5 +140,11 @@
     "context": "",
     "roster": "Stipp Orrel; Vennick Hollin",
     "want": "ask Steep about the hike"
+  },
+  {
+    "note": "a dotted name said with its leading dot",
+    "text": "copy dot config into the repo",
+    "context": "setup\ncopy `.config` from the template, then run make",
+    "want": "copy .config into the repo"
   }
 ]
