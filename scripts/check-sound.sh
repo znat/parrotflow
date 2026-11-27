@@ -79,7 +79,7 @@ check 1 "so does the other spelling" \
   "The batch jobs run on Groq now" "$RIVAL_FIXTURE"
 check 0 "a listed term no other term sounds like opens none" \
   "We run it on Kubernetes now" "$RIVAL_FIXTURE"
-check 0 "none opens without term_judge_rivals" \
+check 0 "none opens with term_judge_rivals: false" \
   "Grok wrote the draft and we ran Grok again on the summary" \
   "$ROOT/tests/pipelines/vocabulary-sound-rival-off.yaml"
 check 0 "nor under v1" \

@@ -831,19 +831,19 @@ Exactly one member at or above `term_judge_write`, and every other below
 `term_judge_leave`, writes that member. Every member below `term_judge_leave`
 keeps the heard word. Anything else asks.
 
-`term_judge_rivals: true` (default `false`, read only with `v2`) also asks
+`term_judge_rivals` (default `true`, read only with `v2`) also asks
 about a heard word that is already one listed term. It opens a group place when
 the sound matcher reaches another listed term from it at `sound_below`: "Grok"
 with `Groq` also listed asks about `Groq`. The closest-sounding terms are
 offered first, and `max_per_term` caps these places too. A listed term no other
 term sounds like opens nothing. `v1` ignores the key, because it does not judge a
-group place. It is off by default because it is costly: on 426
-dictations of a 518-term developer vocabulary at `sound_below: 0.60`, it opened
-73 places in 66 of them and added 98 questions. It wrote nothing, and 3 of its
-4 questions to the person were about a word that was already right.
+group place. It has a cost: on 426 dictations of a 518-term developer
+vocabulary at `sound_below: 0.60`, it opened 73 places in 66 of them and added
+98 questions. It wrote nothing, and 3 of its 4 questions to the person were
+about a word that was already right. Write `false` to turn it off.
 
-`term_judge_clause_cut: true` (default `false`, experimental, read only with
-`v2`) shortens the sentence the judge reads. The judge reads the one sentence
+`term_judge_clause_cut` (default `true`, read only with `v2`) shortens the
+sentence the judge reads. The judge reads the one sentence
 that holds the place. With this key, that sentence ends at the first clause
 joiner after the place: `, and`, `and`, `but`, `so`, `then`, `;` or ` — `,
 case ignored. Everything before the place stays. The sentence keeps its own end
@@ -873,10 +873,10 @@ A joiner before the place is not cut, and neither is a tail joined by
 "before", "while", "although" or a bare comma. It also goes on a
 `- stage: vocabulary` line.
 
-`term_judge_memory: true` (default `false`, experimental) makes the judge
-remember your answers. Each time you answer the pill, or correct a term by
-hand, `vocabulary-uses.yaml` keeps the sentence: yes when the term belonged
-there, no when the plain word did. Typed rows (`from: seeded`) do not count.
+`term_judge_memory` (default `true`) makes the judge remember your answers.
+Each time you answer the pill, or correct a term by hand,
+`vocabulary-uses.yaml` keeps the sentence: yes when the term belonged there,
+no when the plain word did. Typed rows (`from: seeded`) do not count.
 With this key, the judge's verdict on a place reads those answers for the
 place's term:
 
@@ -903,8 +903,8 @@ at 5, and asks rose from 33 to 48. It also goes on a `- stage: vocabulary`
 line. `--judge-memory-replay` replays it on labelled places
 (see [cli.md](cli.md)).
 
-`term_judge_ordinary_leave: true` (default `false`, experimental) stops the
-pill from asking about ordinary words. It runs after the judge and after
+`term_judge_ordinary_leave` (default `true`) stops the pill from asking about
+ordinary words. It runs after the judge and after
 `term_judge_memory`, and is independent of it. An ask becomes a leave when all
 of these hold:
 
@@ -948,9 +948,9 @@ transcription:
     term_judge_adapter: ~/models/term-judge-v2
 ```
 
-`topk_places: true` (default `false`, experimental) opens one more kind of
-place. A word is doubtful when Parakeet gave its least sure letter piece a
-probability under 0.95. At each doubtful word, every spelling of your terms, cut into
+`topk_places` (default `true`) opens one more kind of place. A word is
+doubtful when Parakeet gave its least sure letter piece a probability under
+0.95. At each doubtful word, every spelling of your terms, cut into
 at most eight of Parakeet's word pieces, is scored over that word's audio
 frames with Parakeet's own top 64. When the best
 term scores within 3 nats of the word that was written, the word becomes a place

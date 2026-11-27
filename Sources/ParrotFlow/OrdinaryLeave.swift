@@ -23,7 +23,7 @@ enum OrdinaryLeave {
         _ judged: [TermJudge.Judgement?], changes: [VocabularyPass.Change],
         uses: [String: [TermUses.Use]], language: String, options: Pipeline.VocabularyOptions
     ) -> [TermJudge.Judgement?] {
-        guard options.judgeOrdinaryLeave == true else { return judged }
+        guard options.isOn(\.judgeOrdinaryLeave) else { return judged }
         return zip(judged, changes).map { judgement, change in
             guard let judgement, kept(change, verdict: judgement.verdict, uses: uses, language: language) == nil
             else { return judgement }

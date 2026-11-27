@@ -301,26 +301,26 @@ enum ConfigSchema {
                 "The prompt the adapter was trained on. v2 lists definitions and the names the"
                     + " heard word could be. The downloaded adapter answers v2.", default: "v2"),
             key("term_judge_rivals", .bool,
-                "Experimental, v2 only: a heard word that is one listed term opens a place when it"
-                    + " sounds like another listed term.", default: false),
+                "v2 only: a heard word that is one listed term opens a place when it"
+                    + " sounds like another listed term.", default: true),
             key("term_judge_clause_cut", .bool,
-                "Experimental, v2 only: the sentence sent to the judge ends at the first clause joiner"
-                    + " after the place. English joiners only; French is not cut.", default: false),
+                "v2 only: the sentence sent to the judge ends at the first clause joiner"
+                    + " after the place. English joiners only; French is not cut.", default: true),
             key("term_judge_memory", .bool,
-                "Experimental: the term's stored answers, from corrections and the pill, move the"
+                "The term's stored answers, from corrections and the pill, move the"
                     + " judge's verdict one step: an ask to a write or a leave, a write or a leave to an ask.",
-                default: false),
+                default: true),
             key("term_judge_ordinary_leave", .bool,
-                "Experimental: an ask on a word that is ordinary in the dictation's language becomes a"
+                "An ask on a word that is ordinary in the dictation's language becomes a"
                     + " leave, unless you confirmed the term at that spelling before. A write stays a write.",
-                default: false),
+                default: true),
             key("term_judge_adapter", .text,
                 "Experimental: a local adapter folder in place of the download. Its base must"
                     + " match the sentence model."),
             key("topk_places", .bool,
-                "Experimental: a doubtful word where Parakeet's own top 64 find one of your terms"
+                "A doubtful word where Parakeet's own top 64 find one of your terms"
                     + " nearly as likely opens a place. Your terms only, clips of 15 s or less.",
-                default: false),
+                default: true),
             key("caps", .object(caps),
                 "Bench only. Both perSlot and perTerm are required here. On a pipeline"
                     + " step they are max_per_slot and max_per_term."),
@@ -384,21 +384,22 @@ enum ConfigSchema {
                     "vocabulary: the term judge's prompt, v1 or v2.", default: "v1"),
                 key("term_judge_rivals", .bool,
                     "vocabulary: v2 only, a listed term that sounds like another opens a place.",
-                    default: false),
+                    default: true),
                 key("term_judge_clause_cut", .bool,
                     "vocabulary: v2 only, the judge's sentence ends at the first clause joiner after the place.",
-                    default: false),
+                    default: true),
                 key("term_judge_memory", .bool,
                     "vocabulary: the term's stored answers move the judge's verdict one step.",
-                    default: false),
+                    default: true),
                 key("term_judge_ordinary_leave", .bool,
                     "vocabulary: an ask on an ordinary word of the dictation's language becomes a leave.",
-                    default: false),
+                    default: true),
                 key("term_judge_adapter", .text,
                     "vocabulary: a local term judge adapter folder."),
                 key("topk_places", .bool,
                     "vocabulary: a doubtful word close to one of your terms in Parakeet's top 64"
-                        + " opens a place. Unwritten, the transcription.vocabulary value applies."),
+                        + " opens a place. Unwritten, the transcription.vocabulary value applies.",
+                    default: true),
                 key("max_per_slot", perSlot, "vocabulary: readings per place. At most 2.",
                     default: 2),
                 key("max_per_term", perTerm,

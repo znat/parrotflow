@@ -31,10 +31,17 @@ if [ "$code" != 0 ] || ! printf '%s\n' "$out" | grep -qx "$n/$n as expected"; th
   echo "✗ a place did not get the verdict or the reason its row wants"; exit 1
 fi
 
-run off 'transcription:
+run unwritten 'transcription:
   languages: [en, fr]'
-printf '%s\n' "$out" | grep -qx 'moved 0' || { echo "✗ unwritten, the flag moved a place"; exit 1; }
-echo "flag off: moved 0"
+printf '%s\n' "$out" | grep -qx "$n/$n as expected" || { echo "✗ unwritten, the flag is not on"; exit 1; }
+echo "unwritten: $n/$n as expected"
+
+run off 'transcription:
+  languages: [en, fr]
+  vocabulary:
+    term_judge_ordinary_leave: false'
+printf '%s\n' "$out" | grep -qx 'moved 0' || { echo "✗ written false, the flag moved a place"; exit 1; }
+echo "written false: moved 0"
 
 run step_off 'transcription:
   languages: [en, fr]

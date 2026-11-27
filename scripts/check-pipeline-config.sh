@@ -122,9 +122,11 @@ steps() {
   printf '%s\n' "$out" | sed -n 's/^      vocabulary *//p' | tr '\n' '|'
 }
 
-# The term judge is on by default and asks v2, which the downloaded adapter answers.
-V2_ON="prompt v2"
-V1_ON="prompt v1; the downloaded adapter is v2, so every place is left as it stands"
+# The term judge is on by default and asks v2, which the downloaded adapter
+# answers. Rivals, clause cut, memory and ordinary leave are on until written
+# false; v1 ignores the first two.
+V2_ON="prompt v2, rivals on, clause cut on, memory on, ordinary leave on"
+V1_ON="prompt v1, memory on, ordinary leave on; the downloaded adapter is v2, so every place is left as it stands"
 JUDGE="term judge on (write at 0.70 (0.05 at a learned spelling), leave below 0.02, $V2_ON)"
 
 run_config judge_default 'transcription:
@@ -133,6 +135,27 @@ run_config judge_default 'transcription:
     - vocabulary'
 
 check "a bare - vocabulary line judges at the v2 cut-offs" "$(steps)" "$JUDGE|"
+
+run_config defaults_on 'transcription:
+  languages: [en]' 'terms:
+  Vercel:'
+
+check "no key written: rivals, clause cut, memory and ordinary leave are on" "$code$(steps)" "0$JUDGE|"
+check "and top-64 places are on" "$(printf '%s\n' "$out" | grep -c 'top-64 places score 1 term(s) of yours: Vercel')" "1"
+
+run_config defaults_off 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge_rivals: false
+    term_judge_clause_cut: false
+    term_judge_memory: false
+    term_judge_ordinary_leave: false
+    topk_places: false' 'terms:
+  Vercel:'
+
+check "all five written false: the judge line names none" \
+  "$code$(steps)" "0term judge on (write at 0.70 (0.05 at a learned spelling), leave below 0.02, prompt v2)|"
+check "and top-64 places are off" "$(printf '%s\n' "$out" | grep -c 'top-64')" "0"
 
 run_config judge_two_steps 'transcription:
   languages: [en, fr]
@@ -193,7 +216,7 @@ run_config judge_clause_cut 'transcription:
 
 check "term_judge_clause_cut: true loads" "$code" "0"
 check "and is named on the line with v2" \
-  "$(steps | grep -c 'prompt v2, clause cut on')" "1"
+  "$(steps | grep -c 'prompt v2, rivals on, clause cut on')" "1"
 
 run_config judge_clause_cut_v1 'transcription:
   languages: [en]
@@ -211,14 +234,15 @@ run_config judge_memory 'transcription:
     term_judge_memory: true'
 
 check "term_judge_memory: true loads" "$code" "0"
-check "and is named on the line" "$(steps | grep -c 'prompt v2, memory on')" "1"
+check "and is named on the line" "$(steps | grep -c 'clause cut on, memory on')" "1"
 
 run_config judge_memory_off 'transcription:
   languages: [en]
   vocabulary:
-    term_judge: true'
+    term_judge: true
+    term_judge_memory: false'
 
-check "term_judge_memory is off unless written" "$code$(steps | grep -c 'memory on')" "00"
+check "term_judge_memory: false turns it off" "$code$(steps | grep -c 'memory on')" "00"
 
 run_config judge_memory_step_off 'transcription:
   languages: [en]
@@ -234,6 +258,7 @@ run_config judge_memory_step_on 'transcription:
   languages: [en]
   vocabulary:
     term_judge: true
+    term_judge_memory: false
   pipeline:
     - {stage: vocabulary, term_judge_memory: true}'
 
@@ -246,14 +271,15 @@ run_config ordinary_leave 'transcription:
     term_judge_ordinary_leave: true'
 
 check "term_judge_ordinary_leave: true loads" "$code" "0"
-check "and is named on the line" "$(steps | grep -c 'prompt v2, ordinary leave on')" "1"
+check "and is named on the line" "$(steps | grep -c 'memory on, ordinary leave on')" "1"
 
 run_config ordinary_leave_off 'transcription:
   languages: [en]
   vocabulary:
-    term_judge: true'
+    term_judge: true
+    term_judge_ordinary_leave: false'
 
-check "term_judge_ordinary_leave is off unless written" "$code$(steps | grep -c 'ordinary leave on')" "00"
+check "term_judge_ordinary_leave: false turns it off" "$code$(steps | grep -c 'ordinary leave on')" "00"
 
 run_config ordinary_leave_step_off 'transcription:
   languages: [en]
@@ -270,6 +296,7 @@ run_config ordinary_leave_step_on 'transcription:
   languages: [en]
   vocabulary:
     term_judge: true
+    term_judge_ordinary_leave: false
   pipeline:
     - {stage: vocabulary, term_judge_ordinary_leave: true}'
 
