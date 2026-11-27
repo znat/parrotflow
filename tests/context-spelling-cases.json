@@ -98,5 +98,47 @@
     "context": "deploy status\nserve1 is healthy\nVersel dashboard\nOpen in Versel",
     "open": [{"was": "versal", "now": "Vercel", "word": 5}],
     "want": "is serve1 live on versal yet"
+  },
+  {
+    "note": "an empty screen: a Slack roster name is still matched",
+    "text": "Maribet can you look at the deploy",
+    "context": "",
+    "roster": "Maribeth Okonta; Vennick Hollin",
+    "want": "Maribeth can you look at the deploy"
+  },
+  {
+    "note": "a name off by one voiced sound: t for d",
+    "text": "Torlan said the parser is ready",
+    "context": "standup notes\nship the parser today",
+    "roster": "Dorlan Brask; Vennick Hollin",
+    "want": "Dorlan said the parser is ready"
+  },
+  {
+    "note": "a name off by one near vowel",
+    "text": "ask Kelmin about the release",
+    "context": "release checklist\nfreeze on friday",
+    "people": "Kelmeen Orrel",
+    "want": "ask Kelmeen about the release"
+  },
+  {
+    "note": "negative: the name is already there, the comma and the next word stay",
+    "text": "Kelmeen, do you have a minute",
+    "context": "",
+    "roster": "Kelmeen Orrel; Vennick Hollin",
+    "want": "Kelmeen, do you have a minute"
+  },
+  {
+    "note": "negative: the name is already there, the period and the next word stay",
+    "text": "Hi Kelmeen. Do you have a minute",
+    "context": "",
+    "roster": "Kelmeen Orrel; Vennick Hollin",
+    "want": "Hi Kelmeen. Do you have a minute"
+  },
+  {
+    "note": "negative: an ordinary word one vowel off a name stays",
+    "text": "ask Steep about the hike",
+    "context": "",
+    "roster": "Stipp Orrel; Vennick Hollin",
+    "want": "ask Steep about the hike"
   }
 ]

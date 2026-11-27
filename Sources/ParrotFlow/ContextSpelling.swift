@@ -3,10 +3,11 @@ import Foundation
 /// Respells a dictated span the way the screen already writes it, when the
 /// sentence model prefers the rewrite.
 ///
-/// A port of the `context_spelling` prototype, rules and numbers unchanged.
-/// Terms come from the screen captured at press. Each span of one to four
-/// words is matched against each term by letters, by sound or by one misheard
-/// small word, and Qwen scores the sentence as heard against each rewrite. A
+/// A port of the `context_spelling` prototype. Terms come from the screen
+/// captured at press, and from Slack's names alone when the screen has no
+/// text. Each span of one to four words is matched against each term by
+/// letters, by sound (`Phonemes.nearSimilarity`) or by one misheard small
+/// word, and Qwen scores the sentence as heard against each rewrite. A
 /// rewrite is kept when its gain clears the floor for its kind of match.
 ///
 /// Runs after the last pipeline step when `transcription.context_spelling` is
@@ -46,6 +47,12 @@ enum ContextSpelling {
         var place = ""
         var people: [String] = []
         var roster: [String] = []
+
+        /// No text and no name. A `#channel` place is not a name.
+        var isBlank: Bool {
+            ContextSpelling.clean(text).isEmpty
+                && !([place] + people + roster).contains { !$0.isEmpty && !$0.hasPrefix("#") }
+        }
     }
 
     struct Candidate: Codable {
@@ -92,7 +99,7 @@ enum ContextSpelling {
         var language = "en"
         if case .string(let named)? = scope["language"] { language = named }
         let screen = await captured(scope: scope)
-        guard !clean(screen.text).isEmpty else {
+        guard !screen.isBlank else {
             Log.write("context spelling: no screen and no text above the caret")
             return unchanged
         }
@@ -381,7 +388,7 @@ enum ContextSpelling {
         in text: String, screen: Screen, language: String, tokens: [Tagger.Token]
     ) -> [Candidate] {
         let context = clean(screen.text)
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !context.isEmpty
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !screen.isBlank
         else { return [] }
         let people = (screen.people + screen.roster).filter { !$0.isEmpty && !$0.hasPrefix("#") }
         let named = ([screen.place] + screen.people + screen.roster).filter { !$0.isEmpty }
@@ -426,9 +433,12 @@ enum ContextSpelling {
         var written: [String: [String]] = [:]
         var heard: [String: String] = [:]
         var phrases: [String] = []
+        // No near vowel on an ordinary word: it turned one into a listed name in the replay.
+        var ordinary: Set<String> = []
         for span in spans where heard[span.text] == nil {
             heard[span.text] = spokenHeard(span.text)
             phrases.append(spokenHeard(span.text))
+            if OrdinaryLeave.ordinary(span.text, language: language) { ordinary.insert(span.text) }
         }
         for term in terms.order {
             let all = spoken(term, language: language)
@@ -447,17 +457,23 @@ enum ContextSpelling {
                 guard let b = ipa[form], !b.isEmpty else { continue }
                 let (x, y) = (Double(a.unicodeScalars.count), Double(b.unicodeScalars.count))
                 if min(x, y) / max(x, y) >= soundFloor * soundFloor {
-                    best = max(best, Double(Phonemes.similarity(a, b)))
+                    best = max(best, Phonemes.nearSimilarity(a, b, vowels: !ordinary.contains(span)))
                 }
             }
             return best
         }
 
         var out: [Candidate] = []
+        func bare(_ word: some StringProtocol) -> String {
+            word.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.symbols))
+        }
         for span in spans {
             let ns = norm(span.text)
+            let spanWords = span.n > 1 ? Set(span.text.split(whereSeparator: \.isWhitespace).map(bare)) : []
             for term in terms.order {
                 guard let kind = terms.kinds[term] else { continue }
+                // The term is already there: "<name>, do" would eat "do".
+                if spanWords.contains(bare(term)) { continue }
                 let nt = norm(term)
                 if span.text.lowercased() == term.lowercased(), !kind.isCode { continue }
                 let exact = ns == nt

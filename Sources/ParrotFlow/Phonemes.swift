@@ -259,6 +259,38 @@ enum Phonemes {
         return base * sqrt(ratio)
     }
 
+    /// `similarity`, where a swap within a pair costs less than 1: voicing 0.3,
+    /// and, when `vowels`, two neighbouring vowels 0.5.
+    static func nearSimilarity(_ a: String, _ b: String, vowels: Bool) -> Double {
+        let left = Array(a), right = Array(b)
+        guard !left.isEmpty, !right.isEmpty else { return 0 }
+        func cost(_ x: Character, _ y: Character) -> Double {
+            if x == y { return 0 }
+            if voicingPairs.contains([x, y]) { return 0.3 }
+            if vowels, vowelPairs.contains([x, y]) { return 0.5 }
+            return 1
+        }
+        var previous = (0...right.count).map(Double.init)
+        for i in 1...left.count {
+            var current = [Double(i)]
+            for j in 1...right.count {
+                current.append(min(current[j - 1] + 1, previous[j] + 1,
+                                   previous[j - 1] + cost(left[i - 1], right[j - 1])))
+            }
+            previous = current
+        }
+        let longest = Double(max(left.count, right.count))
+        return (1 - previous[right.count] / longest) * (Double(min(left.count, right.count)) / longest).squareRoot()
+    }
+
+    static let voicingPairs: Set<Set<Character>> = [
+        ["p", "b"], ["t", "d"], ["k", "\u{261}"], ["k", "g"], ["f", "v"], ["s", "z"], ["θ", "ð"], ["ʃ", "ʒ"],
+    ]
+    static let vowelPairs: Set<Set<Character>> = [
+        ["i", "ɪ"], ["u", "ʊ"], ["e", "ɛ"], ["ɛ", "æ"], ["æ", "a"], ["a", "ɑ"], ["ɑ", "ʌ"], ["ʌ", "ə"],
+        ["ə", "ɐ"], ["o", "ɔ"], ["ɜ", "ə"],
+    ]
+
     static func distance(_ a: String, _ b: String) -> Int {
         let left = Array(a), right = Array(b)
         guard !left.isEmpty else { return right.count }

@@ -1510,14 +1510,20 @@ know, and Slack's place, people, roster and code — and matches each run of one
 to four dictated words against them, by letters or by sound. The sentence model
 the readings come from then scores the sentence as dictated against each
 rewrite, and a rewrite is kept when it wins by enough: "rewrite line" becomes
-`rewrite_line` when the screen shows it. A name is said the way people say it:
+`rewrite_line` when the screen shows it. By sound, one voiced sound for its
+unvoiced pair ("b" for "p", "z" for "s") counts as nearly the same, and so does
+a near vowel, unless the dictated word is an ordinary word of the dictation's
+language. A span that already holds the term as a word is not matched, so
+"Name, do you" keeps its "do". A name is said the way people say it:
 a separator as a space, a digit as its number word in the dictation's language,
 and a dot as "dot" ("point" in French) or as nothing. So "serve one" becomes
 `serve1` and "parrotflow dot io" `parrotflow.io`. A name made of parts is also
 matched part by part when a part cannot be English: `redcrawl-serve1-prod`
 offers `serve1` as well as the whole name. It reads the screen and the field at
 every press, whether or not the pipeline names `context` or `input`, and uses
-the text above the caret when there is no screen. Neither read happens in a
+the text above the caret when there is no screen. With neither, it still
+matches Slack's place, people and roster names, so a name said in a new, empty
+direct message is respelled too. Neither read happens in a
 denied app, so there it has nothing to match against and leaves the sentence
 alone. A password field is never read; the rest of its window still is. It
 never waits for the model:
