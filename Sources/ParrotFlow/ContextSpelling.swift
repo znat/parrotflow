@@ -474,11 +474,14 @@ enum ContextSpelling {
         }
         for span in spans {
             let ns = norm(span.text)
-            let spanWords = span.n > 1 ? Set(span.text.split(whereSeparator: \.isWhitespace).flatMap(asWritten)) : []
+            let said = span.n > 1 ? span.text.split(whereSeparator: \.isWhitespace).map(asWritten) : []
             for term in terms.order {
                 guard let kind = terms.kinds[term] else { continue }
                 // The term is already there: "<name>, do" would eat "do".
-                if spanWords.contains(term.lowercased()) { continue }
+                let want = term.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+                if said.count > want.count, (0...(said.count - want.count)).contains(where: { at in
+                    want.indices.allSatisfy { said[at + $0].contains(want[$0]) }
+                }) { continue }
                 let nt = norm(term)
                 if span.text.lowercased() == term.lowercased(), !kind.isCode { continue }
                 let exact = ns == nt

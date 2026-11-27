@@ -146,5 +146,19 @@
     "text": "copy dot config into the repo",
     "context": "setup\ncopy `.config` from the template, then run make",
     "want": "copy .config into the repo"
+  },
+  {
+    "note": "negative: a full name is already there, the comma and the next word stay",
+    "text": "Kelmeen Orrel, do you have a minute",
+    "context": "",
+    "roster": "Kelmeen Orrel; Vennick Hollin",
+    "want": "Kelmeen Orrel, do you have a minute"
+  },
+  {
+    "note": "negative: a full name is already there, the period and the next word stay",
+    "text": "Hi Kelmeen Orrel. Do you have a minute",
+    "context": "",
+    "roster": "Kelmeen Orrel; Vennick Hollin",
+    "want": "Hi Kelmeen Orrel. Do you have a minute"
   }
 ]
