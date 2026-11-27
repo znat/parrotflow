@@ -3729,7 +3729,7 @@ struct Config: Decodable, Equatable {
 
     /// Whether a `vocabulary` step opens top-64 places — see `TopKPlaces`.
     var findsTopKPlaces: Bool {
-        vocabularySteps.contains { $0.vocabulary.topkPlaces == true }
+        vocabularySteps.contains { $0.vocabulary.isOn(\.topkPlaces) }
     }
 
     /// The local adapter the first judging step names, else the first step
@@ -3755,7 +3755,7 @@ struct Config: Decodable, Equatable {
     /// and so whether the parser is loaded at all.
     var readsParse: Bool {
         transforms.contains { $0.parse != .off }
-            || vocabularySteps.contains { $0.vocabulary.isOn(\.termJudge) && $0.vocabulary.judgeMemory == true }
+            || vocabularySteps.contains { $0.vocabulary.isOn(\.termJudge) && $0.vocabulary.isOn(\.judgeMemory) }
     }
 
     var resolvedOutputDir: URL {

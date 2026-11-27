@@ -594,11 +594,15 @@ same "a term with floor: off is never scored" "$(printf '%s\n' "$got" | grep top
 printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: [developer]\n' > "$WORK/config.yaml"
 got="$(say 'terms:
   Mirza:')"
-rejects "off by default"                     "$got" "top-64"
-printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: [developer]\n  pipeline:\n    - {stage: vocabulary, topk_places: true}\n' > "$WORK/config.yaml"
+same "on by default"                         "$(printf '%s\n' "$got" | grep top-64)" "top-64 places score 1 term(s) of yours: Mirza"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    topk_places: false\n    packs: [developer]\n' > "$WORK/config.yaml"
 got="$(say 'terms:
   Mirza:')"
-same "a vocabulary step alone turns it on"   "$(printf '%s\n' "$got" | grep top-64)" "top-64 places score 1 term(s) of yours: Mirza"
+rejects "off when written false"             "$got" "top-64"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    topk_places: false\n    packs: [developer]\n  pipeline:\n    - {stage: vocabulary, topk_places: true}\n' > "$WORK/config.yaml"
+got="$(say 'terms:
+  Mirza:')"
+same "a vocabulary step written true wins"   "$(printf '%s\n' "$got" | grep top-64)" "top-64 places score 1 term(s) of yours: Mirza"
 printf 'transcription:\n  languages: [en]\n' > "$WORK/config.yaml"
 
 # The pack's `expect:` opens a place under your entry's renderings.

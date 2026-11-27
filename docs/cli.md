@@ -893,7 +893,8 @@ kept: `not an ask`, `group`, `taught`, `case-only`, `not ordinary`,
 `confirmed`) and `ordinary` (the word lists alone) are checked when present.
 It prints one line per row, `<n>/<n> as expected` and `moved <n>`.
 `scripts/check-ordinary-leave.sh` runs tests/ordinary-leave-cases.jsonl with
-the key on, unwritten, and written false on a step.
+the key written true, unwritten (on), written false, and written false on a
+step.
 
 ## What the word after a removed mark becomes
 

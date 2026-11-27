@@ -547,14 +547,18 @@ enum CheckConfigCommand {
         var what = String(format: "write at %.2f", cut.write)
         if cut.taughtWrite != cut.write { what += String(format: " (%.2f at a learned spelling)", cut.taughtWrite) }
         what += String(format: ", leave below %.2f", cut.leave) + ", prompt \(format.rawValue)"
-        if step.vocabulary.judgeRivals == true {
-            what += format == .v2 ? ", rivals on" : ", rivals ignored without v2"
+        if format == .v2, step.vocabulary.isOn(\.judgeRivals) {
+            what += ", rivals on"
+        } else if step.vocabulary.judgeRivals == true {
+            what += ", rivals ignored without v2"
         }
-        if step.vocabulary.judgeClauseCut == true {
-            what += format == .v2 ? ", clause cut on" : ", clause cut ignored without v2"
+        if format == .v2, step.vocabulary.isOn(\.judgeClauseCut) {
+            what += ", clause cut on"
+        } else if step.vocabulary.judgeClauseCut == true {
+            what += ", clause cut ignored without v2"
         }
-        if step.vocabulary.judgeMemory == true { what += ", memory on" }
-        if step.vocabulary.judgeOrdinaryLeave == true { what += ", ordinary leave on" }
+        if step.vocabulary.isOn(\.judgeMemory) { what += ", memory on" }
+        if step.vocabulary.isOn(\.judgeOrdinaryLeave) { what += ", ordinary leave on" }
         if let folder = step.vocabulary.judgeAdapter {
             what += ", adapter \(folder)"
         } else if format != SentenceReadings.judgeFormat {

@@ -115,25 +115,25 @@ struct Pipeline: Equatable, Codable {
         var judgeTaughtWrite: Double?
         /// Written `term_judge_prompt:`. Read it through `prompt`.
         var judgePrompt: TermJudge.Format?
-        /// Written `term_judge_rivals:`. Off until written true, and read only
+        /// Written `term_judge_rivals:`. On until written false, and read only
         /// with `v2`: a heard word that is one listed term opens a place when
         /// it sounds like another — see `VocabularyPass.rivalSlots`.
         var judgeRivals: Bool?
-        /// Written `term_judge_clause_cut:`. Off until written true, and read
+        /// Written `term_judge_clause_cut:`. On until written false, and read
         /// only with `v2`: the sentence sent to the judge ends at the first
         /// clause joiner after the place — see `TermJudge.ClauseCut`.
         var judgeClauseCut: Bool?
-        /// Written `term_judge_memory:`. Off until written true: a term's
+        /// Written `term_judge_memory:`. On until written false: a term's
         /// stored answers move the judge's verdict — see `JudgeMemory`.
         var judgeMemory: Bool?
-        /// Written `term_judge_ordinary_leave:`. Off until written true: an ask
+        /// Written `term_judge_ordinary_leave:`. On until written false: an ask
         /// on ordinary words of the dictation's language becomes a leave — see
         /// `OrdinaryLeave`.
         var judgeOrdinaryLeave: Bool?
         /// Written `term_judge_adapter:`, a local adapter folder in place of
         /// the download, `~` expanded.
         var judgeAdapter: String?
-        /// Written `topk_places:`. Off until written true: a doubtful word
+        /// Written `topk_places:`. On until written false: a doubtful word
         /// where Parakeet's own top 64 find one of your terms nearly as
         /// likely opens a place — see `TopKPlaces`.
         var topkPlaces: Bool?
@@ -1153,7 +1153,7 @@ struct Pipeline: Equatable, Codable {
         // Doubtful words where Parakeet's own top 64 find one of your terms
         // nearly as likely as what it wrote. Opened in the transcriber, which
         // has the audio, and found again here — see `TopKPlaces`.
-        if step.vocabulary.topkPlaces == true {
+        if step.vocabulary.isOn(\.topkPlaces) {
             let found = TopKPlaces.parts(TopKPlaces.heard, in: text, claimed: parts)
             topk = found.count
             parts += found
@@ -1174,7 +1174,7 @@ struct Pipeline: Equatable, Codable {
             }
         }
         let ordinary = VocabularyPass.slots(in: text, from: parts, caps: caps)
-        if step.vocabulary.prompt == .v2, step.vocabulary.judgeRivals == true,
+        if step.vocabulary.prompt == .v2, step.vocabulary.isOn(\.judgeRivals),
            step.vocabulary.isOn(\.bySound) {
             let rival = await VocabularyPass.rivalSlots(
                 in: text, sounds: config.vocabularySounds(in: spoken), ears: ears,
@@ -1233,7 +1233,7 @@ struct Pipeline: Equatable, Codable {
                         terms: config.vocabulary.terms.keys, alike: Set(alike[at].keys))
                 }
                 asking = .v2(definitions: config.vocabulary.terms.compactMapValues(\.definition), rivals: rivals,
-                             cut: step.vocabulary.judgeClauseCut == true ? TermJudge.ClauseCut(language: spoken) : nil)
+                             cut: step.vocabulary.isOn(\.judgeClauseCut) ? TermJudge.ClauseCut(language: spoken) : nil)
             } else {
                 asking = .v1(vocabulary: Array(config.vocabulary.terms.keys))
             }
@@ -1260,10 +1260,10 @@ struct Pipeline: Equatable, Codable {
                     }
                 }
             }
-            if step.vocabulary.judgeMemory == true, result.failure == nil {
+            if step.vocabulary.isOn(\.judgeMemory), result.failure == nil {
                 judged = await JudgeMemory.revise(
                     judged, changes: changes, in: text, uses: uses, language: spoken,
-                    cut: step.vocabulary.prompt == .v2 && step.vocabulary.judgeClauseCut == true
+                    cut: step.vocabulary.prompt == .v2 && step.vocabulary.isOn(\.judgeClauseCut)
                         ? TermJudge.ClauseCut(language: spoken) : nil)
             }
             judged = OrdinaryLeave.revise(
