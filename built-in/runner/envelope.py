@@ -121,6 +121,7 @@ class Boundary(TypedDict):
     word_at: int
     means: dict[str, float]
     winner: str
+    attaches_across: NotRequired[bool]
 
 
 class Readings(TypedDict):

@@ -44,6 +44,11 @@ how the check scripts score the binary without inheriting whatever this machine
 happens to have configured. The app reads it too, so do not export it from your
 shell profile.
 
+With `PARROTFLOW_CONFIG_DIR` set, the log goes to `<dir>/logs/ParrotFlow.log`
+instead of `~/Library/Logs`, and nothing goes to the unified log. The phoneme
+and portrait caches move into `<dir>` too. So a run on real dictations leaves no
+copy of them in the shared log or caches.
+
 ### `--check-config`
 
 Validates the YAML and prints what the app would use — not what the file says,
@@ -73,7 +78,7 @@ An older config, before the app has upgraded it:
 
 It also names, every time and whether or not anything is wrong:
 
-- the config's `version:`. `✓ version 5` is current. An older file gets a `·`
+- the config's `version:`. `✓ version 6` is current. An older file gets a `·`
   line that counts the upgrades pending and gives the
   `--upgrade-config --write` command, then one line per pending upgrade (shown
   above). A file newer than the app says so and is read as it is. See
@@ -179,12 +184,12 @@ beside it (`-2`, `-3` when that name is taken), writes the new one, writes the
 same lines to the log and prints the launch notice after a `✓`:
 
 ```
-✓ config.yaml upgraded to version 5: the example's voice lines show six local voices and the remote voice's model. The old file is config.yaml.bak-v4-2026-11-09
+✓ config.yaml upgraded to version 6: model_names writes AI model names with their version and size, above the number stages. The old file is config.yaml.bak-v5-2026-11-09
 ```
 
 A failure prints the notice after a `✗` and writes nothing.
 
-A second run is a no-op: `✓ <path> is version 5. Nothing to upgrade`. A file
+A second run is a no-op: `✓ <path> is version 6. Nothing to upgrade`. A file
 newer than the app is left as it is, with a `·` line.
 
 Exit 0 when it did what it says, including a no-op. Exit 1 when the file
@@ -265,9 +270,10 @@ cached slot model the slot reads `unavailable` and the route is `open`.
 `--teaching "Hey Barrot Versal Spells V E R C E L" Versal` prints `REVERT`, and
 `ASK` for anything else. The word before `spells` is what a lesson is teaching,
 so writing the term over it destroys the correction: "Mirza spells mirza"
-teaches nothing. The stage reverts those whatever else was proposed about them,
-because every model measured answered all four of the archive's cases the wrong
-way.
+teaches nothing. The vocabulary stage no longer reads this rule: the term
+judge decides those places too. On the four cases in `tests/judge-cases.yaml`
+it wrote none of them. Two are spoken commands, which skip the stage, and it
+asked about the other two.
 
 Most lessons never reach it. "hey parrot, Tasmin spells T A S M E E N" is a
 [spoken instruction](#testing-a-spoken-instruction) and the vocabulary stage is
@@ -287,7 +293,9 @@ needed fixing, at 0.6 rows per sentence.
 
 `--pipeline` takes a YAML file holding a pipeline — its own, not your config —
 so a case file states the setup it assumes instead of inheriting this machine's.
-`tests/pipelines/` holds the ones the check scripts use.
+`tests/pipelines/` holds the ones the check scripts use. Its `vocabulary:` is a
+`vocabulary.yaml`, and a top-level `packs: [developer]` lays packs under it the
+way `transcription.vocabulary.packs` does.
 
 - `--app <name>` is the app the stage conditions are matched against. An empty
   `--app ""` means "nothing was in front", which is a different question from
@@ -300,14 +308,12 @@ so a case file states the setup it assumes instead of inheriting this machine's.
   result. It is how a stage whose only contribution is a fact gets scored at
   all, and the first thing to reach for when a condition is not deciding what
   you expected. See [pipelines.md](pipelines.md#variables).
-- `--warm` waits for the word vectors and the slot model before the run. The
-  sentence gate never makes a dictation wait, so in a one-shot run nothing has
-  loaded them and the two tests that read the sentence are skipped every time —
-  this is the only way to see them from the command line. Off by default: it is
-  about 600 MB of downloads, and `make test` must not need one. Only what the
-  fixture's own pipeline reads: a fixture with `slot_gate: false` on its
-  `vocabulary` step fetches no slot model, and one with no `vocabulary` step
-  fetches neither.
+- `--warm` waits for the models the fixture's stages read before the run: the
+  parser for a transform that asks for the parse, the sentence model for
+  context spelling or the readings, and the term judge. A stage that reads a
+  model never makes a dictation wait, so in a one-shot run it is skipped unless
+  this loads the model first. Off by default: it is a download, and `make test`
+  must not need one.
 - `--lang en,fr` stands in for the configured `languages:`, so a case file does
   not depend on how this Mac is set up.
 
@@ -664,7 +670,8 @@ $PF --slot-gap "<sentence>" <heard> <term> [--lang fr]     # what the slot says 
 
 The vocabulary pass proposes a rewrite from spelling and sound alone. The slot
 reads the sentence instead: mask the word, ask mmBERT-small for the ten words it
-expects there, and measure both readings against them with the word vectors.
+expects there, and measure both readings against them with the word vectors,
+the sentence model's states (see `--word-vector`).
 
 ```
 $PF --slot-gap "The old house looked ghostly in the fog." ghostly Ghostty
@@ -673,9 +680,10 @@ $PF --slot-gap "The old house looked ghostly in the fog." ghostly Ghostty
 ```
 
 `gap` is `cos(term, centre) − cos(heard, centre)`. Below the floor for the
-language the rewrite is refused; above it the slot has no opinion. The floor is
-`slot_floor:` on the `vocabulary` step, 0.20 in English and 0.30 in French, and
-`--lang` picks which one the verdict is read at. The gap itself is
+language the rewrite would be refused; above it the slot has no opinion. The
+vocabulary stage no longer reads it: the term judge decides every place. The
+floor is built in, 0.20 in English and 0.30 in French, and `--lang` picks which
+one the verdict is read at. The gap itself is
 the same number either way. It only ever refuses — a term is
 unknown to the tokenizer by construction, so it can never win this comparison.
 The ten words are printed because they explain the number: a slot whose ten
@@ -692,6 +700,34 @@ English-only. It is not cheaper — the same cache size, and 18 ms per pass
 against 11, because its head is five times wider. Multilingual is the whole
 reason for the swap.
 
+### The word vectors
+
+```sh
+$PF --word-vector "<sentence>" <word> [--around] [--all]   # one vector, first 8 numbers or all
+$PF --vector-centre <sentences.txt> <out.f32>              # the mean state the vectors subtract
+```
+
+The slot test and the term portraits compare vectors read from the sentence
+model, Qwen3-1.7B Base: its states after block 24 of 28, with `<|endoftext|>`
+put in front and never pooled, averaged over the word's tokens (or, with
+`--around`, every other token), minus a fixed centre, then normalised. There
+is one centre per language, `built-in/data/portrait-centre-<language>.f32`:
+the mean state of the 40 invented sentences in the `.txt` beside it, English
+and French. A dictation is read with the centre of the language the pipeline
+detected for it; any other language uses the English one. `--portrait` detects
+on the sentence it is given, and `--slot-gap` takes `--lang`.
+`--vector-centre built-in/data/portrait-centre-fr.txt <out>` rebuilds one byte
+for byte; a new centre needs its sha256 in `WordVectors.centreSHA256`, and
+changes every portrait. `scripts/check-word-vector.sh` compares the Swift vectors with
+`scripts/word-vector-reference.py`, the same function through mlx-lm.
+
+`--prune-retired <folder>` runs the launch's removal of retired model caches on
+`<folder>/models`, for `scripts/check-retired-models.sh`. Add
+`--sentence-model-loaded` to also remove the old Qwen3 0.6B sentence model, as
+the app does once it has loaded the 1.7B. Point it at a throwaway folder. No
+other command removes the 0.6B, even one that loads the 1.7B: the CLI shares
+the release app's models folder.
+
 ## Is this sentence mark real
 
 ```sh
@@ -704,7 +740,7 @@ $PF --sentence-probe --bench <cases.json> --out <out.json> # a whole file, one l
 A pause in the middle of a sentence makes the transcriber write a period or a
 question mark. The probe builds three readings of the boundary — the mark on
 the left half, the comma, and no mark at all — and scores each with
-`mlx-community/Qwen3-0.6B-Base-4bit`. The score is the log-probability of the
+Qwen3-1.7B Base, 4-bit (`bluevisor/Qwen3-1.7B-Base-4bit-mlx`). The score is the log-probability of the
 continuation divided by its token count. The highest wins, and there is no
 threshold.
 
@@ -730,9 +766,7 @@ boundary, with the mark it read and the milliseconds each decision took. A row
 may carry `"mark": "?"` where the left half does not end with the mark itself.
 An empty `"mark": ""` counts as no mark given: the mark is read off the left
 half.
-It loads the model once, so it is the only way to get a latency number;
-`--vectors` loads the word vectors as well, so the memory line describes the
-process the app runs.
+It loads the model once, so it is the only way to get a latency number.
 
 `--window` builds the prefix and the continuations and stops, as JSON. No model
 is loaded.
@@ -770,6 +804,98 @@ tests/sentence-boundary-cases.json; it needs the model, so it is not in
 `--sentence-model` fetches the Qwen base model the readings are scored with.
 The vocabulary slot gate has its own model and its own command, `--slot-model`.
 
+## The term judge
+
+```sh
+$PF --judge-model [<adapter-dir>]                    # no model
+$PF --judge-check <rows.jsonl> [--judge-adapter <adapter-dir>] [--windows <cases.json>] [--out <rows.json>]
+$PF --sentence-probe --bench <cases.json> --judge-adapter <adapter-dir>
+$PF --context-spelling-test <cases.json> --judge-adapter <adapter-dir>
+```
+
+The term judge is a LoRA adapter on the sentence model. It answers
+`Change "<span>" to "<term>"?` with P(" yes") against P(" no"). The adapter is
+on only while a question is scored.
+
+The app downloads the adapter itself, from
+`znaat/parrotflow-term-judge` at a pinned commit, the first time the judge
+loads. It is 20 MB, in `models/term-judge` beside the sentence model. Its
+`adapter_config.json` must name the base the app loads, in `base_model` and
+`base_revision`, and both files must match their pinned sha256. A copy that
+fails is fetched once more. `--judge-model` fetches and checks it; with a
+folder, it checks that folder as if it were the download.
+
+`--judge-check` scores each row's `prompt` with the downloaded adapter, or the
+one `--judge-adapter` names, or else the config's `term_judge_adapter:`. It
+compares each score with the row's `p_yes`
+from the pilot's `eval.py`, and with `--windows` fails if any boundary reading
+changes once the adapter is loaded. An adapter folder must name the same base.
+`--judge-adapter` loads the adapter before the other two commands run, so
+their output can be compared with a run that never loaded it.
+The judge is on by default, but `--pipeline` loads it only for a vocabulary
+step that leaves it on, and only when that step writes `term_judge: true`, when
+there is a local adapter, or with `--warm`. A step with `term_judge: false`
+loads nothing, whatever the flags. The adapter is
+the folder `--judge-adapter` names, else the step's `term_judge_adapter:`, else
+the download. A fixture never fetches it otherwise. If it does not load, it
+says so and every place keeps what was heard. The step's `term_judge_prompt:`
+picks the prompt, `v2` unless it says `v1`. The download is the v2.1 adapter, so
+a `v1` step needs a `v1` folder; without one it loads nothing, and every place
+keeps what was heard. With
+`PARROTFLOW_JUDGE_DUMP=1` the log carries every prompt sent. `--replace` skips
+the vocabulary step.
+`scripts/check-judge.sh [rows.jsonl] [--judge-adapter <dir>]` runs the check;
+it needs the model, so it is not in `make test`.
+`scripts/check-term-judge.sh` needs no model. It rebuilds the `v1` prompts of
+tests/term-judge-prompts.jsonl, and the `v2` prompts of
+tests/term-judge-v2-prompts.jsonl from each row's sentence, offsets and lines,
+byte for byte. `--term-judge <rows.jsonl>` runs either kind of row.
+`scripts/check-judge-adapter.sh` checks the base and sha256 refusals with no
+model.
+
+```sh
+$PF --judge-memory-replay <rows.jsonl> [--verbose] [--jump 3,4,5]   # no judge model
+```
+
+Replays `term_judge_memory` on labelled places in time order. One JSON row per
+place: `term`, `sentence` (the judge's sentence, heard spelling in brackets),
+`label` (1 when the term belonged), `at` (compared as a string; rows with the
+same `at` are one dictation) and `z` (the judge's logit) or `p`. `heard`
+defaults to the bracketed text. The verdict uses the `v2` cut-offs, and the
+learned-spelling cut-off when an earlier row said yes to the same term and
+heard word, unless `taught` says otherwise. `words` (`at`, `len`, `text`,
+`upos`) stands in for the parse. Without it the cached parser reads the
+sentence, and nothing is downloaded. It prints right and wrong writes and
+leaves, and asks, for four arms: the judge alone, neighbour words alone, the
+whole history alone, and the memory rule. `--verbose` adds one line per row.
+`want` and `want_key` are checked when a row has them.
+`--jump N` adds an arm per N, a rule the app does not ship: N or more agreeing
+answers and none against move a leave straight to a write, and a write to a
+leave. The memory and jump arms are also split by basis (history or neighbour
+key). Each jump arm prints how many leaves became writes and writes leaves, how
+many of those were wrong, how many landed on an ordinary heard word, the wrong
+ones by term, and how many label-no places had N or more yes answers counted.
+`scripts/check-judge-memory.sh` runs tests/judge-memory-cases.jsonl with no
+model.
+
+```sh
+$PF --ordinary-leave <rows.jsonl>   # no judge model
+```
+
+Runs `term_judge_ordinary_leave` on invented places with the config's first
+vocabulary step and its `vocabulary-uses.yaml`. One JSON row per place: `id`,
+`term`, `sentence` (heard spelling in brackets) and `p`, the judge's P(yes),
+which the step's cut-offs turn into a verdict. `taught` and `group` (the
+members) set the place. The language is detected on the sentence unless
+`language` names it. `want` (the
+verdict after the rule), `why` (`ordinary` when the ask leaves, else why it is
+kept: `not an ask`, `group`, `taught`, `case-only`, `not ordinary`,
+`confirmed`) and `ordinary` (the word lists alone) are checked when present.
+It prints one line per row, `<n>/<n> as expected` and `moved <n>`.
+`scripts/check-ordinary-leave.sh` runs tests/ordinary-leave-cases.jsonl with
+the key written true, unwritten (on), written false, and written false on a
+step.
+
 ## What the word after a removed mark becomes
 
 ```sh
@@ -789,8 +915,8 @@ $PF --sentence-case "I will ask him. Nathan knows."
 `NLTagger` and your vocabulary decide, so no model is loaded. A word with a
 lemma that is not a name is lowercased. A name, a word in capitals throughout,
 `I` and a term in `vocabulary.yaml` keep the capital. A mark the abbreviation
-list refuses prints nothing. The `vocabulary` pass uses the same rule to write
-a refused span in lowercase (`lowercase_refused`).
+list refuses prints nothing. The pill uses the same rule to write a span you
+refused in lowercase.
 `scripts/check-sentence-case.sh` scores it against
 tests/sentence-case-cases.json and runs in CI.
 
@@ -1277,7 +1403,7 @@ scripts/check-span.sh              # a composer-shaped page, or Slack, or Outloo
 scripts/probe-offsets.sh           # measures whether an app's offsets index its own value
 scripts/check-vocabulary-config.sh # what vocabulary.yaml adds up to, old keys included
 scripts/check-possessive.sh        # whether a possessive survives a substitution
-scripts/check-spells-rule.sh       # a spelling lesson keeps the word it is teaching
+scripts/check-spells-rule.sh       # the old spelling-lesson rule, which the stage no longer reads
 scripts/check-suggest.sh           # which words the correction panel proposes
 scripts/check-no-voice.sh          # nothing in git is one person's voice
 scripts/check-audio-recovery.sh    # a microphone that changes leaves a usable engine
@@ -1290,6 +1416,7 @@ scripts/check-slot-tokenizer.sh    # the slot tokenizer against HuggingFace's ow
 scripts/check-parser-tokenizer.sh  # the parser tokenizer against HuggingFace's own
 scripts/check-parser-parity.sh     # the parse against the Python reference (needs the model)
 scripts/check-sentence-probe.sh    # the three readings of a boundary (needs the model)
+scripts/check-judge.sh             # the term judge against Python (needs the model and adapter)
 scripts/check-sentence-window.sh   # the window a boundary is read over, against hand-written cases
 scripts/check-slot-gate.sh         # where a name proposal is routed (needs the model)
 scripts/check-slot-gap.sh          # what the slot says about a rewrite (needs both models)
@@ -1442,8 +1569,8 @@ jq -r '.stages[]? | select(.seconds) | [.name, .seconds] | @tsv' trace.jsonl |
 
 # Where the vocabulary stage's time goes. It has two halves that call a model
 # and the stage's own `seconds` covers both: `sound_ms` is the sound pass
-# asking the G2P model for pronunciations, `gate_ms` is the word lists, the
-# slot and the sentence gate deciding. A dictation past a second here is
+# asking the G2P model for pronunciations, `gate_ms` is the term judge
+# deciding. A dictation past a second here is
 # almost always one of the two, and this says which.
 jq -r '.stages[]? | select(.name == "vocabulary" and .vars.gate_ms) |
        [.seconds, .vars.sound_ms, .vars.gate_ms, .vars.slots] | @tsv' trace.jsonl |

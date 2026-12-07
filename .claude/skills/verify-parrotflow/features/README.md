@@ -32,8 +32,7 @@ live dictation: there is no microphone, no hotkey, no paste, no frontmost app.
 - Use `--quiet` when you compare a result. It prints only the result line.
 - Use `--vars` with `--quiet` to assert on what a stage published. The result
   is still the last line.
-- One call at a time. No loops over the binary in a proof: each call writes
-  to the user's release log.
+- One call at a time. No loops over the binary in a proof.
 
 ## Proof and skip reporting
 

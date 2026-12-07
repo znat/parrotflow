@@ -36,13 +36,14 @@ import MLXLMCommon
 /// changes, 40 are right and 2 destroy a correct capital. A margin threshold
 /// does not buy those two back — 13 of the 40 repairs sit below their margin.
 ///
-/// `mlx-community/Qwen3-0.6B-Base-4bit`, not the DWQ checkpoint: despite the
-/// name that one is a quant of the *instruct* model and repairs 76%.
+/// Qwen3-1.7B Base, 4-bit. A base model, not an instruct one: an instruct
+/// quant of the 0.6B repaired 76% of cuts. A boundary costs about 100 ms
+/// median, 2.5x the 0.6B, and the model peaks at 1.3 GB of MLX memory.
 ///
-/// The three readings go into one padded batch, which reads the weights once:
-/// 50 ms against 70 ms for three separate passes. A shared KV cache for the
-/// prefix is slower still — one forward costs 23 ms whatever the length at
-/// 0.6B, so caching the prefix adds a fourth pass and saves nothing.
+/// The three readings go into one padded batch, which reads the weights once.
+/// At 0.6B that was 50 ms against 70 ms for three separate passes, and a
+/// shared KV cache for the prefix was slower still: one forward cost 23 ms
+/// whatever the length, so caching the prefix added a fourth pass.
 @available(macOS 14, *)
 actor SentenceReadings {
 
@@ -50,30 +51,29 @@ actor SentenceReadings {
 
     /// The row the setup screen draws for it.
     static let download = ModelDownload(
-        id: "sentence-readings", name: "Qwen3 0.6B Base", megabytes: 320, peak: 320,
+        id: "sentence-readings", name: "Qwen3 1.7B Base", megabytes: 935, peak: 935,
         group: .language, blocking: false,
-        costOfFailure: "a sentence a pause cut in two is left as it arrived"
+        costOfFailure: "a sentence a pause cut in two is left as it arrived,"
+            + " and every vocabulary place is left as it was heard"
     )
 
-    /// `model.safetensors.index.json` is absent from this repository — the
-    /// weights are one file — and listing it would fail the fetch.
+    /// mlx-community has no 4-bit 1.7B Base. This repository is
+    /// `mlx_lm.convert -q --q-bits 4` of `Qwen/Qwen3-1.7B-Base`; its
+    /// `model.safetensors` is sha256 3b299043…f0448d. Its `tokenizer.json`
+    /// alone gives the ids of the 0.6B's tokenizer files on 8718 sequences.
     static let cache = MLXModelCache(
-        repository: "mlx-community/Qwen3-0.6B-Base-4bit",
-        revision: "f493c65c2f0ff5a5fe37cc435cf8e2f1b6e72cf7",
+        repository: "bluevisor/Qwen3-1.7B-Base-4bit-mlx",
+        revision: "d12621072e81eb70d6ba1f01583141785c74fa6a",
         files: [
             "config.json",
             "model.safetensors",
             "tokenizer.json",
             "tokenizer_config.json",
-            "special_tokens_map.json",
-            "added_tokens.json",
-            "vocab.json",
-            "merges.txt",
         ],
         directory: AppVariant.supportDirectory
-            .appendingPathComponent("models/qwen3-0.6b-base-4bit", isDirectory: true),
+            .appendingPathComponent("models/qwen3-1.7b-base-4bit", isDirectory: true),
         lockURL: AppVariant.supportDirectory
-            .appendingPathComponent("models/qwen3-0.6b-base.lock"),
+            .appendingPathComponent("models/qwen3-1.7b-base.lock"),
         label: "sentence readings",
         downloadID: download.id
     )
@@ -173,20 +173,51 @@ actor SentenceReadings {
 
     /// The load in flight, if any. Actor isolation stops a torn read of
     /// `loaded`, not two callers both finding it nil across the same `await`.
-    private var loading: Task<ModelContext, Error>?
+    private var loading: Task<Built, Error>?
+
+    /// The model and the states over it, made in one task. Every caller that
+    /// shares the load gets both, before any of them can load an adapter.
+    private struct Built {
+        let context: ModelContext
+        let states: Qwen3States?
+    }
 
     /// True once the weights are in memory.
     ///
-    /// The stage asks before it runs. A dictation must never wait on a 320 MB
-    /// download and a 1.3 s load: the boundaries of that one dictation are left
+    /// The stage asks before it runs. A dictation must never wait on a 935 MB
+    /// download and a 2 s load: the boundaries of that one dictation are left
     /// alone and the warm starts instead.
     var isLoaded: Bool { loaded != nil }
+
+    /// Loaded into the model and switched off. See `SentenceReadings+Judge.swift`.
+    var judge: Judge?
+
+    /// Set by the app only. A CLI binary shares the release app's support
+    /// folder, and a release from before the 1.7B still reads the 0.6B there.
+    private var retiresOldModel = false
+
+    /// Removes the 0.6B sentence model now if the 1.7B is loaded, else right
+    /// after it loads. A failed load keeps it.
+    func retireOldModelOnceLoaded() {
+        retiresOldModel = true
+        if loaded != nil { RetiredModels.prune(.qwenBase06, in: AppVariant.supportDirectory) }
+    }
+
+    /// The first `WordVectors.layer` blocks, sharing the loaded weights. Built
+    /// with the model, so before any adapter. See `SentenceReadings+Vectors.swift`.
+    /// Nil until built: the word vectors then throw, so the portrait and the
+    /// slot test say nothing, and `warm` tries again.
+    var states: Qwen3States?
+
+    /// True once the word vectors can be read, which needs the model loaded and
+    /// `states` built over it.
+    var vectorsReady: Bool { states != nil }
 
     /// When a failed load may be tried again. A held `flock` on the model cache
     /// is the failure this exists for: another process is fetching, and the
     /// next dictation would otherwise never look again. Not a latch — but not
     /// every dictation either, because a damaged cache makes the load re-fetch
-    /// 320 MB.
+    /// 935 MB.
     private var retryAfter: Date?
     private static let backoff: TimeInterval = 300
 
@@ -202,9 +233,14 @@ actor SentenceReadings {
         warm()
     }
 
-    /// Starts the load if nothing is doing it, and returns at once.
+    /// Starts the load if nothing is doing it, and returns at once. With the
+    /// model already loaded, builds `states` if they are missing.
     func warm() {
-        guard loaded == nil, loading == nil else { return }
+        if let loaded {
+            buildStates(over: loaded.model)
+            return
+        }
+        guard loading == nil else { return }
         if let retryAfter, Date() < retryAfter { return }
         Task { [weak self] in
             do { try await self?.prepare() } catch {
@@ -223,26 +259,58 @@ actor SentenceReadings {
         _ = try await context(progress: progress)
     }
 
-    private func context(
+    func context(
         progress: (@Sendable (String) -> Void)? = nil
     ) async throws -> ModelContext {
         if let loaded { return loaded }
-        if let loading { return try await loading.value }
+        if let loading { return adopt(try await loading.value) }
 
-        let task = Task<ModelContext, Error> { try await Self.build(progress: progress) }
+        let task = Task<Built, Error> { try await Self.build(progress: progress) }
         loading = task
         defer { loading = nil }
         do {
-            let built = try await task.value
-            loaded = built
+            let context = adopt(try await task.value)
             ModelDownloads.report(Self.download.id, .installed)
-            return built
+            if retiresOldModel { RetiredModels.prune(.qwenBase06, in: AppVariant.supportDirectory) }
+            return context
         } catch {
             ModelDownloads.report(
                 Self.download.id,
                 .failed(ModelDownloads.failure(error, needs: Self.download.peakLabel))
             )
             throw error
+        }
+    }
+
+    /// Whichever sharer of the load resumes first takes it, so `states` is set
+    /// in the same step as `loaded`, before any caller holds the model.
+    private func adopt(_ built: Built) -> ModelContext {
+        if loaded == nil {
+            loaded = built.context
+            states = built.states
+        }
+        return loaded ?? built.context
+    }
+
+    /// The retry after a failed build. Only while no adapter is loaded: built
+    /// before the judge's LoRA, the states were measured to never see it.
+    private func buildStates(over model: any LanguageModel) {
+        guard states == nil else { return }
+        guard judge == nil else {
+            Log.write("sentence readings: no word vectors, and the term judge is loaded;"
+                + " they are built at the next launch")
+            return
+        }
+        states = Self.makeStates(over: model)
+    }
+
+    /// A failure is logged and left for the next `warm`.
+    private static func makeStates(over model: any LanguageModel) -> Qwen3States? {
+        do {
+            return try Qwen3States(directory: cache.directory, sharing: model, layers: WordVectors.layer)
+        } catch {
+            Log.write("sentence readings: no word vectors yet — \(error.localizedDescription)")
+            return nil
         }
     }
 
@@ -255,9 +323,9 @@ actor SentenceReadings {
 
     private static func build(
         progress: (@Sendable (String) -> Void)?
-    ) async throws -> ModelContext {
+    ) async throws -> Built {
         try await cache.ensure(progress: progress)
-        // 1.3s of load after the download, with the boundary stage standing
+        // 1.9s of load after the download, with the boundary stage standing
         // aside throughout. Reported, so the wait has a name.
         ModelDownloads.report(download.id, .loading)
         let context = try await loadModel(from: cache.directory, using: FolderTokenizer())
@@ -265,7 +333,7 @@ actor SentenceReadings {
             throw Failure.notQwen(String(describing: type(of: context.model)))
         }
         MLXModelCache.limitBufferPool()
-        return context
+        return Built(context: context, states: makeStates(over: context.model))
     }
 
     // MARK: - scoring

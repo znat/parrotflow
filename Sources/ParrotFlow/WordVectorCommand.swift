@@ -6,21 +6,22 @@ import Foundation
 ///     tokens 3   norm 1.0000
 ///     +0.0212 -0.0147 +0.0331 ...
 ///
-/// Exists so the Swift path can be checked against the Python one that measured
-/// the thresholds. The two must agree to about four decimals; if they drift,
-/// every number in the plan was measured on a different function from the one
-/// that ships.
+/// Exists so the Swift path can be checked against the Python one,
+/// scripts/word-vector-reference.py. The two must agree to about four decimals.
 ///
 /// `--around` gives the other vector — every token except the word's — which is
-/// what a term's stored portrait is made of.
+/// what a term's stored portrait is made of. `--all` prints every component
+/// instead of the first eight.
 @available(macOS 14, *)
 enum WordVectorCommand {
 
-    static func run(sentence: String, word: String, around: Bool) -> Int32 {
+    static func run(sentence: String, word: String, around: Bool, all: Bool = false) -> Int32 {
         let side: WordVectors.Side = around ? .around : .word
-        let result = Blocking.run { () async -> Result<[Float], Error> in
+        let result = Blocking.run { () async -> Result<SentenceReadings.Pooled, Error> in
             do {
-                return .success(try await WordVectors.shared.vector(side, of: word, in: sentence))
+                return .success(try await SentenceReadings.shared.pooled(
+                    side, of: word, in: sentence, language: WordVectors.language(of: sentence)
+                ))
             } catch {
                 return .failure(error)
             }
@@ -29,13 +30,41 @@ enum WordVectorCommand {
         case .failure(let error):
             print("✗ \(error.localizedDescription)")
             return 1
-        case .success(let vector):
+        case .success(let pooled):
+            let vector = pooled.vector
             let norm = (vector.reduce(0.0) { $0 + Double($1) * Double($1) }).squareRoot()
-            let picked = Blocking.run { await WordVectors.shared.lastPicked }
-            let count = Blocking.run { await WordVectors.shared.lastCount }
-            print("tokens \(count)   taken \(picked)")
+            print("tokens \(pooled.tokens)   taken \(pooled.picked)")
             print("dimensions \(vector.count)   norm \(String(format: "%.4f", norm))")
-            print(vector.prefix(8).map { String(format: "%+.4f", $0) }.joined(separator: " "))
+            print((all ? vector[...] : vector.prefix(8)).map { String(format: "%+.4f", $0) }.joined(separator: " "))
+            return 0
+        }
+    }
+
+    /// `--vector-centre <sentences.txt> <out.f32>`: the mean state of each
+    /// line, averaged, as float32. How `WordVectors.centre(for:)` is made.
+    static func centre(from path: String, to out: String) -> Int32 {
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+            print("✗ cannot read \(path)")
+            return 2
+        }
+        let lines = text.split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+        let result = Blocking.run { () async -> Result<[Float], Error> in
+            do { return .success(try await SentenceReadings.shared.meanState(of: lines)) } catch {
+                return .failure(error)
+            }
+        }
+        switch result {
+        case .failure(let error):
+            print("✗ \(error.localizedDescription)")
+            return 1
+        case .success(let mean):
+            do {
+                try mean.withUnsafeBufferPointer { Data(buffer: $0) }.write(to: URL(fileURLWithPath: out))
+            } catch {
+                print("✗ \(error.localizedDescription)")
+                return 1
+            }
+            print("sentences \(lines.count)   dimensions \(mean.count)   wrote \(out)")
             return 0
         }
     }

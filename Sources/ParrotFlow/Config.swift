@@ -249,21 +249,6 @@ struct Config: Decodable, Equatable {
         /// `and me` reaching `Andrey`.
         var soundBelow: Float = 0.85
 
-        /// Whether the two tests that read the sentence run at all.
-        ///
-        /// One asks whether the term belongs in this position, measured
-        /// against the ten words a masked model expects there, and can only
-        /// refuse. The other asks whether the sentence looks like the ones the
-        /// term was confirmed in, and can only authorise. When they disagree
-        /// neither wins and the reading is offered.
-        ///
-        /// On. It needs a 400 MB model, which is fetched at launch along with
-        /// the others rather than on the dictation that first wants it — see
-        /// `AppDelegate.warmModels`. A gate that is switched on and silently
-        /// doing nothing while its model loads is worse than one that is off:
-        /// it shipped `Versailles` as `Vercel` inside that window.
-        var gateSentence: Bool = true
-
         /// Whether a place none of the gates settles is put to you on the pill.
         ///
         /// The words wait for the answer, and that is the whole of what this
@@ -453,6 +438,28 @@ struct Config: Decodable, Equatable {
             /// True when the list arrived under the old `heard:` key, so
             /// `notices()` can name the key and say what to write instead.
             var wroteHeard = false
+            /// What the term is, in a few words, for the term judge's `v2`
+            /// prompt. Nil when none was written, or when it was refused.
+            var definition: String?
+            /// A `definition:` the prompt cannot carry: it holds " — ", a
+            /// newline or a square bracket. Kept so `notices()` can name it.
+            var unreadableDefinition: String?
+            /// Written `expect:` — see `ExpectedSpelling`. Never written by the app.
+            var expect: [Expect] = []
+            /// `expect:` was neither a list nor a map of lists.
+            var unreadableExpect = false
+            /// What the term means as an ordinary word, by language. Checked
+            /// at load and read by nothing yet: a judge line with it did not
+            /// rank better than the definition alone.
+            var alsoAWord: [String: String] = [:]
+            /// Why `also_a_word:` entries were ignored, for `notices()`.
+            var unreadableAlsoAWord: [String] = []
+
+            struct Expect: Equatable {
+                var spelling: String
+                /// Nil: every language.
+                var lang: String?
+            }
 
             /// Just the renderings, for the callers that only want the
             /// spellings — the exact rules, and the "can anything reach this
@@ -462,7 +469,8 @@ struct Config: Decodable, Equatable {
             init(
                 offerBelow: Float? = nil, never: Bool = false,
                 pronunciations: [Pronunciation] = [], kind: WordKind? = nil,
-                unreadableKind: String? = nil, wroteHeard: Bool = false
+                unreadableKind: String? = nil, wroteHeard: Bool = false,
+                definition: String? = nil, unreadableDefinition: String? = nil
             ) {
                 self.offerBelow = offerBelow
                 self.never = never
@@ -470,9 +478,20 @@ struct Config: Decodable, Equatable {
                 self.kind = kind
                 self.unreadableKind = unreadableKind
                 self.wroteHeard = wroteHeard
+                let written = definition?.trimmingCharacters(in: .whitespaces)
+                if let written, written.contains(" \u{2014} ")
+                    || written.contains(where: { $0.isNewline || $0 == "[" || $0 == "]" }) {
+                    self.unreadableDefinition = written
+                } else if let written, !written.isEmpty {
+                    self.definition = written
+                }
+                if let unreadableDefinition { self.unreadableDefinition = unreadableDefinition }
             }
 
-            enum CodingKeys: String, CodingKey { case floor, heard, pronunciations, kind }
+            enum CodingKeys: String, CodingKey {
+                case floor, heard, pronunciations, kind, definition, expect
+                case alsoAWord = "also_a_word"
+            }
 
             /// Five shapes, because most terms need none of this:
             ///
@@ -481,6 +500,9 @@ struct Config: Decodable, Equatable {
             ///     Praisy: [Prissy, Pressy]              renderings, legacy
             ///     Claude: {floor: off, heard: [cloud]}  renderings, legacy
             ///     Vercel: {pronunciations: [...]}       renderings, with counts
+            ///
+            /// `expect:` is a list for every language, or a map from a
+            /// language to a list: `{en: [clawed code], fr: [clos de]}`.
             init(from decoder: Decoder) throws {
                 if let single = try? decoder.singleValueContainer() {
                     if single.decodeNil() { self.init(); return }
@@ -516,6 +538,10 @@ struct Config: Decodable, Equatable {
                 // free extra draw.
                 let said = Self.distinct(listed + old.map { Pronunciation(heard: $0) })
                 let wroteHeard = !old.isEmpty
+                // A list or a map is not refused: the term and the file still load.
+                let definition = try? c.decodeIfPresent(String.self, forKey: .definition)
+                let notText = definition == nil && c.contains(.definition)
+                    && !((try? c.decodeNil(forKey: .definition)) ?? false) ? "not text" : nil
                 // Number first. Yams answers `Bool.self` for `0.85` quite
                 // happily — anything that is not `true`/`yes`/`on` decodes as
                 // `false` — so asking about `off` before asking about the
@@ -525,36 +551,60 @@ struct Config: Decodable, Equatable {
                 //
                 // The reverse trap does not exist. `off` is not a number, so
                 // asking for a Float first throws and falls through.
+                var offerBelow: Float?
+                var never = false
                 if let number = (try? c.decodeIfPresent(Float.self, forKey: .floor)) ?? nil {
-                    self.init(offerBelow: number, pronunciations: said, kind: kind,
-                              unreadableKind: unreadableKind, wroteHeard: wroteHeard)
-                    return
+                    offerBelow = number
+                } else if let flag = (try? c.decodeIfPresent(Bool.self, forKey: .floor)) ?? nil {
+                    // `off` rather than a magic number. The previous spelling was
+                    // `1.0`, which reads as maximum strictness and meant the
+                    // opposite — never fire at all.
+                    // `off` is a YAML 1.1 boolean, not a string — as are `on`,
+                    // `yes` and `no`. Written as `floor: off` it arrives here as
+                    // `false`, and reading it only as a string threw, which took
+                    // the whole file down silently.
+                    never = flag == false
+                } else if let word = (try? c.decodeIfPresent(String.self, forKey: .floor)) ?? nil {
+                    never = word.lowercased() == "off"
                 }
-                // `off` rather than a magic number. The previous spelling was
-                // `1.0`, which reads as maximum strictness and meant the
-                // opposite — never fire at all.
-                // `off` is a YAML 1.1 boolean, not a string — as are `on`,
-                // `yes` and `no`. Written as `floor: off` it arrives here as
-                // `false`, and reading it only as a string threw, which took
-                // the whole file down silently.
-                if let flag = (try? c.decodeIfPresent(Bool.self, forKey: .floor)) ?? nil {
-                    self.init(
-                        offerBelow: nil, never: flag == false,
-                        pronunciations: said, kind: kind, unreadableKind: unreadableKind,
-                        wroteHeard: wroteHeard
-                    )
-                    return
+                self.init(offerBelow: offerBelow, never: never, pronunciations: said, kind: kind,
+                          unreadableKind: unreadableKind, wroteHeard: wroteHeard,
+                          definition: definition, unreadableDefinition: notText)
+                (expect, unreadableExpect) = Self.expected(in: c)
+                (alsoAWord, unreadableAlsoAWord) = Self.glosses(in: c)
+            }
+
+            private static func glosses(in c: KeyedDecodingContainer<CodingKeys>) -> ([String: String], [String]) {
+                guard c.contains(.alsoAWord), (try? c.decodeNil(forKey: .alsoAWord)) != true else { return ([:], []) }
+                guard let byLanguage = try? c.decode([String: String].self, forKey: .alsoAWord) else {
+                    return ([:], ["not a map from a language to one line of text"])
                 }
-                if let word = (try? c.decodeIfPresent(String.self, forKey: .floor)) ?? nil {
-                    self.init(
-                        offerBelow: nil, never: word.lowercased() == "off",
-                        pronunciations: said, kind: kind, unreadableKind: unreadableKind,
-                        wroteHeard: wroteHeard
-                    )
-                    return
+                var kept: [String: String] = [:]
+                var refused: [String] = []
+                for (lang, gloss) in byLanguage.sorted(by: { $0.key < $1.key }) {
+                    let gloss = gloss.trimmingCharacters(in: .whitespaces)
+                    if !DictationLanguage.supported.contains(lang.lowercased()) {
+                        refused.append("\(lang) is not a language the app dictates in")
+                    } else if gloss.isEmpty || gloss.contains(where: \.isNewline) {
+                        refused.append("\(lang) is not one line of text")
+                    } else {
+                        kept[lang.lowercased()] = gloss
+                    }
                 }
-                self.init(offerBelow: nil, pronunciations: said, kind: kind,
-                          unreadableKind: unreadableKind, wroteHeard: wroteHeard)
+                return (kept, refused)
+            }
+
+            private static func expected(in c: KeyedDecodingContainer<CodingKeys>) -> ([Expect], Bool) {
+                guard c.contains(.expect), (try? c.decodeNil(forKey: .expect)) != true else { return ([], false) }
+                if let all = try? c.decode([String].self, forKey: .expect) {
+                    return (all.map { Expect(spelling: $0) }, false)
+                }
+                if let byLanguage = try? c.decode([String: [String]].self, forKey: .expect) {
+                    return (byLanguage.sorted { $0.key < $1.key }.flatMap { lang, said in
+                        said.map { Expect(spelling: $0, lang: lang.lowercased()) }
+                    }, false)
+                }
+                return ([], true)
             }
 
             /// One entry per spelling, first kept. Exact rather than
@@ -567,6 +617,16 @@ struct Config: Decodable, Equatable {
         }
 
         var terms: [String: Term] = [:]
+
+        /// Every term's `expect:` spellings that are not refused.
+        var expected: [ExpectedSpelling] = []
+
+        /// `transcription.vocabulary.packs`, and what each one added.
+        var packs: [VocabularyPacks.Loaded] = []
+
+        /// Lowercase names of the terms only a built-in pack lists: not in
+        /// `vocabulary.yaml` and not in a pack listed by path.
+        var builtInOnly: Set<String> = []
 
         /// Legacy keys this file was read with, in words, for `notices()`.
         ///
@@ -651,9 +711,8 @@ struct Config: Decodable, Equatable {
                         + " Running at \(soundBelow)")
                 }
             }
-            if let on = try c.decodeIfPresent(Bool.self, forKey: .gateSentence) {
-                movedKeys.append("gate_sentence")
-                gateSentence = on
+            if c.contains(.gateSentence) {
+                legacy.append(Pipeline.RetiredVocabularyKey.gateSentence.said)
             }
             if let on = try c.decodeIfPresent(Bool.self, forKey: .asks) {
                 movedKeys.append("asks")
@@ -751,6 +810,24 @@ struct Config: Decodable, Equatable {
                 legacy.append("\(miskinded.joined(separator: ", ")) — not one of"
                     + " person, place, organization, word, so it is not recorded")
             }
+
+            let undefined = terms.filter { $0.value.unreadableDefinition != nil }.keys.sorted()
+            if !undefined.isEmpty {
+                legacy.append("`definition:` on \(undefined.joined(separator: ", ")) is not one line of text,"
+                    + " or holds \" \u{2014} \", a newline or a square bracket, which the term judge's"
+                    + " prompt cannot carry. It is ignored; the term still loads")
+            }
+
+            let unglossed = terms.filter { !$0.value.unreadableAlsoAWord.isEmpty }.sorted { $0.key < $1.key }
+                .map { "\($0.key) (\($0.value.unreadableAlsoAWord.joined(separator: "; ")))" }
+            if !unglossed.isEmpty {
+                legacy.append("`also_a_word:` on \(unglossed.joined(separator: ", ")) is ignored there;"
+                    + " the term still loads")
+            }
+
+            let read = ExpectedSpelling.read(terms)
+            expected = read.kept
+            legacy += read.notices
         }
 
         /// What a similarity may be. FluidAudio's metric is normalised, so
@@ -811,6 +888,11 @@ struct Config: Decodable, Equatable {
                 guard written.insert(pair.source).inserted else { return nil }
                 return Transcription.Rule(source: pair.source, replacement: pair.term)
             }
+    }
+
+    /// The `expect:` spellings that apply to a dictation in `language`.
+    func expectedSpellings(in language: String) -> [ExpectedSpelling] {
+        vocabulary.expected.filter { $0.lang == nil || $0.lang == language }
     }
 
     /// The pronunciations that will be searched for in the audio, with the
@@ -1848,21 +1930,13 @@ struct Config: Decodable, Equatable {
             Language.builtIn[language]?.marks ?? Language.defaultMarks
         }
 
-        /// How far the heard word must win by before the vocabulary gate
-        /// refuses a rewrite — see `SlotReference`.
-        ///
-        /// `step` is the `vocabulary` step that is running. Its `slot_floor:`
-        /// answers where it names the language, and a language it does not
-        /// name keeps the built-in value.
-        func slotFloor(for language: String, on step: Pipeline.Step? = nil) -> Double {
-            step?.vocabulary.slotFloor?.value(for: language)
-                ?? Language.builtIn[language]?.slotFloor
-                ?? Language.defaultSlotFloor
+        /// How far the heard word must win by before `SlotReference` refuses
+        /// a rewrite. Read by `--slot-gap` only.
+        func slotFloor(for language: String) -> Double {
+            Language.builtIn[language]?.slotFloor ?? Language.defaultSlotFloor
         }
 
-        /// What one language gets before a step says otherwise. `slot_floor:`
-        /// lives on `vocabulary`; the marks are not written anywhere. So this
-        /// is the built-in table and nothing in the file decodes into it.
+        /// What one language gets. Nothing in the file decodes into it.
         struct Language: Equatable {
             var marks: [String]?
             var slotFloor: Double?
@@ -1889,24 +1963,6 @@ struct Config: Decodable, Equatable {
             init(marks: [String]? = nil, slotFloor: Double? = nil) {
                 self.marks = marks
                 self.slotFloor = slotFloor
-            }
-
-            /// The gap is one cosine minus another, so it never goes below -2
-            /// and a floor of 2 refuses nothing. At 0 or less the faintest lean
-            /// against the term refuses it.
-            ///
-            /// `key` names the language the map entry was written under, so a
-            /// bad number in a map says which one.
-            static func checked(slotFloor written: Double, key: String) throws -> Double {
-                guard written > 0, written <= 2 else {
-                    throw ConfigError.invalidValue(
-                        key: key,
-                        value: "\(written)",
-                        expected: "a number above 0 and at most 2 — 0.20 in English,"
-                            + " 0.30 in French"
-                    )
-                }
-                return written
             }
         }
 
@@ -1981,25 +2037,38 @@ struct Config: Decodable, Equatable {
             /// reading. Moved here from `vocabulary.yaml`, which the app writes
             /// and a person is told not to edit.
             ///
-            /// These three are optional so that "not written here" and "written
+            /// These are optional so that "not written here" and "written
             /// here as the default" are different answers. The old home still
             /// wins when this one is silent — see `Config.soundBelow`.
             var soundBelow: Float?
-            /// Whether the sentence gate runs. Moved from `vocabulary.yaml`.
-            var gateSentence: Bool?
             /// Whether an unsettled name is asked before it is typed. Moved
             /// from `vocabulary.yaml`.
             var asks: Bool?
+            /// Keys of gates the term judge replaced, for `notices()`.
+            var retiredKeys: [Pipeline.RetiredVocabularyKey] = []
+            /// Vocabulary files read beside `vocabulary.yaml` — see `VocabularyPacks`.
+            var packs: [String] = []
 
             enum CodingKeys: String, CodingKey, CaseIterable {
-                case enabled, gate, portrait, caps, asks
+                case enabled, caps, asks, packs
                 case nearMisses = "near_misses"
                 case bySound = "by_sound"
-                case slotGate = "slot_gate"
-                case lowercaseRefused = "lowercase_refused"
-                case slotFloor = "slot_floor"
                 case soundBelow = "sound_below"
-                case gateSentence = "gate_sentence"
+                case termJudge = "term_judge"
+                case termJudgeWrite = "term_judge_write"
+                case termJudgeLeave = "term_judge_leave"
+                case termJudgeTaughtWrite = "term_judge_taught_write"
+                case termJudgePrompt = "term_judge_prompt"
+                case termJudgeRivals = "term_judge_rivals"
+                case termJudgeClauseCut = "term_judge_clause_cut"
+                case termJudgeMemory = "term_judge_memory"
+                case termJudgeOrdinaryLeave = "term_judge_ordinary_leave"
+                case termJudgeAdapter = "term_judge_adapter"
+                case topkPlaces = "topk_places"
+            }
+
+            static var schemaKeys: [String] {
+                CodingKeys.allCases.map(\.stringValue) + Pipeline.RetiredVocabularyKey.allCases.map(\.rawValue)
             }
 
             init() {}
@@ -2010,16 +2079,26 @@ struct Config: Decodable, Equatable {
                 if let v = try c.decodeIfPresent(Bool.self, forKey: .enabled) { enabled = v }
                 options.nearMisses = try c.decodeIfPresent(Bool.self, forKey: .nearMisses)
                 options.bySound = try c.decodeIfPresent(Bool.self, forKey: .bySound)
-                options.gate = try c.decodeIfPresent(Bool.self, forKey: .gate)
-                options.slotGate = try c.decodeIfPresent(Bool.self, forKey: .slotGate)
-                options.portrait = try c.decodeIfPresent(Bool.self, forKey: .portrait)
-                options.lowercaseRefused = try c.decodeIfPresent(
-                    Bool.self, forKey: .lowercaseRefused
-                )
-                options.slotFloor = try PipelineEntry.slotFloor(
-                    from: c, at: .slotFloor, named: "transcription.vocabulary.slot_floor"
-                )
                 options.caps = try c.decodeIfPresent(VocabularyPass.Caps.self, forKey: .caps)
+                options.termJudge = try c.decodeIfPresent(Bool.self, forKey: .termJudge)
+                options.judgeWrite = try PipelineEntry.judgeCutoff(
+                    from: c, at: .termJudgeWrite, named: "transcription.vocabulary.term_judge_write"
+                )
+                options.judgeLeave = try PipelineEntry.judgeCutoff(
+                    from: c, at: .termJudgeLeave, named: "transcription.vocabulary.term_judge_leave"
+                )
+                options.judgeTaughtWrite = try PipelineEntry.judgeCutoff(
+                    from: c, at: .termJudgeTaughtWrite, named: "transcription.vocabulary.term_judge_taught_write"
+                )
+                options.judgePrompt = try PipelineEntry.judgePrompt(
+                    from: c, at: .termJudgePrompt, named: "transcription.vocabulary.term_judge_prompt"
+                )
+                options.judgeRivals = try c.decodeIfPresent(Bool.self, forKey: .termJudgeRivals)
+                options.judgeClauseCut = try c.decodeIfPresent(Bool.self, forKey: .termJudgeClauseCut)
+                options.judgeMemory = try c.decodeIfPresent(Bool.self, forKey: .termJudgeMemory)
+                options.judgeOrdinaryLeave = try c.decodeIfPresent(Bool.self, forKey: .termJudgeOrdinaryLeave)
+                options.judgeAdapter = try PipelineEntry.judgeAdapter(from: c, at: .termJudgeAdapter)
+                options.topkPlaces = try c.decodeIfPresent(Bool.self, forKey: .topkPlaces)
                 // Same range and the same refusal as the old home: a sound
                 // floor outside 0 to 1 silences the sound path on every
                 // dictation and looks like the feature not working.
@@ -2034,8 +2113,10 @@ struct Config: Decodable, Equatable {
                     }
                     soundBelow = written
                 }
-                gateSentence = try c.decodeIfPresent(Bool.self, forKey: .gateSentence)
                 asks = try c.decodeIfPresent(Bool.self, forKey: .asks)
+                packs = try c.decodeIfPresent([String].self, forKey: .packs) ?? []
+                retiredKeys = Pipeline.RetiredVocabularyKey.written(
+                    in: try decoder.container(keyedBy: Pipeline.RetiredVocabularyKey.self))
             }
         }
 
@@ -2115,6 +2196,9 @@ struct Config: Decodable, Equatable {
         /// that still carries it is not broken.
         var retiredReview: [String] = []
 
+        /// Keys of gates the term judge replaced, written on a `vocabulary` step.
+        var retiredStepKeys: [Pipeline.RetiredVocabularyKey] = []
+
         /// One rule per mishearing, flattened for the substitution pass.
         static func rules(from table: [String: [String]]) -> [Rule] {
             table.flatMap { target, sources in
@@ -2169,6 +2253,8 @@ struct Config: Decodable, Equatable {
             /// What `review:` said, for `Transcription.retiredReview`. Read so
             /// it can be reported, never used.
             var review: String?
+            /// Keys of gates the term judge replaced, for `notices()`.
+            var retiredKeys: [Pipeline.RetiredVocabularyKey] = []
             var when: String?
             var unless: String?
             var app: String?
@@ -2182,19 +2268,27 @@ struct Config: Decodable, Equatable {
                 case stage, transform, prompt, vocabulary, when, unless, app
                 case nearMisses = "near_misses"
                 case bySound = "by_sound"
-                case gate
                 case review
                 case maxSlots = "max_slots"
                 case maxReadings = "max_readings"
                 case maxPerSlot = "max_per_slot"
                 case maxPerTerm = "max_per_term"
-                case slotGate = "slot_gate"
-                case portrait
-                case lowercaseRefused = "lowercase_refused"
-                case slotFloor = "slot_floor"
+                case termJudge = "term_judge"
+                case termJudgeWrite = "term_judge_write"
+                case termJudgeLeave = "term_judge_leave"
+                case termJudgeTaughtWrite = "term_judge_taught_write"
+                case termJudgePrompt = "term_judge_prompt"
+                case termJudgeRivals = "term_judge_rivals"
+                case termJudgeClauseCut = "term_judge_clause_cut"
+                case termJudgeMemory = "term_judge_memory"
+                case termJudgeOrdinaryLeave = "term_judge_ordinary_leave"
+                case termJudgeAdapter = "term_judge_adapter"
+                case topkPlaces = "topk_places"
             }
 
-            static var schemaKeys: [String] { CodingKeys.allCases.map(\.stringValue) }
+            static var schemaKeys: [String] {
+                CodingKeys.allCases.map(\.stringValue) + Pipeline.RetiredVocabularyKey.allCases.map(\.rawValue)
+            }
 
             init(from decoder: Decoder) throws {
                 if let bare = try? decoder.singleValueContainer().decode(String.self) {
@@ -2240,15 +2334,25 @@ struct Config: Decodable, Equatable {
                     vocabulary.caps = caps
                     vocabulary.nearMisses = try c.decodeIfPresent(Bool.self, forKey: .nearMisses)
                     vocabulary.bySound = try c.decodeIfPresent(Bool.self, forKey: .bySound)
-                    vocabulary.gate = try c.decodeIfPresent(Bool.self, forKey: .gate)
-                    vocabulary.slotGate = try c.decodeIfPresent(Bool.self, forKey: .slotGate)
-                    vocabulary.portrait = try c.decodeIfPresent(Bool.self, forKey: .portrait)
-                    vocabulary.lowercaseRefused = try c.decodeIfPresent(
-                        Bool.self, forKey: .lowercaseRefused
+                    vocabulary.termJudge = try c.decodeIfPresent(Bool.self, forKey: .termJudge)
+                    vocabulary.judgeWrite = try Self.judgeCutoff(
+                        from: c, at: .termJudgeWrite, named: "pipeline.vocabulary.term_judge_write"
                     )
-                    vocabulary.slotFloor = try Self.slotFloor(
-                        from: c, at: .slotFloor,
-                        named: "pipeline.vocabulary.slot_floor")
+                    vocabulary.judgeLeave = try Self.judgeCutoff(
+                        from: c, at: .termJudgeLeave, named: "pipeline.vocabulary.term_judge_leave"
+                    )
+                    vocabulary.judgeTaughtWrite = try Self.judgeCutoff(
+                        from: c, at: .termJudgeTaughtWrite, named: "pipeline.vocabulary.term_judge_taught_write"
+                    )
+                    vocabulary.judgePrompt = try Self.judgePrompt(
+                        from: c, at: .termJudgePrompt, named: "pipeline.vocabulary.term_judge_prompt"
+                    )
+                    vocabulary.judgeRivals = try c.decodeIfPresent(Bool.self, forKey: .termJudgeRivals)
+                    vocabulary.judgeClauseCut = try c.decodeIfPresent(Bool.self, forKey: .termJudgeClauseCut)
+                    vocabulary.judgeMemory = try c.decodeIfPresent(Bool.self, forKey: .termJudgeMemory)
+                    vocabulary.judgeOrdinaryLeave = try c.decodeIfPresent(Bool.self, forKey: .termJudgeOrdinaryLeave)
+                    vocabulary.judgeAdapter = try Self.judgeAdapter(from: c, at: .termJudgeAdapter)
+                    vocabulary.topkPlaces = try c.decodeIfPresent(Bool.self, forKey: .topkPlaces)
                     // Two spellings, `review: false` and `review: <model>`,
                     // and neither reaches anything now. Read in both shapes so
                     // the message names what was written.
@@ -2269,65 +2373,57 @@ struct Config: Decodable, Equatable {
                 when = try c.decodeIfPresent(String.self, forKey: .when)
                 unless = try c.decodeIfPresent(String.self, forKey: .unless)
                 app = try c.decodeIfPresent(String.self, forKey: .app)
+                retiredKeys = Pipeline.RetiredVocabularyKey.written(
+                    in: try decoder.container(keyedBy: Pipeline.RetiredVocabularyKey.self))
             }
 
             /// Which stage reads which option. Only this stage has any:
             /// `stage:`, `when:`, `unless:` and `app:` are read on every line.
             private static let stageKeys: [(String, [CodingKeys])] = [
                 ("vocabulary", [
-                    .nearMisses, .bySound, .gate, .slotGate, .portrait,
-                    .lowercaseRefused, .slotFloor,
-                    .review, .maxSlots, .maxReadings, .maxPerSlot, .maxPerTerm,
+                    .nearMisses, .bySound, .termJudge, .termJudgeWrite, .termJudgeLeave,
+                    .termJudgeTaughtWrite, .termJudgePrompt, .termJudgeRivals, .termJudgeClauseCut, .termJudgeMemory,
+                    .termJudgeOrdinaryLeave, .termJudgeAdapter,
+                    .topkPlaces, .review, .maxSlots, .maxReadings, .maxPerSlot, .maxPerTerm,
                 ]),
             ]
 
-            /// `slot_floor:` in either spelling — a number for every language,
-            /// or a map naming them one by one.
-            ///
-            /// Two spellings because a single-language machine should not have
-            /// to write its own language code to move one number, and a
-            /// bilingual one cannot say what it means with a single number:
-            /// the two floors were measured apart.
-            /// Generic over the container, because `slot_floor:` is written in
-            /// two places now — on an old `- vocabulary` line and in the block
-            /// — and both have to refuse the same values.
-            static func slotFloor<K: CodingKey>(
+            /// One `term_judge_*` cut-off, nil when not written.
+            /// Only its range is checked here. The cut-offs are checked once the
+            /// step's prompt is known, by `Pipeline.validate()`.
+            static func judgeCutoff<K: CodingKey>(
                 from c: KeyedDecodingContainer<K>, at coded: K, named key: String
-            ) throws -> Pipeline.VocabularyOptions.SlotFloor? {
-                if let every = (try? c.decodeIfPresent(Double.self, forKey: coded)) ?? nil {
-                    return Pipeline.VocabularyOptions.SlotFloor(
-                        everyLanguage: try Language.checked(slotFloor: every, key: key)
-                    )
-                }
-                guard let written = (try? c.decodeIfPresent(
-                    [String: Double].self, forKey: coded
-                )) ?? nil else {
-                    guard c.contains(coded) else { return nil }
+            ) throws -> Double? {
+                guard let written = try c.decodeIfPresent(Double.self, forKey: coded) else { return nil }
+                guard (0...1).contains(written) else {
                     throw ConfigError.invalidValue(
-                        key: key,
-                        value: "neither a number nor a map",
-                        expected: "a number for every language — `slot_floor: 0.20` — or a"
-                            + " map — `slot_floor: {en: 0.20, fr: 0.30}`"
+                        key: key, value: "\(written)", expected: "a P(yes) from 0 to 1"
                     )
                 }
-                // A language nothing dictates in is a floor that never runs.
-                // Refused rather than kept, because a key that loads and does
-                // nothing is the failure `problems()` exists to prevent.
-                let unknown = written.keys.filter { !DictationLanguage.supported.contains($0) }
-                guard unknown.isEmpty else {
+                return written
+            }
+
+            /// `term_judge_adapter:`, `~` expanded. Nil when not written or blank.
+            static func judgeAdapter<K: CodingKey>(
+                from c: KeyedDecodingContainer<K>, at coded: K
+            ) throws -> String? {
+                guard let written = try c.decodeIfPresent(String.self, forKey: coded)?
+                    .trimmingCharacters(in: .whitespaces), !written.isEmpty else { return nil }
+                return NSString(string: written).expandingTildeInPath
+            }
+
+            /// `term_judge_prompt:`, nil when not written.
+            static func judgePrompt<K: CodingKey>(
+                from c: KeyedDecodingContainer<K>, at coded: K, named key: String
+            ) throws -> TermJudge.Format? {
+                guard let written = try c.decodeIfPresent(String.self, forKey: coded) else { return nil }
+                guard let format = TermJudge.Format(rawValue: written.lowercased()) else {
                     throw ConfigError.invalidValue(
-                        key: key,
-                        value: unknown.sorted().map { "`\($0)`" }.joined(separator: ", "),
-                        expected: "one of \(DictationLanguage.supported.joined(separator: ", "))"
+                        key: key, value: written,
+                        expected: TermJudge.Format.allCases.map(\.rawValue).joined(separator: " or ")
                     )
                 }
-                var floors: [String: Double] = [:]
-                for (language, floor) in written {
-                    floors[language] = try Language.checked(
-                        slotFloor: floor, key: "\(key).\(language)"
-                    )
-                }
-                return Pipeline.VocabularyOptions.SlotFloor(byLanguage: floors)
+                return format
             }
         }
 
@@ -2467,6 +2563,7 @@ struct Config: Decodable, Equatable {
                             .trimmingCharacters(in: .whitespacesAndNewlines), !named.isEmpty {
                             retiredReview.append(named)
                         }
+                        retiredStepKeys += entry.retiredKeys
                         misplacedOptions += entry.misplaced.map { "`\(entry.name)`: \($0)" }
                         return Pipeline.Step(stage: stage, entry: entry)
                     }
@@ -3067,8 +3164,7 @@ struct Config: Decodable, Equatable {
     /// needs it once the words have landed — it stays off until you ask for
     /// it, for calibration or for `--transcribe`.
     struct Logging: Codable, Equatable {
-        /// The line-by-line log at `~/Library/Logs/ParrotFlow.log` — see
-        /// `Log`. On by default.
+        /// The line-by-line log at `Log.fileURL`. On by default.
         var text: Bool = true
         /// Keep each dictation's recording on disk, in `audio.output_dir`.
         /// Off by default: nothing written, nothing left behind.
@@ -3352,6 +3448,11 @@ struct Config: Decodable, Equatable {
         // they were read, so what runs is the default; said here, because a
         // setting that does nothing is exactly what this list is for.
         found += vocabulary.refused.map { "vocabulary: \($0)" }
+        for pack in vocabulary.packs {
+            if let why = pack.refusal {
+                found.append("transcription.vocabulary.packs: `\(pack.name)` is not loaded: \(why)")
+            }
+        }
         found += modelProblems()
         found += replacementProblems()
         // A `path:` that named nothing readable. The entry is gone rather than
@@ -3391,7 +3492,7 @@ struct Config: Decodable, Equatable {
         // retired prompt-file spelling — would stop firing the moment the step
         // it was written on stopped surviving to here.
         let written = transcription.pipeline ?? pipeline
-        for problem in Set(pipeline.validate() + written.validate()).sorted() {
+        for problem in Set(pipeline.validate() + written.validate() + pipeline.crossedCutoffs()).sorted() {
             found.append("pipeline: \(problem)")
         }
         for step in pipeline.steps where step.stage == .transform {
@@ -3514,7 +3615,7 @@ struct Config: Decodable, Equatable {
                 + " there is no position to gate — it runs on every dictation")
         }
 
-        // Three switches a person chooses used to sit in the file the app
+        // Switches a person chooses used to sit in the file the app
         // writes, under a header telling them not to edit it.
         for key in vocabulary.movedKeys {
             said.append("vocabulary.yaml: `\(key):` belongs in config.yaml now,"
@@ -3530,17 +3631,30 @@ struct Config: Decodable, Equatable {
             // any more, so `Claude Code` and `crawl file` are matched by sound
             // like the rest.
             let byEar = Set(vocabularySounds(in: primaryLanguage).map(\.term)).sorted()
+            let defined = vocabulary.terms.values.filter { $0.definition != nil }.count
+            let words = vocabulary.terms.values.filter { !$0.alsoAWord.isEmpty }.count
+            let packs = vocabulary.packs.filter { $0.refusal == nil }.count
             said.append("vocabulary: \(vocabulary.terms.count) terms in"
-                + " \(ConfigStore.vocabularyURL.lastPathComponent),"
-                + " \(byEar.count) matched by sound, \(rules) by rule")
+                + " \(ConfigStore.vocabularyURL.lastPathComponent)"
+                + (packs == 0 ? "," : " and \(packs) pack\(packs == 1 ? "" : "s"),")
+                + " \(byEar.count) matched by sound, \(rules) by rule"
+                + (defined > 0 ? ", \(defined) with a definition" : "")
+                + (words > 0 ? ", \(words) also a word" : "")
+                + (vocabulary.expected.isEmpty ? "" : ", \(vocabulary.expected.count) expected spelling(s)"))
             // What the sound path can reach, which is every term rather than
             // the ones an audio search could be built for. `offer_below` and
             // `decide_above` are not printed: nothing reads them since the
             // acoustic pass was removed, and `notices()` says so instead.
             if !byEar.isEmpty {
                 said.append("vocabulary: matched by sound at similarity"
-                    + " \(soundBelow) and up, then settled by the word lists,"
-                    + " the slot and the sentence — or left as it was heard")
+                    + " \(soundBelow) and up, then decided by the term judge"
+                    + " — or left as it was heard")
+            }
+            if findsTopKPlaces {
+                let own = TopKPlaces.ownTerms(vocabulary)
+                let named = own.prefix(10).joined(separator: ", ") + (own.count > 10 ? ", …" : "")
+                said.append("vocabulary: top-64 places score \(own.count) term(s) of yours"
+                    + (own.isEmpty ? "" : ": \(named)"))
             }
             let silent = vocabulary.terms
                 .filter { $0.value.never && $0.value.pronunciations.isEmpty }
@@ -3555,27 +3669,25 @@ struct Config: Decodable, Equatable {
                 ? "switched the model that kept or reverted each substitution"
                 : "named the model that kept or reverted each substitution"
             said.append("pipeline: `review: \(written)` on the `vocabulary` stage \(did)."
-                + " There is no model in that stage now — the two word lists, the slot's"
-                + " part of speech and the two tests that read the sentence decide, and a"
-                + " place none of them settles keeps what arrived. The key is read and"
-                + " does nothing")
+                + " The term judge decides every place now, and a place it does not"
+                + " answer keeps what arrived. The key is read and does nothing")
+        }
+        let retired = Pipeline.RetiredVocabularyKey.allCases
+        for key in retired where transcription.retiredStepKeys.contains(key) {
+            said.append("pipeline: \(key.said)")
+        }
+        for key in retired where transcription.vocabulary.retiredKeys.contains(key) {
+            said.append("transcription.vocabulary: \(key.said)")
+        }
+        for pack in vocabulary.packs {
+            if case .added(let terms, let overridden) = pack.outcome {
+                said.append("vocabulary: pack \(pack.name): \(terms) terms, \(overridden) of them"
+                    + " also in \(ConfigStore.vocabularyURL.lastPathComponent), where your entry wins key by key")
+            }
         }
         // Said whether or not there are terms: a file can carry the old
         // file-level key and nothing else.
         said += vocabulary.legacy.map { "vocabulary: \($0)" }
-        // A floor for a language `languages:` does not list never runs: the
-        // lookup keys off the language of the transcript, and that list is
-        // what the detector may answer. Said rather than refused — the floor
-        // is a real setting for a real language, and `languages:` is the
-        // narrower list, changed far more often than the floors are.
-        for step in Pipeline.resolved(config: self).steps where step.stage == .vocabulary {
-            let idle = (step.vocabulary.slotFloor?.byLanguage.keys.sorted() ?? [])
-                .filter { !transcription.languages.contains($0) }
-            guard !idle.isEmpty else { continue }
-            said.append("pipeline: `slot_floor:` names"
-                + " \(idle.map { "`\($0)`" }.joined(separator: ", ")), which"
-                + " `transcription.languages` does not — that floor never runs")
-        }
         return said
     }
 
@@ -3590,10 +3702,6 @@ struct Config: Decodable, Equatable {
         transcription.vocabulary.soundBelow ?? vocabulary.soundBelow
     }
 
-    var gatesSentence: Bool {
-        transcription.vocabulary.gateSentence ?? vocabulary.gateSentence
-    }
-
     var asksBeforeTyping: Bool {
         transcription.vocabulary.asks ?? vocabulary.asks
     }
@@ -3601,10 +3709,35 @@ struct Config: Decodable, Equatable {
     /// Whether anything will read the sentence model: `context_spelling`,
     /// or a transform that asks for the readings.
     ///
-    /// One predicate, because several places warm the 320 MB model and a
+    /// One predicate, because several places warm the 935 MB model and a
     /// warm that disagrees with the config fetches weights nothing will read.
     var readsSentenceModel: Bool {
-        transcription.contextSpelling.enabled || readsReadings
+        transcription.contextSpelling.enabled || readsReadings || judgesTerms
+    }
+
+    /// Whether a `vocabulary` step asks the term judge and has an adapter for
+    /// its prompt — see `TermJudge`.
+    var judgesTerms: Bool {
+        vocabularySteps.contains { $0.vocabulary.judgeHasAdapter }
+    }
+
+    /// Whether the term judge is fetched, so whether it has a download row.
+    /// A local `term_judge_adapter:` folder is loaded, never fetched.
+    var downloadsJudge: Bool {
+        judgesTerms && judgeAdapter == nil
+    }
+
+    /// Whether a `vocabulary` step opens top-64 places — see `TopKPlaces`.
+    var findsTopKPlaces: Bool {
+        vocabularySteps.contains { $0.vocabulary.isOn(\.topkPlaces) }
+    }
+
+    /// The local adapter the first judging step names, else the first step
+    /// that names one, judging or not.
+    var judgeAdapter: URL? {
+        (vocabularySteps.first { $0.vocabulary.judgeHasAdapter }?.vocabulary.judgeAdapter
+            ?? vocabularySteps.lazy.compactMap(\.vocabulary.judgeAdapter).first)
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
 
     /// Whether some transform asks for the sentence readings.
@@ -3613,45 +3746,16 @@ struct Config: Decodable, Equatable {
     }
 
     /// The `vocabulary` steps in the pipeline. More than one is legal, so
-    /// every predicate below asks whether *any* of them wants the model.
+    /// every predicate above asks whether *any* of them wants the model.
     private var vocabularySteps: [Pipeline.Step] {
         Pipeline.resolved(config: self).steps.filter { $0.stage == .vocabulary }
     }
 
-    /// The `vocabulary` step the commands report on. The first, because a
-    /// second one is a rerun of the same stage rather than a different
-    /// configuration to describe.
-    var vocabularyStep: Pipeline.Step? { vocabularySteps.first }
-
-    /// Whether anything will read the 283 MB slot model: a `vocabulary` step
-    /// is in the pipeline and has not switched it off.
-    ///
-    /// One predicate for the same reason `readsSentenceModel` is one: three
-    /// places warm this model, and a warm that disagrees with the step
-    /// downloads weights nothing will read.
-    var readsSlots: Bool {
-        vocabularySteps.contains { $0.vocabulary.isOn(\.slotGate) }
-    }
-
-    /// Whether some transform asks for the syrinx parse, and so whether the
-    /// parser is loaded at all.
+    /// Whether some transform or the judge memory asks for the syrinx parse,
+    /// and so whether the parser is loaded at all.
     var readsParse: Bool {
         transforms.contains { $0.parse != .off }
-    }
-
-    /// Whether anything will read the 400 MB word vectors. Both tests that
-    /// read the sentence need them, so either switch keeps them.
-    var readsSentenceGate: Bool {
-        gatesSentence
-            && vocabularySteps.contains {
-                $0.vocabulary.isOn(\.slotGate) || $0.vocabulary.isOn(\.portrait)
-            }
-    }
-
-    /// Whether a term's portrait is worth building — see
-    /// `AppDelegate.rebuildPortrait`.
-    var readsPortraits: Bool {
-        gatesSentence && vocabularySteps.contains { $0.vocabulary.isOn(\.portrait) }
+            || vocabularySteps.contains { $0.vocabulary.isOn(\.termJudge) && $0.vocabulary.isOn(\.judgeMemory) }
     }
 
     var resolvedOutputDir: URL {
@@ -3684,9 +3788,13 @@ enum ConfigStore {
     /// that exports it permanently is a shell that quietly moves your config.
     static let overrideVariable = "PARROTFLOW_CONFIG_DIR"
 
+    static var isOverridden: Bool {
+        !(ProcessInfo.processInfo.environment[overrideVariable] ?? "")
+            .trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
     static var directory: URL {
-        if let overridden = ProcessInfo.processInfo.environment[overrideVariable],
-           !overridden.trimmingCharacters(in: .whitespaces).isEmpty {
+        if isOverridden, let overridden = ProcessInfo.processInfo.environment[overrideVariable] {
             return URL(
                 fileURLWithPath: (overridden as NSString).expandingTildeInPath,
                 isDirectory: true
@@ -3698,6 +3806,12 @@ enum ConfigStore {
 
     static var fileURL: URL {
         directory.appendingPathComponent("config.yaml")
+    }
+
+    /// For caches built from dictated words. Beside the config when
+    /// `overrideVariable` is set, so a check script never writes the app's own.
+    static var textCacheDirectory: URL {
+        isOverridden ? directory : AppVariant.supportDirectory
     }
 
     /// Recordings and `trace.jsonl`, unless `audio.output_dir` says otherwise.
@@ -4074,7 +4188,7 @@ enum ConfigStore {
             var decoded = try YAMLDecoder().decode(
                 Config.self, from: text, userInfo: [.configDirectory: directory]
             )
-            decoded.vocabulary = loadVocabulary()
+            decoded.vocabulary = loadVocabulary(packs: decoded.transcription.vocabulary.packs)
             config = decoded
         }
         // Every caller reads the config through here — the app at launch and
@@ -4089,16 +4203,20 @@ enum ConfigStore {
     /// reported and skipped rather than thrown: it is learnt state, and losing
     /// dictation entirely because one line of it is malformed would be the
     /// wrong trade.
-    static func loadVocabulary() -> Config.Vocabulary {
-        guard let text = try? String(contentsOf: vocabularyURL, encoding: .utf8),
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else { return Config.Vocabulary() }
-        do {
-            return try YAMLDecoder().decode(Config.Vocabulary.self, from: text)
-        } catch {
-            Log.write("vocabulary.yaml could not be read (\(error)); ignoring it")
-            return Config.Vocabulary()
+    static func loadVocabulary(packs: [String] = []) -> Config.Vocabulary {
+        var own: Node?
+        if let text = try? String(contentsOf: vocabularyURL, encoding: .utf8),
+           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            do {
+                let root = try VocabularyPacks.node(of: text)
+                let alone = try YAMLDecoder().decode(Config.Vocabulary.self, from: root)
+                guard !packs.isEmpty else { return alone }
+                own = root
+            } catch {
+                Log.write("vocabulary.yaml could not be read (\(error)); ignoring it")
+            }
         }
+        return packs.isEmpty ? Config.Vocabulary() : VocabularyPacks.vocabulary(own: own, packs: packs)
     }
 
     /// `built-in/config.example.yaml` — the one copy of the default config's

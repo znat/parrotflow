@@ -4,14 +4,14 @@
 #   scripts/check-sound-group.sh
 #
 # The model-backed half — that a member has a centre from its first use — is
-# `--portrait <heard> "<sentence>"`, which needs the 400 MB word vectors. What
+# `--portrait <heard> "<sentence>"`, which needs the 935 MB sentence model. What
 # is scored here is the rule that reads those numbers.
 #
 # Three things, none of them needing a model. Which terms end up in one group
 # (`--sound-group`), what the decision rule does with scores somebody wrote
 # down (`--group-decide`), and what a correction that runs against a term
 # writes (`--correction`). The whole thing with the portraits behind it is
-# `--portrait <heard> "<sentence>"`, which needs the 400 MB word vectors.
+# `--portrait <heard> "<sentence>"`, which needs the 935 MB sentence model.
 #
 # Runs against a scratch PARROTFLOW_CONFIG_DIR, so it says nothing about the
 # vocabulary on this machine and writes nothing to it.

@@ -1361,10 +1361,6 @@ enum PanelsCommand {
         downloads.update(NeuralPhonemes.soundDownload.id, to: .failed(.unreachable))
         downloads.expect(SlotModel.download)
         downloads.expect(SentenceReadings.download)
-        // Live, not `off`. It was switched off here to draw the "gate is off"
-        // row, and that row went with the old screen — all it did after that
-        // was keep the sixth model off the list.
-        downloads.expect(WordVectors.download)
         return downloads
     }
 
@@ -1675,7 +1671,7 @@ enum PanelsCommand {
         // countdown or the cross takes the panel down, the downloads start
         // again.
         case "launch":
-            // All six, which is what a first install declares. Three of them
+            // All five, which is what a first install declares. Three of them
             // are drawn — see `LaunchModel.shown` — and the panel has to be
             // right at the number it will really be handed, not at the number
             // that fits.
@@ -1683,7 +1679,7 @@ enum PanelsCommand {
             for row in [
                 Transcriber.speechDownload, Transcriber.voiceDownload,
                 NeuralPhonemes.soundDownload, SlotModel.download,
-                SentenceReadings.download, WordVectors.download
+                SentenceReadings.download
             ] {
                 downloads.expect(row)
             }
@@ -1858,7 +1854,7 @@ private struct TourPreview: View {
                 progress: min(0.9, 0.05 + elapsed / 180),
                 // A name the app would have put here, so the strip is the one
                 // the setup window draws rather than its fallback.
-                fetching: "1 of 6 · Parakeet TDT 0.6B v3",
+                fetching: "1 of 5 · Parakeet TDT 0.6B v3",
                 screens: screens,
                 seek: { skew = $0 - ran }
             )

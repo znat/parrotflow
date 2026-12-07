@@ -266,39 +266,72 @@ enum ConfigSchema {
 
     static var vocabulary: Section {
         Section(source: "Config.Transcription.Vocabulary",
-                keys: Config.Transcription.Vocabulary.CodingKeys.allCases.map(\.stringValue),
+                keys: Config.Transcription.Vocabulary.schemaKeys,
                 fields: [
             key("enabled", .bool, "false is the only way off.", default: true),
+            key("packs", .list(.text),
+                "Vocabulary files read beside vocabulary.yaml and never written: a built-in"
+                    + " name (developer) or a path starting with / or ~. Your own entry for a"
+                    + " term wins key by key.",
+                default: [String]()),
             key("sound_below", .range(Bounds(min: 0, max: 1)),
                 "How close a run of words must sound to a term, from 0 to 1. Left out,"
                     + " the value in vocabulary.yaml, else 0.85."),
-            key("gate_sentence", .bool,
-                "Read the sentence before keeping a match. Left out, the value in"
-                    + " vocabulary.yaml, else true."),
             key("asks", .bool,
                 "Ask before typing a name it could not settle. Left out, the value in"
                     + " vocabulary.yaml, else true."),
-            key("slot_floor", slotFloor,
-                "How far the heard word must win by before a rewrite is refused."
-                    + " Built in: 0.20 in English, 0.30 in French."),
             key("near_misses", .bool, "Bench switch: also match a rendering one edit away.",
                 default: true),
             key("by_sound", .bool, "Bench switch: also match words that sound like a term.",
                 default: true),
-            key("gate", .bool, "Bench switch: the word lists and the slot's part of speech.",
+            key("term_judge", .bool,
+                "The term adapter decides every place: write, leave, or ask. false leaves every"
+                    + " place as heard.",
                 default: true),
-            key("slot_gate", .bool, "Bench switch: the slot model. false downloads nothing.",
+            key("term_judge_write", .range(Bounds(min: 0, max: 1)),
+                "The term is written at or above this P(yes). 0.7 with term_judge_prompt v2,"
+                    + " 0.9 with v1."),
+            key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
+                "The heard word stays below this P(yes). Between the two the place stays open, and the"
+                    + " pill asks when asks is on. 0.02 with term_judge_prompt v2, 0.1 with v1."),
+            key("term_judge_taught_write", .range(Bounds(min: 0, max: 1)),
+                "term_judge_write at a place a learned heard: spelling opened. 0.05 with"
+                    + " term_judge_prompt v2. With v1 it is term_judge_write."),
+            key("term_judge_prompt", .choice(TermJudge.Format.allCases.map(\.rawValue)),
+                "The prompt the adapter was trained on. v2 lists definitions and the names the"
+                    + " heard word could be. The downloaded adapter answers v2.", default: "v2"),
+            key("term_judge_rivals", .bool,
+                "v2 only: a heard word that is one listed term opens a place when it"
+                    + " sounds like another listed term.", default: true),
+            key("term_judge_clause_cut", .bool,
+                "v2 only: the sentence sent to the judge ends at the first clause joiner"
+                    + " after the place. English joiners only; French is not cut.", default: true),
+            key("term_judge_memory", .bool,
+                "The term's stored answers, from corrections and the pill, move the"
+                    + " judge's verdict one step: an ask to a write or a leave, a write or a leave to an ask.",
                 default: true),
-            key("portrait", .bool,
-                "Bench switch: a term's own sentences and its counter-examples.",
+            key("term_judge_ordinary_leave", .bool,
+                "An ask on a word that is ordinary in the dictation's language becomes a"
+                    + " leave, unless you confirmed the term at that spelling before. A write stays a write.",
                 default: true),
-            key("lowercase_refused", .bool,
-                "Bench switch: refuse a term written where the decoder wrote lower case.",
+            key("term_judge_adapter", .text,
+                "Experimental: a local adapter folder in place of the download. Its base must"
+                    + " match the sentence model."),
+            key("topk_places", .bool,
+                "A doubtful word where Parakeet's own top 64 find one of your terms"
+                    + " nearly as likely opens a place. Your terms only, clips of 15 s or less.",
                 default: true),
             key("caps", .object(caps),
                 "Bench only. Both perSlot and perTerm are required here. On a pipeline"
                     + " step they are max_per_slot and max_per_term."),
-        ])
+        ] + retiredVocabularyKeys)
+    }
+
+    /// The keys of the gates the term judge replaced. Read, and they do nothing.
+    static var retiredVocabularyKeys: [Field] {
+        Pipeline.RetiredVocabularyKey.allCases.map {
+            key($0.rawValue, .anything, "Retired.", deprecated: "no longer does anything — it \($0.did)")
+        }
     }
 
     static var caps: Section {
@@ -323,17 +356,6 @@ enum ConfigSchema {
     }
     static var perTerm: Kind { .wholeRange(Bounds(min: 1)) }
 
-    /// A number for every language, or one per language.
-    static var slotFloor: Kind {
-        let floor = Kind.range(Bounds(min: 0, max: 2, aboveMin: true))
-        return .either([floor, .object(Section(
-            source: "DictationLanguage.supported", keys: DictationLanguage.supported,
-            fields: DictationLanguage.supported.map {
-                key($0, floor, "The floor when the transcript is in this language.")
-            }
-        ))])
-    }
-
     /// A bare stage name, or a mapping that names a stage or a transform.
     static var step: Kind {
         let stages = Kind.choice(Pipeline.stageNames)
@@ -350,12 +372,34 @@ enum ConfigSchema {
                     "Run only in apps this regex matches, on name and bundle id."),
                 key("near_misses", .bool, "vocabulary: also match a rendering one edit away."),
                 key("by_sound", .bool, "vocabulary: also match words that sound like a term."),
-                key("gate", .bool, "vocabulary: the word lists and the slot's part of speech."),
-                key("slot_gate", .bool, "vocabulary: the slot model."),
-                key("portrait", .bool, "vocabulary: a term's own sentences."),
-                key("lowercase_refused", .bool,
-                    "vocabulary: refuse a term where the decoder wrote lower case."),
-                key("slot_floor", slotFloor, "vocabulary: the slot floor, as in the block."),
+                key("term_judge", .bool, "vocabulary: the term adapter decides every place.",
+                    default: true),
+                key("term_judge_write", .range(Bounds(min: 0, max: 1)),
+                    "vocabulary: the term judge's write cut-off. 0.7 with prompt v2, 0.9 with v1."),
+                key("term_judge_leave", .range(Bounds(min: 0, max: 1)),
+                    "vocabulary: the term judge's leave cut-off. 0.02 with prompt v2, 0.1 with v1."),
+                key("term_judge_taught_write", .range(Bounds(min: 0, max: 1)),
+                    "vocabulary: the write cut-off at a learned heard: spelling. 0.05 with prompt v2."),
+                key("term_judge_prompt", .choice(TermJudge.Format.allCases.map(\.rawValue)),
+                    "vocabulary: the term judge's prompt, v1 or v2.", default: "v1"),
+                key("term_judge_rivals", .bool,
+                    "vocabulary: v2 only, a listed term that sounds like another opens a place.",
+                    default: true),
+                key("term_judge_clause_cut", .bool,
+                    "vocabulary: v2 only, the judge's sentence ends at the first clause joiner after the place.",
+                    default: true),
+                key("term_judge_memory", .bool,
+                    "vocabulary: the term's stored answers move the judge's verdict one step.",
+                    default: true),
+                key("term_judge_ordinary_leave", .bool,
+                    "vocabulary: an ask on an ordinary word of the dictation's language becomes a leave.",
+                    default: true),
+                key("term_judge_adapter", .text,
+                    "vocabulary: a local term judge adapter folder."),
+                key("topk_places", .bool,
+                    "vocabulary: a doubtful word close to one of your terms in Parakeet's top 64"
+                        + " opens a place. Unwritten, the transcription.vocabulary value applies.",
+                    default: true),
                 key("max_per_slot", perSlot, "vocabulary: readings per place. At most 2.",
                     default: 2),
                 key("max_per_term", perTerm,
@@ -376,7 +420,7 @@ enum ConfigSchema {
                 key("max_readings", .integer, "Retired.",
                     deprecated: "nothing reads it. It capped a lettered menu, and there is"
                         + " no menu. Delete the line"),
-            ]
+            ] + retiredVocabularyKeys
         ))])
     }
 

@@ -6,15 +6,15 @@ import MLXLMCommon
 /// One MLX model in the application support directory, and the fetch that puts
 /// it there.
 ///
-/// Two models are loaded this way — the word vectors and the sentence readings
-/// — and the download is the part with the traps in it: a lock so two
+/// The sentence model and the term judge's adapter are fetched this way, and
+/// the download is the part with the traps in it: a lock so two
 /// ParrotFlow processes do not fetch the same weights at once, a staging
 /// directory so a half-written cache never loads, and a file list rather than a
 /// whole-repository mirror.
 ///
-/// The file list is per model and it is not the whole repository.
-/// `model.safetensors.index.json` is absent from these repositories — the
-/// weights are one file — and listing it would fail the download on `unlisted`.
+/// The file list is per model and it is not the whole repository. Each model's
+/// weights are one file, so no list names `model.safetensors.index.json`, and
+/// listing a file a repository lacks fails the download on `unlisted`.
 struct MLXModelCache: Sendable {
 
     /// The Hugging Face repository, `owner/name`.
@@ -29,7 +29,7 @@ struct MLXModelCache: Sendable {
     /// Beside the cache directory, not inside it, so a fetch that clears the
     /// cache does not delete a lock somebody is holding.
     let lockURL: URL
-    /// What a progress line calls this model — "word vectors 43%".
+    /// What a progress line calls this model — "sentence readings 43%".
     let label: String
     /// The `ModelDownload` row this fetch reports into, so the setup screen
     /// shows a percentage for a model whose download lives here rather than in
@@ -65,7 +65,7 @@ struct MLXModelCache: Sendable {
 
     /// Downloads the files unless they are all already there.
     ///
-    /// `progress` gets a label shaped like "word vectors 43%", already
+    /// `progress` gets a label shaped like "sentence readings 43%", already
     /// de-duplicated.
     func ensure(progress: (@Sendable (String) -> Void)? = nil) async throws {
         guard !isCached else { return }

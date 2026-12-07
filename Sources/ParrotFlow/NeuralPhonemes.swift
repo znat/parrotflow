@@ -141,7 +141,7 @@ enum NeuralPhonemes {
     /// Named for the model. The name says which model wrote the table and
     /// nothing about which weights, which is what `weightsFingerprint` is for.
     private static var cacheURL: URL {
-        AppVariant.supportDirectory
+        ConfigStore.textCacheDirectory
             .appendingPathComponent("phonemes-multilingual-g2p.json")
     }
 

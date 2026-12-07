@@ -159,7 +159,7 @@ for people who keep a Brewfile, and for ending the "curl | sh" argument.
 ## What the user actually goes through
 
 The install matters as much as the app, because a dictation tool asks for two
-permissions and a ~1 GB download before it does anything.
+permissions and a ~2 GB download before it does anything.
 
 ```
 curl -fsSL .../install.sh | sh          (~3 MB, checksum verified)

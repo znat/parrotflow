@@ -199,6 +199,18 @@ All three rewrite transcripts that were already correct, so run
 language is a copy of one file per folder; see the "Adding a language" note in
 each `engine.py`.
 
+**AI model names go above all three.** `model_names` writes a model's version
+and size the way the lab does: "Quinn 3.52 billion" → `Qwen 3.5 2B`, "Gemma two
+nine B" → `Gemma 2 9B`, "Gemini deux virgule cinq" → `Gemini 2.5`. It must run
+above `dates_en`: `numbers_en` turns "three point three eight billion" into
+`3.38 billion`, and the split is gone. The default config has it there.
+
+It reads only the numbers right after a name in `FAMILIES`, in
+`built-in/transforms/model_names/model_names.py`, so "3.5 days" stays as it is.
+A misheard name ("Quinn") becomes the model's only in front of a version or
+size the list knows, so "Quinn" the person stays Quinn.
+`built-in/transforms/model_names/score.py` scores it.
+
 ## What ships unwired
 
 The app copies `built-in/transforms/` into
@@ -246,7 +258,7 @@ Three rules, one per shape:
 |---|---|
 | `word. lowercase` | The period goes, unless the word before it is in `lists.abbreviations`. No model: in 9,399 clips this shape was never a sentence end. |
 | `word Capital` | A capital mid-sentence is lowercased, unless a guard below keeps it. No pause is read. |
-| `word. Capital`, `word? Capital` | Qwen's readings decide. When `join` wins, the mark goes and the next word is re-cased by the rule above. |
+| `word. Capital`, `word? Capital`, `word? 25` | Qwen's readings decide. When `join` wins, the mark goes and the next word is re-cased by the rule above. A comma does not win when the word before the mark hangs off a word after it in the parse (`attaches_across`). |
 
 A capital stays when the parse tags it `PROPN`, when it is in a named entity,
 when it is joined to a capitalised `PROPN` at most two words away as
@@ -262,7 +274,7 @@ two.
 
 Each rule that needs the parse or the readings is skipped when the envelope
 has none, and `sentence_repair.declined` says which. Nothing waits for a
-model: the 320 MB sentence model is fetched in the background when a transform
+model: the 935 MB sentence model is fetched in the background when a transform
 asks for `readings: true`, and until it is in memory the joins are skipped and
 the text goes through. It publishes `sentence_repair.count` (joins),
 `periods` and `capitals`. Score it with
@@ -292,11 +304,9 @@ name or a mapping, and it cannot be both:
   when: vocabulary.count > 0
   near_misses: true   # optional; default. false matches renderings exactly
   by_sound: true      # optional; default. false matches spelling only
-  gate: true          # optional; default. false leaves every place open
-  slot_gate: true     # optional; default. false reads no slot model
-  portrait: true      # optional; default. false reads no term portrait
-  lowercase_refused: true  # optional; default. false reverts a refused span as heard
-  slot_floor: 0.20    # optional; or {en: 0.20, fr: 0.30}
+  term_judge_write: 0.7   # optional; the judge writes at or above this
+  term_judge_leave: 0.02  # optional; the heard word stays below this
+  term_judge_taught_write: 0.05  # optional; the write cut-off at a learned heard: spelling
   max_per_slot: 2     # optional; readings per place, the decoder's included
   max_per_term: 2     # optional; places in one sentence about the same name
 ```
@@ -306,29 +316,31 @@ what the decoder wrote and the term — so a third reading would be built and
 never shown. Refused rather than rounded down, because a number that says one
 thing and does another teaches nobody anything.
 
-**An option on the wrong stage is refused.** `slot_gate:` on a `transform`
+**An option on the wrong stage is refused.** `near_misses:` on a `transform`
 step used to load and do nothing. `--check-config` names
 the key, the stage it was written on and the stage that reads it. A switch that
 loads and does nothing is somebody believing a gate is off while it runs.
 
-**It calls no model.** It used to: every substitution went to a local model,
-one KEEP or REVERT each, at about 900 ms a dictation and an Ollama on the
-machine. What decides now is free and local to the app:
+**The term judge decides every place.** Every substitution used to go to
+Ollama, one KEEP or REVERT each, at about 900 ms a dictation. Now the term
+judge, a 20 MB adapter on the sentence model, answers each place: write, ask,
+or keep the heard word. A learned `heard:` spelling, an `expect:` spelling, a
+near miss and a sound match each open a place, and none writes by itself. The
+judge downloads with the other models. See [configuration](configuration.md).
 
-1. **The two word lists.** A word neither `NSSpellChecker` nor the sentence
-   tokenizer has ever seen is not a word you meant. Write the term.
-2. **The slot's part of speech.** Mask the span, take the ten words the
-   sentence model would put there, tag them. A spot that wants a verb or a
-   preposition cannot hold a name. Refuse it.
-3. **The two tests that read the sentence** — whether the term belongs where
-   the word was heard, and whether this sentence looks like the ones the term
-   was confirmed in. `slot_gate:` and `portrait:` below switch them.
+The word lists, the slot's part of speech, the two tests that read the
+sentence, the small-word refusal, the spelling-lesson rule and the lowercase
+rewrite of a refused span used to decide some places before or after the
+judge. They are gone, and their keys are read and do nothing: `gate`,
+`slot_gate`, `portrait`, `slot_floor`, `lowercase_refused`,
+`refuse_small_words`, `term_judge_wordlist_write` and
+`term_judge_wordlist_leave`. `--check-config` names each one.
 
-**Everything they leave open keeps what arrived.** A `replacements` rule has
-already written its term, so an open place ships the term. A near miss or a
-sound match has written nothing, so an open place ships the word that was
-heard. That is the same direction every failure in this stage falls: what
-arrived is what you get.
+**A place the judge does not answer keeps the word that was heard.** Nothing
+was written there. With no judge at all, every place keeps what was heard, and
+the pill asks about none. Two kinds of rule still write without the judge, and
+open no place: a spelling that differs from its term only in capitals, and a
+pattern.
 
 `review:` named the model. It is read and does nothing, and `--check-config`
 says so; delete the line. `max_slots:` capped one model call and is refused by
@@ -346,12 +358,6 @@ passes hand over spans they have not written, and the text still holds the
 decoder's word there. The question is the same either way — does this name
 belong here.
 
-A rule from `vocabulary.yaml` is weighed too, so a name a rule wrote for a word
-you meant literally can be undone. The app works out which occurrences the rule
-wrote by comparing the transcript before and after it. When two rules write the
-same term into one sentence that comparison cannot say which is which, and then
-neither is offered — the log says so.
-
 **`near_misses:` widens what a `heard:` rendering matches.** On by default. Two
 things, and they are separate mechanisms:
 
@@ -362,86 +368,27 @@ things, and they are separate mechanisms:
   `Versel` opens a place; "praise" does not, even though it is one edit from
   `Praises`.
 
-Neither writes anything. Each opens one more place for the gates to settle, and
-a place none of them settles keeps the word that was heard — so the looser
-match costs a gate call, not a sentence. `near_misses: false` puts matching
+Neither writes anything. Each opens one more place for the judge, and a place
+it does not answer keeps the word that was heard — so the looser match costs a
+judge call, not a sentence. `near_misses: false` puts matching
 back to exact and whole-word.
 
-**`slot_gate:` and `portrait:` switch the two tests that read the sentence.**
-Both on by default, and each off is a path the stage already has.
-
-- `slot_gate: false` reads no slot model. That is mmBERT-small, in the 283 MB
-  parrotflow-syrinx package, and nothing downloads it: rule 2 above is skipped,
-  and the test that asks whether the term belongs where the word was heard is
-  skipped too. Every place is left to the portrait, or to whatever arrived. It
-  is what the stage does today on a machine the weights are not on.
-- `portrait: false` reads no portrait. A term's own sentences say nothing, so
-  nothing is authorised on that evidence and a rule's substitution is never
-  taken back out. It is what the stage does today for a term with no
-  counter-example and fewer than three confirmed uses.
-
-Both off and neither model is fetched. `--check-config` prints one line per
-`vocabulary` step, carrying the step's floors and its two switches — the same
-switches that decide whether each model is downloaded:
+`--check-config` prints one line per `vocabulary` step, with the judge's
+cut-offs and prompt:
 
 ```
   · languages         en, fr
-      vocabulary            slot floor en 0.20  fr 0.30  slot on, portrait on
-      vocabulary in /term/  slot floor en 0.45  fr 0.45  slot on, portrait off
+      vocabulary  term judge on (write at 0.70 (0.05 at a learned spelling), leave below 0.02, prompt v2)
 ```
-
-One line per step and not one for the pipeline, because a pipeline may hold
-more than one `vocabulary` step — one per app is the reason these options are
-on the step — and each names its own.
-
-**`lowercase_refused:` writes a refused glued span in lowercase.** On by
-default. A span that glues to a term — `Better Stack` for `BetterStack` — is
-matched before any word list is read, so the term is written at every place.
-When a sentence test then refuses one, putting back what the decoder wrote puts
-back its capitals: `a much Better Stack than before`. The decoder wrote those
-capitals because it thought it was writing a name, and the portrait has just
-said this is the ordinary phrase. So the span is written `better stack`.
-
-It fires only on a refused place that glues, and only when every word of the
-span passes the lexicon test `--sentence-case` prints. `NLTagger` must give
-the word a lemma and must not call it a name. `Mont Blanc` for a term `MontBlanc`
-is left as heard, and so is any word in capitals throughout. A capital that
-starts a sentence is kept, and a possessive survives: `Better Stack's` becomes
-`better stack's`.
-
-**A spelling lesson is exempt.** "urza spells mirza" writes back exactly what
-was typed, capitals included, and this rule never touches it.
-
-`lowercase_refused: false` reverts as heard, which is what every other refusal
-in this stage does. `--check-config` names it on the step's line only when it
-is off.
-
-**`slot_floor:` is how far the heard word must win by** before the slot test
-refuses the rewrite. A number applies to every language; a map names them one
-at a time and a language it leaves out keeps its built-in floor.
-
-```yaml
-- {stage: vocabulary, slot_floor: 0.20}
-- {stage: vocabulary, slot_floor: {en: 0.20, fr: 0.30}}
-```
-
-0.20 in English and 0.30 in French are the built-in values. French gaps are
-about a third narrower, and no single number serves both: on a 201-case French
-bench the English floor wrongly refuses 7 correct rewrites of 84 and 0.30
-refuses 2. It must be above 0 and at most 2, and a map key has to be a language
-the app supports — one that is not is refused rather than silently ignored. A
-key that names a supported language your `languages:` list leaves out loads and
-never runs, and `--check-config` says so.
-
-`--check-config` prints the resolved floor for every language you listed, on
-the step's own line.
 
 **`max_per_term` is the one to move if a name is being missed.** One name
 reaches the list from five directions — a rule that already rewrote the text,
 a fuzzy rendering, the sound-matching pass, the wider spans it builds around a
 split name, and the keyword spotter hearing the name somewhere else in the
 clip. The cap keeps the two best-evidenced places and says in the log which it
-dropped. Raise it when a name really does appear three times in one sentence.
+dropped. A learned `heard:` or `expect:` spelling is never dropped: it counts
+against the cap, and only the other places are cut. Raise it when a name really does appear
+three times in one sentence.
 
 **Order matters, and the app refuses the wrong one.** The stage is given spans
 measured on the text the decoder produced. Put it above everything that edits
@@ -457,6 +404,18 @@ this stage now.
 It publishes `vocabulary.slots` (how many places the sentence offered),
 `vocabulary.reverted` (the substitutions it undid, as `term -> word`) and
 `vocabulary.judged` (the sentence it settled on).
+With the term judge on, the default, it also publishes `vocabulary.term_judge`, one
+`heard -> term P(yes) verdict` per question joined by `; `, and
+`vocabulary.term_judge_ms`. With `term_judge_memory` on, the default, the
+verdict is the one after the memory, and the log says which places it moved.
+With `term_judge_ordinary_leave` on, the default, an ask on ordinary words of
+the dictation's language is a leave, unless you confirmed the term at that spelling; the log
+says which places it moved. A place asks one question. With
+`term_judge_prompt: v2`, a group place asks one per member, and a written group
+place says which member: `write Kaelin`.
+Under `v2` with `term_judge_rivals` on, the default, a heard word that is one listed term
+and sounds like another listed term opens a group place of the two, and counts
+in `vocabulary.count`.
 
 ## Transforms
 
@@ -810,7 +769,7 @@ decided by. `sentence_repair.py` does, on its own line:
 ```
 
 Its envelope then carries a `readings` field: per `word. Capital` or
-`word? Capital` boundary, the mean log-probability of each reading and the one
+`word? Capital` boundary, or a number after the mark, the mean log-probability of each reading and the one
 that scores highest. The fields are in
 [authoring.md](authoring.md#the-sentence-readings). Nothing waits for the
 model: it is fetched in the background when a transform asks for it, and
@@ -1157,8 +1116,10 @@ They are **derived, never claimed**. A stage cannot forget to report `changed`,
 and cannot report it about the wrong string.
 
 Stages add their own on top. The built-in ones publish `vocabulary.count`,
-`vocabulary.changes` and `vocabulary.before` — how many rules fired, which
-ones, and the sentence the stage was handed — and, for a prompt stage, `model`.
+`vocabulary.changes` and `vocabulary.before` — how many places the vocabulary
+found, the spellings it wrote as `heard -> term`, and the sentence the stage was
+handed — and, for a prompt stage, `model`. `changes` is a report: a spelling
+the exact pass wrote stays on it even when a gate takes it back.
 Each shipped `numbers` script publishes `count` under its own name, so
 `numbers_en.count` and `numbers_fr.count`, and each `dates` and `money` script
 the same. `sentence_repair.count` is how many boundaries that transform
@@ -1168,7 +1129,7 @@ publish. A step that a condition *does* skip publishes only
 `<name>.ran = false`, and a later condition then has to ask
 `numbers_en.ran && numbers_en.count == 0`, not `numbers_en.count == 0`. The
 name stage reads all three of
-the `vocabulary` ones: `changes` says which rules fired and `before` says
+the `vocabulary` ones: `changes` says which spellings were written and `before` says
 *where*, because the rules leave no positions behind. A `command:` transform
 publishes whatever it likes; see
 [docs/authoring.md](authoring.md#recipe-a-program-that-reports-what-it-did).
@@ -1549,21 +1510,32 @@ know, and Slack's place, people, roster and code — and matches each run of one
 to four dictated words against them, by letters or by sound. The sentence model
 the readings come from then scores the sentence as dictated against each
 rewrite, and a rewrite is kept when it wins by enough: "rewrite line" becomes
-`rewrite_line` when the screen shows it. A name is said the way people say it:
+`rewrite_line` when the screen shows it. By sound, one voiced sound for its
+unvoiced pair ("b" for "p", "z" for "s") counts as nearly the same, and so does
+a near vowel, unless the dictated word is an ordinary word of the dictation's
+language. A span that already holds the term as a word is not matched, so
+"Name, do you" keeps its "do". A name is said the way people say it:
 a separator as a space, a digit as its number word in the dictation's language,
 and a dot as "dot" ("point" in French) or as nothing. So "serve one" becomes
 `serve1` and "parrotflow dot io" `parrotflow.io`. A name made of parts is also
 matched part by part when a part cannot be English: `redcrawl-serve1-prod`
 offers `serve1` as well as the whole name. It reads the screen and the field at
 every press, whether or not the pipeline names `context` or `input`, and uses
-the text above the caret when there is no screen. Neither read happens in a
+the text above the caret when there is no screen. With neither, it still
+matches Slack's place, people and roster names, so a name said in a new, empty
+direct message is respelled too. Neither read happens in a
 denied app, so there it has nothing to match against and leaves the sentence
 alone. A password field is never read; the rest of its window still is. It
 never waits for the model:
-until it is in memory, the text goes through as dictated. Each rewrite costs one
+until it is in memory, the text goes through as dictated. It never respells a
+word the vocabulary step left open for the pill: the pill finds that word again
+in the text that lands, and a respelled word would be a dropped question. The
+log says `context spelling: left "<word>" alone; the vocabulary step asks about
+it`. Each rewrite costs one
 model pass, so at most 8 are scored, exact matches first, and scoring stops at 5
 seconds with what it finished. `--context-spelling-test <cases.json>` runs it
-over a case file, and `scripts/check-context-spelling.sh` scores the invented
+over a case file, where a case's `open` lists the places the vocabulary step
+leaves for the pill (`{was, now, word}`), and `scripts/check-context-spelling.sh` scores the invented
 cases in `tests/context-spelling-cases.json`. Both need the sentence model
 already cached.
 

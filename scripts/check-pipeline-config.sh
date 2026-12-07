@@ -112,105 +112,383 @@ check "and the message names the upgrade" \
   "$(printf '%s\n' "$out" | grep -c 'transcription.sentence_repair no longer does anything.*--upgrade-config --write')" "1"
 check "and the fixed passes still run" "$(stages)" "vocabulary → context_spelling"
 
-# --- the vocabulary step's gates ----------------------------------------------
+# --- the vocabulary step's judge ----------------------------------------------
 #
-# Two tests read the sentence and each has its own switch, both on by default.
-# The line `--check-config` prints is the same predicate that decides whether
-# the model behind each one is fetched, so a gate reported off is a gate
-# nothing is downloaded for.
+# The term judge decides every place. The line `--check-config` prints for the
+# step names its cut-offs and its prompt.
 
-# The `vocabulary` step lines, one per step, joined with |. Each carries the
-# step's resolved floors and its two switches.
+# The `vocabulary` step lines, one per step, joined with |.
 steps() {
   printf '%s\n' "$out" | sed -n 's/^      vocabulary *//p' | tr '\n' '|'
 }
 
-run_config gates_default 'transcription:
+# The term judge is on by default and asks v2, which the downloaded adapter
+# answers. Rivals, clause cut, memory and ordinary leave are on until written
+# false; v1 ignores the first two.
+V2_ON="prompt v2, rivals on, clause cut on, memory on, ordinary leave on"
+V1_ON="prompt v1, memory on, ordinary leave on; the downloaded adapter is v2, so every place is left as it stands"
+JUDGE="term judge on (write at 0.70 (0.05 at a learned spelling), leave below 0.02, $V2_ON)"
+
+run_config judge_default 'transcription:
   languages: [en, fr]
   pipeline:
     - vocabulary'
 
-check "a bare - vocabulary line has both gates on and the built-in floors" \
-  "$(steps)" "slot floor en 0.20  fr 0.30  slot on, portrait on|"
+check "a bare - vocabulary line judges at the v2 cut-offs" "$(steps)" "$JUDGE|"
 
-run_config gates_slot_off 'transcription:
+run_config defaults_on 'transcription:
+  languages: [en]' 'terms:
+  Vercel:'
+
+check "no key written: rivals, clause cut, memory and ordinary leave are on" "$code$(steps)" "0$JUDGE|"
+check "and top-64 places are on" "$(printf '%s\n' "$out" | grep -c 'top-64 places score 1 term(s) of yours: Vercel')" "1"
+
+run_config defaults_off 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge_rivals: false
+    term_judge_clause_cut: false
+    term_judge_memory: false
+    term_judge_ordinary_leave: false
+    topk_places: false' 'terms:
+  Vercel:'
+
+check "all five written false: the judge line names none" \
+  "$code$(steps)" "0term judge on (write at 0.70 (0.05 at a learned spelling), leave below 0.02, prompt v2)|"
+check "and top-64 places are off" "$(printf '%s\n' "$out" | grep -c 'top-64')" "0"
+
+run_config judge_two_steps 'transcription:
+  languages: [en, fr]
+  pipeline:
+    - {stage: vocabulary, term_judge_write: 0.8}
+    - {stage: vocabulary, term_judge_write: 0.9, app: /term/}'
+
+check "two vocabulary steps load" "$code" "0"
+# There is one pass now, so there is one line. The first step's options are
+# carried into the block and the second is dropped with its position.
+check "and one line describes the one pass that runs" \
+  "$(steps)" "term judge on (write at 0.80 (0.05 at a learned spelling), leave below 0.02, $V2_ON)|"
+
+run_config judge_off 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: false'
+
+check "term_judge: false loads" "$code" "0"
+check "and the step line says every place keeps what is there" \
+  "$(steps)" "term judge off — every place keeps what is already there|"
+
+run_config judge_on 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_write: 0.8'
+
+check "term_judge: true loads" "$code" "0"
+check "and is named with its cut-offs, the one not written at its default" \
+  "$(steps)" "term judge on (write at 0.80 (0.05 at a learned spelling), leave below 0.02, $V2_ON)|"
+
+run_config judge_rivals 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_prompt: v2
+    term_judge_rivals: true'
+
+check "term_judge_rivals: true loads" "$code" "0"
+check "and is named on the line with v2" \
+  "$(steps | grep -c 'prompt v2, rivals on')" "1"
+
+run_config judge_rivals_v1 'transcription:
   languages: [en]
   pipeline:
-    - {stage: vocabulary, slot_gate: false}'
+    - {stage: vocabulary, term_judge: true, term_judge_prompt: v1, term_judge_rivals: true}'
 
-check "slot_gate: false loads" "$code" "0"
-check "and reports the slot gate off, the portrait still on" \
-  "$(steps)" "slot floor en 0.20  slot off, portrait on|"
+check "term_judge_rivals: on a v1 step loads" "$code" "0"
+check "and says it is ignored" \
+  "$(steps | grep -c 'rivals ignored without v2')" "1"
 
-run_config gates_portrait_off 'transcription:
+run_config judge_clause_cut 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_clause_cut: true'
+
+check "term_judge_clause_cut: true loads" "$code" "0"
+check "and is named on the line with v2" \
+  "$(steps | grep -c 'prompt v2, rivals on, clause cut on')" "1"
+
+run_config judge_clause_cut_v1 'transcription:
   languages: [en]
   pipeline:
-    - {stage: vocabulary, portrait: false}'
+    - {stage: vocabulary, term_judge: true, term_judge_prompt: v1, term_judge_clause_cut: true}'
 
-check "portrait: false loads" "$code" "0"
-check "and reports the portrait off, the slot gate still on" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait off|"
+check "term_judge_clause_cut: on a v1 step loads" "$code" "0"
+check "and says it is ignored" \
+  "$(steps | grep -c 'clause cut ignored without v2')" "1"
 
-run_config gates_both_off 'transcription:
+run_config judge_memory 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_memory: true'
+
+check "term_judge_memory: true loads" "$code" "0"
+check "and is named on the line" "$(steps | grep -c 'clause cut on, memory on')" "1"
+
+run_config judge_memory_off 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_memory: false'
+
+check "term_judge_memory: false turns it off" "$code$(steps | grep -c 'memory on')" "00"
+
+run_config judge_memory_step_off 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_memory: true
+  pipeline:
+    - {stage: vocabulary, term_judge_memory: false}'
+
+check "a step's term_judge_memory: false wins over the block" "$code$(steps | grep -c 'memory on')" "00"
+
+run_config judge_memory_step_on 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_memory: false
+  pipeline:
+    - {stage: vocabulary, term_judge_memory: true}'
+
+check "term_judge_memory: true on a step loads and is named" "$code$(steps | grep -c 'memory on')" "01"
+
+run_config ordinary_leave 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_ordinary_leave: true'
+
+check "term_judge_ordinary_leave: true loads" "$code" "0"
+check "and is named on the line" "$(steps | grep -c 'memory on, ordinary leave on')" "1"
+
+run_config ordinary_leave_off 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_ordinary_leave: false'
+
+check "term_judge_ordinary_leave: false turns it off" "$code$(steps | grep -c 'ordinary leave on')" "00"
+
+run_config ordinary_leave_step_off 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_ordinary_leave: true
+  pipeline:
+    - {stage: vocabulary, term_judge_ordinary_leave: false}'
+
+check "a step's term_judge_ordinary_leave: false wins over the block" \
+  "$code$(steps | grep -c 'ordinary leave on')" "00"
+
+run_config ordinary_leave_step_on 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_ordinary_leave: false
+  pipeline:
+    - {stage: vocabulary, term_judge_ordinary_leave: true}'
+
+check "term_judge_ordinary_leave: true on a step loads and is named" \
+  "$code$(steps | grep -c 'ordinary leave on')" "01"
+
+run_config judge_crossed 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_write: 0.2
+    term_judge_leave: 0.5'
+
+check "a leave cut-off above the write cut-off is refused" \
+  "$(printf '%s\n' "$out" | grep -c 'The leave cut-off must be at or below the write ones')" "1"
+check "and fails the check" "$([ "$code" -ne 0 ] && echo failed)" "failed"
+check "and the judge runs the prompt's defaults, not the crossed pair" "$(steps)" "$JUDGE|"
+
+run_config judge_out_of_range 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_write: 1.5'
+
+check "a cut-off outside 0 to 1 is refused on its own" \
+  "$(printf '%s\n' "$out" | grep -c 'term_judge_write.*a P(yes) from 0 to 1')" "1"
+
+run_config judge_pair_after_merge 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_prompt: v2
+    term_judge_leave: 0.895
+  pipeline:
+    - {stage: vocabulary, term_judge_prompt: v1}'
+
+check "a pair is checked against the prompt the step runs, not the block's" "$code" "0"
+check "and the step judges at the v1 write with the written leave" \
+  "$(steps)" "term judge on (write at 0.90, leave below 0.90, $V1_ON)|"
+
+run_config judge_v1_default 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge_prompt: v1'
+
+check "prompt v1 judges at 0.90 and 0.10 when neither cut-off is written" \
+  "$(steps)" "term judge on (write at 0.90, leave below 0.10, $V1_ON)|"
+
+run_config judge_v2_default 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_prompt: v2'
+
+check "prompt v2 judges at its measured write cut-off when neither is written" "$(steps)" "$JUDGE|"
+
+run_config judge_v2_written 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_prompt: v2
+    term_judge_write: 0.95'
+
+check "a written cut-off wins over the v2 default" \
+  "$(steps)" "term judge on (write at 0.95 (0.05 at a learned spelling), leave below 0.02, $V2_ON)|"
+
+run_config judge_v2_line 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge: true
+    term_judge_prompt: v2
+  pipeline:
+    - {stage: vocabulary, term_judge_leave: 0.05}'
+
+check "a step line takes the v2 write default from the block's prompt" \
+  "$(steps)" "term judge on (write at 0.70 (0.05 at a learned spelling), leave below 0.05, $V2_ON)|"
+
+run_config judge_taught_written 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge_taught_write: 0.3'
+
+check "a written taught cut-off is named on the line" \
+  "$(steps)" "term judge on (write at 0.70 (0.30 at a learned spelling), leave below 0.02, $V2_ON)|"
+
+run_config judge_taught_line 'transcription:
   languages: [en]
   pipeline:
-    - {stage: vocabulary, slot_gate: false, portrait: false}'
+    - {stage: vocabulary, term_judge_taught_write: 0.3}'
 
-check "both switches off loads" "$code" "0"
-check "and neither model is read" \
-  "$(steps)" "slot floor en 0.20  slot off, portrait off|"
+check "a taught cut-off on a step line is used" \
+  "$(steps)" "term judge on (write at 0.70 (0.30 at a learned spelling), leave below 0.02, $V2_ON)|"
 
-run_config gates_file_switch 'transcription:
+run_config judge_taught_v1 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge_prompt: v1
+    term_judge_write: 0.95'
+
+check "with v1 an unwritten taught cut-off is the written write cut-off" \
+  "$(steps)" "term judge on (write at 0.95, leave below 0.10, $V1_ON)|"
+
+run_config judge_taught_follows_leave 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge_leave: 0.1'
+
+check "an unwritten taught cut-off rises to a written leave cut-off" \
+  "$(steps)" "term judge on (write at 0.70 (0.10 at a learned spelling), leave below 0.10, $V2_ON)|"
+
+run_config judge_taught_crossed 'transcription:
+  languages: [en]
+  vocabulary:
+    term_judge_leave: 0.1
+    term_judge_taught_write: 0.05'
+
+check "a leave cut-off above a written taught cut-off is refused" \
+  "$(printf '%s\n' "$out" | grep -c 'term_judge_leave 0.1 is above term_judge_taught_write 0.05')" "1"
+check "and fails the check" "$([ "$code" -ne 0 ] && echo failed)" "failed"
+check "and the judge runs the prompt's defaults" "$(steps)" "$JUDGE|"
+
+run_config judge_taught_out_of_range 'transcription:
+  languages: [en]
+  pipeline:
+    - {stage: vocabulary, term_judge_taught_write: 1.5}'
+
+check "a taught cut-off outside 0 to 1 is refused" \
+  "$(printf '%s\n' "$out" | grep -c 'term_judge_taught_write.*a P(yes) from 0 to 1')" "1"
+
+# --- the keys of the retired gates --------------------------------------------
+#
+# The judge replaced them. A config that still writes one loads, whatever the
+# value, and `--check-config` says the key does nothing.
+
+retired_notices() {
+  printf '%s\n' "$out" | grep -c "$1.*The term judge decides every place now. The key is read and does nothing"
+}
+
+run_config retired_step 'transcription:
+  languages: [en]
+  pipeline:
+    - stage: vocabulary
+      gate: false
+      slot_gate: false
+      portrait: false
+      slot_floor: nonsense
+      lowercase_refused: false
+      refuse_small_words: true
+      term_judge_wordlist_write: 0.10
+      term_judge_wordlist_leave: 9'
+
+check "the retired keys on a step load, any value" "$code" "0"
+check "and each is named as doing nothing" "$(retired_notices '^  · pipeline: `')" "8"
+check "and the judge decides every place" "$(steps)" "$JUDGE|"
+
+run_config retired_block 'transcription:
+  languages: [en]
+  vocabulary:
+    gate_sentence: false
+    refuse_small_words: true
+    term_judge_wordlist_write: 0.10'
+
+check "the retired keys in the block load" "$code" "0"
+check "and each is named as doing nothing" "$(retired_notices '^  · transcription.vocabulary: `')" "3"
+check "and the judge decides every place" "$(steps)" "$JUDGE|"
+
+run_config retired_file 'transcription:
   languages: [en]
   pipeline:
     - vocabulary' 'gate_sentence: false'
 
-check "gate_sentence: false loads" "$code" "0"
-check "and turns both sentence tests off, naming the key" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait off|"
-check "and the key is named under the step" \
-  "$(printf '%s\n' "$out" | grep -c 'the sentence tests are off')" "1"
+check "gate_sentence: in vocabulary.yaml loads" "$code" "0"
+check "and is named as doing nothing" "$(retired_notices '^  · vocabulary: `gate_sentence:`')" "1"
 
-run_config gates_two_steps 'transcription:
-  languages: [en, fr]
-  pipeline:
-    - {stage: vocabulary, slot_floor: 0.25}
-    - {stage: vocabulary, slot_floor: 0.45, portrait: false, app: /term/}'
-
-check "two vocabulary steps load" "$code" "0"
-# There is one pass now, so there is one line. Two steps with different floors
-# was expressible and was never a thing anybody ran; the first one's options
-# are carried into the block and the second is dropped with its position.
-check "and one line describes the one pass that runs" \
-  "$(steps)" \
-  "slot floor en 0.25  fr 0.25  slot on, portrait on|"
-
-run_config lowercase_default 'transcription:
+run_config retired_other_stage 'transcription:
   languages: [en]
   pipeline:
-    - vocabulary'
+    - {stage: context, slot_gate: false}'
 
-check "a bare - vocabulary line writes a refused glued span in lowercase" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on|"
-
-run_config lowercase_off 'transcription:
-  languages: [en]
-  pipeline:
-    - {stage: vocabulary, lowercase_refused: false}'
-
-check "lowercase_refused: false loads" "$code" "0"
-check "and is named on the step's line" \
-  "$(steps)" "slot floor en 0.20  slot on, portrait on  (lowercase refused off)|"
+check "a retired key on another stage loads" "$code" "0"
+check "and is named as doing nothing, not as misplaced" \
+  "$(retired_notices '^  · pipeline: `slot_gate:`')|$(printf '%s\n' "$out" | grep -c 'is an option on the')" "1|0"
 
 # --- an option on the wrong stage ---------------------------------------------
 #
 # Refused, not dropped. A switch that loads and does nothing is somebody
-# believing a gate is off while it runs.
+# believing a stage is off while it runs.
 
 run_config option_wrong_stage 'transcription:
   languages: [en]
   pipeline:
-    - {stage: context, slot_gate: false}
+    - {stage: context, near_misses: false}
     - {stage: input, by_sound: false}'
 
 check "an option on a stage that does not read it is refused" \
@@ -218,102 +496,15 @@ check "an option on a stage that does not read it is refused" \
 check "and each message names the stage that does read it" \
   "$(printf '%s\n' "$out" | grep -c 'option on the `vocabulary` stage')" "2"
 check "and the stage it was written on" \
-  "$(printf '%s\n' "$out" | grep -c '`context`: `slot_gate:`')" "1"
-
-run_config lowercase_wrong_stage 'transcription:
-  languages: [en]
-  pipeline:
-    - {stage: context, lowercase_refused: false}
-    - vocabulary'
-
-check "lowercase_refused: on another stage is refused too" \
-  "$(printf '%s\n' "$out" | grep -c '`context`: `lowercase_refused:`')" "1"
+  "$(printf '%s\n' "$out" | grep -c '`context`: `near_misses:`')" "1"
 
 run_config option_right_stage 'transcription:
   languages: [en]
   pipeline:
-    - {stage: vocabulary, slot_gate: false, near_misses: false}'
+    - {stage: vocabulary, near_misses: false, term_judge_write: 0.8}'
 
 check "an option on the stage that reads it is not refused" \
   "$(printf '%s\n' "$out" | grep -c 'is an option on the')" "0"
-
-# --- the slot floor, on the step ----------------------------------------------
-
-run_config floor_scalar 'transcription:
-  languages: [en, fr]
-  pipeline:
-    - {stage: vocabulary, slot_floor: 0.35}'
-
-check "a bare number loads" "$code" "0"
-check "and applies to every language" \
-  "$(steps)" "slot floor en 0.35  fr 0.35  slot on, portrait on|"
-
-run_config floor_map 'transcription:
-  languages: [en, fr]
-  pipeline:
-    - {stage: vocabulary, slot_floor: {en: 0.25, fr: 0.45}}'
-
-check "a map loads" "$code" "0"
-check "and each language gets its own" \
-  "$(steps)" "slot floor en 0.25  fr 0.45  slot on, portrait on|"
-
-run_config floor_map_partial 'transcription:
-  languages: [en, fr]
-  pipeline:
-    - {stage: vocabulary, slot_floor: {fr: 0.45}}'
-
-check "a map naming one language loads" "$code" "0"
-check "and the language it misses keeps its built-in floor" \
-  "$(steps)" "slot floor en 0.20  fr 0.45  slot on, portrait on|"
-
-run_config floor_bad 'transcription:
-  languages: [en]
-  pipeline:
-    - {stage: vocabulary, slot_floor: 0}'
-
-check "a floor of 0 on the step is refused" "$code" "1"
-check "and the message names the key that was written" \
-  "$(printf '%s\n' "$out" | grep -c 'pipeline.vocabulary.slot_floor')" "1"
-check "and says what a floor may be, as it always has" \
-  "$(printf '%s\n' "$out" | grep -c 'a number above 0 and at most 2')" "1"
-
-run_config floor_bad_map 'transcription:
-  languages: [en, fr]
-  pipeline:
-    - {stage: vocabulary, slot_floor: {en: 0.20, fr: 3}}'
-
-check "an out-of-range language in a map is refused" "$code" "1"
-check "and the message names that language" \
-  "$(printf '%s\n' "$out" | grep -c 'pipeline.vocabulary.slot_floor.fr')" "1"
-
-run_config floor_idle_language 'transcription:
-  languages: [en]
-  pipeline:
-    - {stage: vocabulary, slot_floor: {en: 0.25, fr: 0.45}}'
-
-check "a floor for a language languages: omits loads" "$code" "0"
-check "and the floor that does run is the step's" \
-  "$(steps)" "slot floor en 0.25  slot on, portrait on|"
-check "and the notice says the other one never runs" \
-  "$(printf '%s\n' "$out" | grep -c 'that floor never runs')" "1"
-
-run_config floor_bad_language 'transcription:
-  languages: [en]
-  pipeline:
-    - {stage: vocabulary, slot_floor: {fe: 0.30}}'
-
-check "a language nothing dictates in is refused" "$code" "1"
-check "and the message says which languages there are" \
-  "$(printf '%s\n' "$out" | grep -c 'one of en, fr')" "1"
-
-run_config floor_bad_shape 'transcription:
-  languages: [en]
-  pipeline:
-    - {stage: vocabulary, slot_floor: "0.20"}'
-
-check "a floor that is neither a number nor a map is refused" "$code" "1"
-check "and the message shows both spellings" \
-  "$(printf '%s\n' "$out" | grep -c 'slot_floor: {en: 0.20, fr: 0.30}')" "1"
 
 # --- the retired numbers stage ------------------------------------------------
 #

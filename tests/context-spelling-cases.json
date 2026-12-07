@@ -71,5 +71,94 @@
     "text": "we need to serve to more users",
     "context": "serve2 is up",
     "want": "we need to serve to more users"
+  },
+  {
+    "note": "a near spelling on screen, nothing asked about it",
+    "text": "the preview is live on versal now",
+    "context": "Deployments\nVersel dashboard\nVersel project settings\nOpen in Versel",
+    "want": "the preview is live on Versel now"
+  },
+  {
+    "note": "the same word, left open for the pill: the vocabulary step asks about it",
+    "text": "the preview is live on versal now",
+    "context": "Deployments\nVersel dashboard\nVersel project settings\nOpen in Versel",
+    "open": [{"was": "versal", "now": "Vercel", "word": 5}],
+    "want": "the preview is live on versal now"
+  },
+  {
+    "note": "the open place after emoji: offsets are UTF-16",
+    "text": "🎉🎉🎉🎉🎉🎉🎉🎉 the preview is live on versal now",
+    "context": "Deployments\nVersel dashboard\nVersel project settings\nOpen in Versel",
+    "open": [{"was": "versal", "now": "Vercel", "word": 6}],
+    "want": "🎉🎉🎉🎉🎉🎉🎉🎉 the preview is live on versal now"
+  },
+  {
+    "note": "an open place keeps its word, and the rest of the sentence is still respelled",
+    "text": "is serve one live on versal yet",
+    "context": "deploy status\nserve1 is healthy\nVersel dashboard\nOpen in Versel",
+    "open": [{"was": "versal", "now": "Vercel", "word": 5}],
+    "want": "is serve1 live on versal yet"
+  },
+  {
+    "note": "an empty screen: a Slack roster name is still matched",
+    "text": "Maribet can you look at the deploy",
+    "context": "",
+    "roster": "Maribeth Okonta; Vennick Hollin",
+    "want": "Maribeth can you look at the deploy"
+  },
+  {
+    "note": "a name off by one voiced sound: t for d",
+    "text": "Torlan said the parser is ready",
+    "context": "standup notes\nship the parser today",
+    "roster": "Dorlan Brask; Vennick Hollin",
+    "want": "Dorlan said the parser is ready"
+  },
+  {
+    "note": "a name off by one near vowel",
+    "text": "ask Kelmin about the release",
+    "context": "release checklist\nfreeze on friday",
+    "people": "Kelmeen Orrel",
+    "want": "ask Kelmeen about the release"
+  },
+  {
+    "note": "negative: the name is already there, the comma and the next word stay",
+    "text": "Kelmeen, do you have a minute",
+    "context": "",
+    "roster": "Kelmeen Orrel; Vennick Hollin",
+    "want": "Kelmeen, do you have a minute"
+  },
+  {
+    "note": "negative: the name is already there, the period and the next word stay",
+    "text": "Hi Kelmeen. Do you have a minute",
+    "context": "",
+    "roster": "Kelmeen Orrel; Vennick Hollin",
+    "want": "Hi Kelmeen. Do you have a minute"
+  },
+  {
+    "note": "negative: an ordinary word one vowel off a name stays",
+    "text": "ask Steep about the hike",
+    "context": "",
+    "roster": "Stipp Orrel; Vennick Hollin",
+    "want": "ask Steep about the hike"
+  },
+  {
+    "note": "a dotted name said with its leading dot",
+    "text": "copy dot config into the repo",
+    "context": "setup\ncopy `.config` from the template, then run make",
+    "want": "copy .config into the repo"
+  },
+  {
+    "note": "negative: a full name is already there, the comma and the next word stay",
+    "text": "Kelmeen Orrel, do you have a minute",
+    "context": "",
+    "roster": "Kelmeen Orrel; Vennick Hollin",
+    "want": "Kelmeen Orrel, do you have a minute"
+  },
+  {
+    "note": "negative: a full name is already there, the period and the next word stay",
+    "text": "Hi Kelmeen Orrel. Do you have a minute",
+    "context": "",
+    "roster": "Kelmeen Orrel; Vennick Hollin",
+    "want": "Hi Kelmeen Orrel. Do you have a minute"
   }
 ]

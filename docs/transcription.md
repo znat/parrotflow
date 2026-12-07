@@ -225,6 +225,13 @@ Nothing mechanical reads `seen` or `from` yet — they are what a per-term cap
 and a prune rule will decide on, and a count that starts being kept the day it
 is first needed starts at zero.
 
+**`expect`** is the spellings the recogniser is expected to write for the
+term, for example from text-to-speech tests: a list for every language, or a
+map from a language to a list. While the term judge is on and can answer,
+each one opens a place for it. With `term_judge: false` it opens nothing. It
+never writes by itself. The app never writes this key. See
+[configuration](configuration.md#transcriptionvocabulary).
+
 **`floor: off`** turns sound matching off for one term. Use it when the
 recogniser writes the term and an ordinary word identically. Measured on one
 machine: "Claude" and "cloud" both come back as `cloud`, "Matthieu" and
@@ -345,11 +352,22 @@ that does not beat its own blind version has not been shown to work. On
 `tests/judge-cases.yaml` it scored 46 of 50, where reverting every substitution
 scores 33 of 50.
 
-It is gone. It cost about 900 ms a dictation and an Ollama on the machine, and
-what is left below covers what it covered: two word lists, the slot's part of
-speech, and the two tests that read the sentence. **Everything they leave open
-keeps what arrived** — a rule substitution keeps the term the rule wrote, a
-near miss or a sound match keeps the word that was heard.
+It is gone. It cost about 900 ms a dictation and an Ollama on the machine.
+
+**The term judge decides every place now.** It is a 20 MB adapter on the local
+sentence model: write, ask on the pill, or keep the heard word. **A place it
+does not answer keeps the word that was heard.** A case-only spelling or a
+pattern still writes, and opens no place. See
+[configuration](configuration.md#transcriptionvocabulary) for the cut-offs and
+what they were measured on.
+
+**The old gates, for the record.** Before the judge decided every place, four
+free gates decided some of them: the two word lists, the slot's part of speech,
+the two tests that read the sentence, and the lowercase rewrite of a refused
+span. The next sections say what each one did and what it measured. The stage
+reads none of them now. On 584 labelled places, removing them cost 47 right
+writes (35 now asked, 12 left) and changed no wrong write. See
+[configuration](configuration.md#transcriptionvocabulary).
 
 A word-list gate cannot do this job alone. Its rule is "never replace a word
 somebody has already written", so it cannot fix `cloud` -> `Claude` or
@@ -447,22 +465,28 @@ itself left out. Every sentence you correct a term *out* of is kept there too,
 as a counter-example, and one of those gives the term a second average. Then a
 new sentence is written when it sits closer to the first than to the second,
 and refused when it sits closer to the second. There is no threshold to set:
-the two are compared directly, and a difference under 0.01 says nothing either
-way.
+the two are compared directly, and a difference under 0.032 says nothing either
+way. The sentences are read by the sentence model, the same Qwen3-1.7B that
+reads the boundaries: its states after block 24, averaged over every word but
+the term's, minus a fixed centre for the sentence's language (English or
+French; any other language uses the English one).
 
 This is what separates "how this is a better stack for us" from "BetterStack
 paged me again at three": both look like sentences BetterStack lives in, and
 only the first also looks like the ones it was taken out of. Measured on 20
-held-out sentences
-over four terms: 20 right, 0 wrong, 0 quiet, where the floor rule that came
-before it scores 17 / 2 / 1. A term with no counter-example at all keeps that
+held-out sentences over four terms: 18 right, 0 wrong, 2 quiet, where the
+floor rule that came before it scores 16 / 3 / 1. Qwen3-Embedding, which read
+them before, scored 20 / 0 / 0 and 17 / 2 / 1 here; on 348 rows of real
+dictation the two tie (AUC 0.867 against 0.869). A term with no counter-example at all keeps that
 floor rule, and the floor needs three uses: it is read off each use scored
 against the others, so there have to be others. So a term with one use and no
 counter says nothing until it gets either a counter or a third use.
 `--portrait <term> "<sentence>" <word>` prints both scores and the verdict;
 `scripts/check-counter-portrait.sh` is the run.
 
-**Two names with one sound are a group.** `Mik` and `Mick` are two people and
+**Two names with one sound are a group.** The judge asks about each member
+(prompt `v2`). What follows is how the portraits used to decide a group place.
+`Mik` and `Mick` are two people and
 the decoder writes "Mick" for both. A group is derived, never declared: two
 terms are in one when one term's spelling is a `heard:` rendering of the other,
 when they share a rendering, or when a counter row under one has a span that is
@@ -499,7 +523,7 @@ score and floor, plain's score and the verdict.
 what a correction records; the portraits behind them have no bench of their own.
 See `docs/proposals/sound-groups.md`.
 
-**What nothing settles is asked.** The pill draws the sentence with the
+**What the judge is unsure of is asked.** The pill draws the sentence with the
 readings stacked where the open place is, and a digit answers it. Two readings
 almost always — what was heard and the one word that could not be ruled out —
 and one row per member where several names share the sound, four at most. The
@@ -508,7 +532,7 @@ records nothing, so the correction you then make by hand goes through the panel
 as any other does. The words wait for the answer: nothing is typed until the
 last question is answered, so the sentence is only ever written once.
 
-Every way of not answering writes what the gates settled on, which is what an
+Every way of not answering writes what the stage returned, which is what an
 open place has always shipped. Escape, a click outside the pill, any other key,
 thirty seconds, or starting the next dictation — all of them type the same text
 the stage returned. A pill you do not notice costs you the question, never the
@@ -614,13 +638,13 @@ the config. It has three rules, one per shape:
   says it is a name. No pause is read.
 - **`word. Capital` and `word? Capital`**: the readings decide. When the
   joined reading wins, the mark goes and the next word is re-cased by the
-  capitals rule.
+  capitals rule. A number after the mark is read the same way.
 
 ### The readings
 
 Every `word. Capital` or `word? Capital` boundary in an English or French
 transcript is read three ways, and each reading is scored with a small causal
-language model (`mlx-community/Qwen3-0.6B-Base-4bit`, 320 MB):
+language model (Qwen3-1.7B Base, 4-bit, 935 MB):
 
 ```
 ". At the top right"     the period is real

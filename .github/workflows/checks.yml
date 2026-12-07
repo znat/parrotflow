@@ -53,7 +53,7 @@ jobs:
     # and that slice does not compile — see scripts/build-app.sh. The label is
     # in beta; the arm64 check below is what says it still does its job.
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 35
 
     steps:
       - uses: actions/checkout@v4
@@ -233,6 +233,9 @@ jobs:
 
       - name: PR links transform
         run: built-in/transforms/github_refs/score.py
+
+      - name: Model names transform
+        run: built-in/transforms/model_names/score.py
 
       # Where a transform's files are found, and where its command runs. Builds
       # whole config directories in /tmp and runs the real binary against them
@@ -449,3 +452,21 @@ jobs:
       # does not install mini itself.
       - name: The mini-swe-agent plugin
         run: scripts/check-mini-plugin.sh
+
+      # The term judge's prompt, rebuilt byte for byte from rows the training
+      # scripts scored, and its verdicts against a fake scorer. No model.
+      - name: The term judge's prompt and verdicts
+        run: scripts/check-term-judge.sh
+
+      # The judge memory rule on invented places in time order. No model.
+      - name: The term judge's memory of your answers
+        run: scripts/check-judge-memory.sh
+
+      # An ask on an ordinary word becomes a leave, on invented places. No model.
+      - name: The term judge's ordinary-word leave
+        run: scripts/check-ordinary-leave.sh
+
+      # The adapter the app downloads must name the base it loads, and its
+      # bytes must match the pinned sha256. Folders written by the script.
+      - name: The term judge adapter's base and checksum
+        run: scripts/check-judge-adapter.sh

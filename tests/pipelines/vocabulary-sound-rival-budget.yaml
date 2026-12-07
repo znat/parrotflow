@@ -1,0 +1,10 @@
+# `vocabulary-sound-rival.yaml` where a rule also reaches `Groq`, so a term has
+# an ordinary place and rival places, which share one `max_per_term` budget.
+#
+languages: [en]
+vocabulary:
+  terms:
+    Grok: {definition: xAI's chatbot model}
+    Groq: {definition: fast AI inference provider, heard: [Grogue]}
+pipeline:
+  - {stage: vocabulary, term_judge_prompt: v2, term_judge_rivals: true}

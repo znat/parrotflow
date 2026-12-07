@@ -42,18 +42,10 @@ enum EditDiffCommand {
             // guard. `score-offers.py` scores the baseline off this line: read
             // off `offer:` instead, it moves whenever a later rule moves.
             print("  words: \(EditWatch.refusal(for: change) == nil ? "yes" : "no")")
-            // `offers` alone decides. `refusal` only picks the wording of a
-            // yes, so `score-offers.py` can still tell the two ways in apart.
-            switch (
-                EditWatch.offers(change, sound: sound, language: language),
-                EditWatch.refusal(for: change)
-            ) {
-            case (.some(let refusal), _):
+            if let refusal = EditWatch.offers(change, sound: sound, language: language) {
                 print("  offer: no, \(refusal)")
-            case (.none, .none):
+            } else {
                 print("  offer: yes")
-            case (.none, .some):
-                print("  offer: yes, ordinary English but it sounds like it")
             }
             // What `trace.jsonl` would keep: the window as heard and where
             // the heard word stands in it.

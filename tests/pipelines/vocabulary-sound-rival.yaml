@@ -1,0 +1,19 @@
+# A heard word that is already one listed term and sounds like another.
+#
+# `Grok` and `Groq` are one sound. Under `term_judge_prompt: v2`, with
+# `term_judge_rivals` unwritten and so on, a heard `Grok` opens a place between
+# the two, and the judge asks about the other. `Kubernetes` sounds like no other term here
+# and opens nothing.
+#
+# The judge is off, so this needs espeak-ng and no model. The `-off` fixture
+# is the same list with `term_judge_rivals: false`, and `-v1` asks for rivals under
+# v1, which ignores it. Neither opens a place.
+#
+languages: [en]
+vocabulary:
+  terms:
+    Grok: {definition: xAI's chatbot model}
+    Groq: {definition: fast AI inference provider}
+    Kubernetes:
+pipeline:
+  - {stage: vocabulary, term_judge_prompt: v2}

@@ -6,7 +6,7 @@ import Foundation
 ///     ParrotFlow --sentence-model
 ///       sentence readings 43%…
 ///     ✓ sentence readings ready in 22.4s (downloaded)
-///       cache   ~/Library/Application Support/ParrotFlow/models/qwen3-0.6b-base-4bit
+///       cache   ~/Library/Application Support/ParrotFlow/models/qwen3-1.7b-base-4bit
 ///
 /// The same call the first English dictation makes, without a microphone. Run
 /// it twice: the second run skips the download, which is the only proof the

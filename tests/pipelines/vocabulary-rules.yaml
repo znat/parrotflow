@@ -1,6 +1,4 @@
-# The name stage reading what a `replacements` rule did, with no audio at all.
-#
-# What is scored is attribution: which occurrence of a term a rule wrote.
+# Where a learned `heard:` spelling opens a place, with no audio at all.
 # `vocabulary.slots` is the number.
 #
 # The stage gathers the places and publishes `vocabulary.slots`. Every case

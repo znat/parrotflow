@@ -60,7 +60,7 @@ Preconditions:
   That line may be gone: the log truncates at 1 MB.
 - `models 1 reachable` means one model is defined. It does not contact Ollama.
 - The first config load in a run writes about 34 lines to
-  `~/Library/Logs/ParrotFlow.log`. Later loads write 1. No redirect.
+  `<scratch>/logs/ParrotFlow.log`. Later loads write 1.
 - Never run these against the live config. Without `PARROTFLOW_CONFIG_DIR`,
   loading rewrites and prunes `~/.config/parrotflow/transforms/built-in/`.
   Read a live setting with `grep`, not with the binary.

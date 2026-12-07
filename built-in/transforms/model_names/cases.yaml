@@ -1,0 +1,56 @@
+# Validation set for `model_names`.
+#
+#   ParrotFlow --eval model_names
+#   built-in/transforms/model_names/score.py      # from the tree
+#
+# Inputs are what the decoder and the vocabulary pass hand on, above the
+# number stages: digits where the decoder wrote them, words where it did not.
+# Invented sentences.
+#
+# `expect`: what must come out. No `expect` means "comes back byte for byte".
+
+transform: model_names
+
+cases:
+  - { probe: merged, input: "I benchmarked Quinn 3.52 billion against the others.", expect: "I benchmarked Qwen 3.5 2B against the others." }
+  - { probe: merged, input: "Gemma 31 B fits on a phone.", expect: "Gemma 3 1B fits on a phone." }
+  - { probe: merged, input: "We moved to Llama 3.370B last week.", expect: "We moved to Llama 3.3 70B last week." }
+  - { probe: merged, input: "Lama 3.21 billion is enough for tagging.", expect: "Llama 3.2 1B is enough for tagging." }
+  - { probe: merged, input: "Quen3235B handled the long context.", expect: "Qwen 3 235B handled the long context." }
+  - { probe: merged, input: "Qwen 2.532B is the one I keep.", expect: "Qwen 2.5 32B is the one I keep." }
+  - { probe: words, input: "Let's try Gemma two nine B tonight.", expect: "Let's try Gemma 2 9B tonight." }
+  - { probe: words, input: "Load Qwen three hundred thirty two B on the big box.", expect: "Load Qwen 3 32B on the big box." }
+  - { probe: words, input: "Llama three point one four hundred and five B is too big.", expect: "Llama 3.1 405B is too big." }
+  - { probe: words, input: "Granite three point three eight billion was slower.", expect: "Granite 3.3 8B was slower." }
+  - { probe: words, input: "Mixtral eight times seven B still works.", expect: "Mixtral 8x7B still works." }
+  - { probe: words, input: "Switch to Mistral Medium three for the summaries.", expect: "Switch to Mistral Medium 3 for the summaries." }
+  - { probe: words, input: "Ministral eight B is fast enough.", expect: "Ministral 8B is fast enough." }
+  - { probe: words, input: "Qwen three fourteen B is not in the list but the words are clear.", expect: "Qwen 3 14B is not in the list but the words are clear." }
+  - { probe: words, input: "We tried Gemini two point five Pro on it.", expect: "We tried Gemini 2.5 Pro on it." }
+  - { probe: name, input: "GPT OS 120B runs on one GPU.", expect: "gpt-oss 120b runs on one GPU." }
+  - { probe: name, input: "Claudopus 5.5 wrote the plan.", expect: "Claude Opus 5.5 wrote the plan." }
+  - { probe: name, input: "I moved the agent to Cloud Sonnet 4.5 yesterday.", expect: "I moved the agent to Claude Sonnet 4.5 yesterday." }
+  - { probe: name, input: "We are testing GROK 4 on the evals.", expect: "We are testing Grok 4 on the evals." }
+  - { probe: name, input: "Lama 4 Maverick is next.", expect: "Llama 4 Maverick is next." }
+  - { probe: name, input: "LFM21.2B runs on the watch.", expect: "LFM2 1.2B runs on the watch." }
+  - { probe: french, input: "On a testé Gemini deux virgule cinq hier.", expect: "On a testé Gemini 2.5 hier." }
+  - { probe: french, input: "Claude Opus 5,5 est plus lent.", expect: "Claude Opus 5.5 est plus lent." }
+  - { probe: french, input: "Et Opus quatre.1 sur le même jeu.", expect: "Et Opus 4.1 sur le même jeu." }
+  - { probe: french, input: "Ministral 3 milliards pour le téléphone.", expect: "Ministral 3B pour le téléphone." }
+  - { probe: french, input: "Il a lancé Mistral Small trois virgule deux.", expect: "Il a lancé Mistral Small 3.2." }
+
+  - { probe: keep, input: "I have 3.5 days left on this." }
+  - { probe: keep, input: "We have two billion users now." }
+  - { probe: keep, input: "I talked to Quinn three days ago." }
+  - { probe: keep, input: "Give Quinn 2.5 days to finish." }
+  - { probe: keep, input: "Ask Claude four questions before lunch." }
+  - { probe: keep, input: "I asked Gemini three times in a row." }
+  - { probe: keep, input: "The cloud 4 migration is done." }
+  - { probe: keep, input: "Gemma 31 days is a typo here." }
+  - { probe: keep, input: "GPT OS 30B is not a model I know." }
+  - { probe: keep, input: "Llama 3.1 8B is already right." }
+  - { probe: keep, input: "The queen 2 was a ship." }
+  - { probe: keep, input: "On a perdu deux milliards d'euros." }
+  - { probe: keep, input: "Qwen3-Coder wrote the patch." }
+  - { probe: keep, input: "Pull Qwen/Qwen3-8B from the hub." }
+  - { probe: keep, input: "The file is gpt-oss-120b.gguf on disk." }

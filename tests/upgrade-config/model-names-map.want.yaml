@@ -1,0 +1,28 @@
+# Invented. The number stage is a one-line map with when: first, and a
+# comment that names model_names does not count as listing it.
+version: 6
+transcription:
+  pipeline:
+    # Do I want model_names? Try it.
+    - transform: sentence_repair
+    # AI model names with their version and size: "Quinn 3.52 billion" ->
+    # Qwen 3.5 2B. Above the number stages, which merge a version and a size
+    # said together.
+    - transform: model_names
+    - {when: language == "en", transform: numbers_en}
+
+transforms:
+  - name: sentence_repair
+    description: repair sentence boundaries a pause cut
+    command: built-in/sentence_repair/sentence_repair.py
+  - name: numbers_en
+    description: spoken numbers as digits
+    command: built-in/numbers/en.py
+
+  # "Gemma two nine B" -> Gemma 2 9B, "GPT OS 120B" -> gpt-oss 120b. Reads
+  # only the numbers right after a model name in the script's list, and
+  # leaves them alone when no known version or size fits.
+  - name: model_names
+    description: AI model names with their version and size
+    command: built-in/model_names/model_names.py
+    tests: { path: built-in/model_names/cases.yaml }

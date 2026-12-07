@@ -78,14 +78,17 @@ enum SentenceJoin {
 
     // MARK: - Finding the boundaries
 
-    /// Every place one of `marks` is followed by a word.
+    /// Every place one of `marks` is followed by a word or a number.
     ///
-    /// Four things that look like a boundary and are not. A mark inside a run
-    /// of them is an ellipsis or a stutter. A mark after a single letter is an
-    /// initial — "J. Smith". A mark after anything but a letter or a digit is
-    /// closing something rather than ending a sentence. And a word in
-    /// `refusing` is an abbreviation, which carries a full stop that ends no
-    /// sentence — see `Config.defaultAbbreviations`.
+    /// What looks like a boundary and is not. A mark inside a run of them is
+    /// an ellipsis or a stutter. A full stop after a lone capital is an
+    /// initial — "J. Smith" — and after a letter that follows a full stop it
+    /// ends "e.g." or "U.S."; a lone lowercase letter, "a." or "à.", is
+    /// neither, and no initial takes a `?`. A mark after a lone digit, or
+    /// after anything but a letter or a digit, is closing something rather
+    /// than ending a sentence. "2." or "2)" after the mark numbers a list
+    /// item. And a word in `refusing` is an abbreviation, which carries a full
+    /// stop that ends no sentence — see `Config.defaultAbbreviations`.
     static func boundaries(
         in text: String, scanning marks: Set<Character>, refusing: Set<String> = []
     ) -> [Boundary] {
@@ -103,14 +106,20 @@ enum SentenceJoin {
             // either language, so it is not scanned here and not a boundary.
             let ahead = text[..<at].reversed().drop { $0.isWhitespace }
             let word = ahead.prefix { $0.isLetter || $0.isNumber }
-            guard word.count > 1 else { continue }
+            guard let last = word.first else { continue }
+            if word.count == 1 {
+                guard last.isLetter, ahead.dropFirst().first != ".",
+                      mark != "." || last.isLowercase else { continue }
+            }
             guard !refusing.contains(String(word.reversed()).lowercased()) else { continue }
 
             var start = cursor
             while start < text.endIndex, text[start].isWhitespace {
                 start = text.index(after: start)
             }
-            guard start > cursor, start < text.endIndex, text[start].isLetter else { continue }
+            guard start > cursor, start < text.endIndex,
+                  text[start].isLetter || text[start].isNumber,
+                  !opensListItem(text[start...]) else { continue }
             guard text[start].isUppercase || !capitalOnly.contains(mark) else { continue }
             // The next word can carry the mark of the boundary after it —
             // "…the format. Right? We have". The word stops before that mark,
@@ -123,6 +132,15 @@ enum SentenceJoin {
             cursor = end
         }
         return found
+    }
+
+    /// `2.` or `12)` and a space: the number of a list item.
+    static func opensListItem(_ text: Substring) -> Bool {
+        let rest = text.drop(while: \.isNumber)
+        guard rest.startIndex > text.startIndex, rest.first == "." || rest.first == ")" else {
+            return false
+        }
+        return rest.dropFirst().first?.isWhitespace ?? true
     }
 
     // MARK: - The capital, once the period is gone

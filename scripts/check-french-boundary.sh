@@ -11,7 +11,7 @@
 # AUC 0.968 against 0.984 in English and 91% of cuts repaired. These 28 are a
 # subset with names filtered out.
 #
-# Not in `make test`: it needs the 320 MB sentence model.
+# Not in `make test`: it needs the 935 MB sentence model.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN=""
@@ -24,6 +24,7 @@ done
 CASES="$ROOT/tests/french-boundary-cases.json"
 WORK="$(mktemp -d -t parrotflow-french-boundary)"
 trap 'rm -rf "$WORK"' EXIT
+export PARROTFLOW_CONFIG_DIR="$WORK/config"
 
 # The bench reads left, right and mark and ignores the rest, so the labels
 # travel in the same file as the cases they label.

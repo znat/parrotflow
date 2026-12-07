@@ -1,6 +1,7 @@
 import Foundation
 
-/// Would this word be overwritten by a vocabulary term without anything asking?
+/// What the old word-list gate says about a word. The vocabulary stage no
+/// longer asks it: the term judge decides every place.
 ///
 ///     ParrotFlow --word-gate Frederick
 ///     spell      unknown
@@ -45,14 +46,10 @@ import Foundation
 ///     route      open
 ///
 /// The lists are never asked about a glued span, so the gate really does say
-/// auto-apply. What happens next depends on where the proposal came from, and
-/// that is not something a word and a term can say: a `replacements` rule is
-/// left open by `VocabularyPass.settle`, and the sound path still writes it.
-/// The route printed is the rule's, since these two arguments carry no audio.
+/// auto-apply. The route printed is the one a rule had, since these two
+/// arguments carry no audio.
 ///
-/// The slot is still printed and it still decides nothing. `settle` gates a
-/// rule with `.lists`, so the slot is never asked about one — `Adverb` above
-/// is in `blocks` and would refuse it, and does not.
+/// The slot is still printed and it decides nothing.
 ///
 /// No audio. The pair form fixes the scores so the term wins, because the
 /// acoustic half is not what it is asking; a proposal whose term loses on
@@ -150,8 +147,7 @@ enum WordGateCommand {
         // `apply` is not a route any more — the lexical gate is the only thing
         // that writes without asking, and it has already printed its verdict.
         //
-        // A glued span is neither. `settle` gates a rule with `.lists` and
-        // never reaches the slot, so the place is left open whatever the tag
+        // A glued span is neither: the place was left open whatever the tag
         // above says.
         let route: String
         if glues {

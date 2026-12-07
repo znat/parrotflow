@@ -13,6 +13,9 @@ enum LearnCommand {
     static func run(
         heard: String, corrected: String, kind: WordKind? = nil, sentence: String? = nil
     ) -> Int32 {
+        // A pack term is spelled the pack's way, as the correction panel does.
+        let terms = (try? ConfigStore.load())?.vocabulary.terms.keys
+        let corrected = terms?.first { $0.caseInsensitiveCompare(corrected) == .orderedSame } ?? corrected
         do {
             try ConfigWriter.addVocabularyPronunciation(
                 term: corrected, heard: heard, kind: kind
@@ -104,10 +107,7 @@ enum LearnCommand {
     /// in, recorded without touching the pronunciations.
     ///
     /// `--learn` also seeds a use, but only alongside a `heard:` rendering, so
-    /// there was no way to record a genuine use on its own. Passing the term as
-    /// its own rendering is not a workaround: `VocabularyPass.ruleParts` finds
-    /// a rule substitution by searching for the term, so a self-mapping makes
-    /// every correctly spelled occurrence look like something a rule wrote.
+    /// there was no way to record a genuine use on its own.
     ///
     /// `word` is what stands where the term goes, for a sentence that inflects
     /// it — `Praisy's` — and defaults to the term itself.

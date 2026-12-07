@@ -28,11 +28,11 @@ FIXTURE="$ROOT/tests/pipelines/vocabulary-sound.yaml"
 failures=0
 cases=0
 check() {
-  local want="$1" name="$2" text="$3" fixture="${4:-$FIXTURE}"
+  local want="$1" name="$2" text="$3" fixture="${4:-$FIXTURE}" var="${5:-slots}" flag="${6:-}"
   local got
   cases=$((cases + 1))
-  got="$("$BIN" --pipeline "$fixture" "$text" --app "" --quiet --vars 2>/dev/null \
-    | sed -n 's/.*vocabulary\.slots = //p')"
+  got="$("$BIN" --pipeline "$fixture" "$text" --app "" --quiet --vars ${flag:+"$flag"} 2>/dev/null \
+    | sed -n "s/.*vocabulary\\.$var = //p")"
   if [ "$got" = "$want" ]; then
     printf '✓ %s\n' "$name"
   else
@@ -46,6 +46,8 @@ check() {
 check 1 "a term only its sound reaches"      "I opened Ghost E this morning"
 # 0.76, under the floor, and a homophone: no number separates these two.
 check 0 "a homophone stays under the floor"  "We should praise the work"
+check 1 "and opens a place at sound_below 0.60" "We should praise the work" \
+  "$ROOT/tests/pipelines/vocabulary-sound-floor.yaml"
 # Already the term. Not a question.
 check 0 "the term itself is not a question"  "I use Ghostty daily"
 
@@ -59,6 +61,44 @@ check 1 "the French rendering is"  \
   "On a mangé de la couenne hier" "$LANG_FIXTURE"
 check 1 "and the English one, in English" \
   "I asked Quen about the model" "$LANG_FIXTURE"
+
+# A heard word that is one listed term and sounds like another: `Grok`, `Groq`.
+RIVAL_FIXTURE="$ROOT/tests/pipelines/vocabulary-sound-rival.yaml"
+check 2 "a listed term that sounds like another opens a place each time" \
+  "Grok wrote the draft and we ran Grok again on the summary" "$RIVAL_FIXTURE"
+check 2 "and each counts as a proposal" \
+  "Grok wrote the draft and we ran Grok again on the summary" "$RIVAL_FIXTURE" count
+check 2 "max_per_term caps them" \
+  "Grok, then Grok, then Grok again" "$RIVAL_FIXTURE"
+# "Grock" is an ordinary place for Grok and "Grogue" a rule's for Groq, so the
+# second "Grok" finds both terms at their budget.
+check 3 "and share it with the ordinary places" \
+  "Grock said Grogue, then Grok, then Grok again" \
+  "$ROOT/tests/pipelines/vocabulary-sound-rival-budget.yaml"
+check 1 "so does the other spelling" \
+  "The batch jobs run on Groq now" "$RIVAL_FIXTURE"
+check 0 "a listed term no other term sounds like opens none" \
+  "We run it on Kubernetes now" "$RIVAL_FIXTURE"
+check 0 "none opens with term_judge_rivals: false" \
+  "Grok wrote the draft and we ran Grok again on the summary" \
+  "$ROOT/tests/pipelines/vocabulary-sound-rival-off.yaml"
+check 0 "nor under v1" \
+  "Grok wrote the draft and we ran Grok again on the summary" \
+  "$ROOT/tests/pipelines/vocabulary-sound-rival-v1.yaml"
+
+# A function word that sounds like a short term opens a place like any other.
+WORDS="$ROOT/tests/pipelines/vocabulary-sound-function-words.yaml"
+check 1 "an interjection opens a place" "Hey. Can you check the logs?" "$WORDS"
+check '""' "and nothing refuses it before the judge" "Hey. Can you check the logs?" "$WORDS" reverted
+check 1 "a function word spelled as a listed term opens a place" "Will you check the logs?" "$WORDS"
+check 0 "the term itself opens nothing" "Go is fast." "$WORDS"
+
+# The judge on and no adapter: the place keeps what was heard.
+UNLOADED="$ROOT/tests/pipelines/vocabulary-term-judge-unloaded.yaml"
+check 1 "a place opens when the judge cannot load" "We deploy on Versal every day" "$UNLOADED"
+check '"We deploy on Versal every day"' "and keeps what was heard" \
+  "We deploy on Versal every day" "$UNLOADED" judged
+check '""' "and nothing is judged" "We deploy on Versal every day" "$UNLOADED" term_judge
 
 echo
 [ "$failures" -eq 0 ] && echo "$cases/$cases" || echo "$((cases - failures))/$cases"

@@ -5,8 +5,8 @@ import Foundation
 ///
 /// The description of a model lives beside the code that fetches it — see
 /// `Transcriber.speechDownload`, `Transcriber.voiceDownload`,
-/// `SlotModel.download`, `SentenceReadings.download`, `WordVectors.download`
-/// and `NeuralPhonemes.soundDownload`. No screen keeps a list of models. A
+/// `SlotModel.download`, `SentenceReadings.download` and
+/// `NeuralPhonemes.soundDownload`. No screen keeps a list of models. A
 /// model added later declares itself next to its own fetch and every surface
 /// that draws rows draws it.
 struct ModelDownload: Identifiable, Equatable {
@@ -380,8 +380,7 @@ final class ModelDownloads: ObservableObject {
         if let failure = error as? SlotModel.Failure, case .busy = failure { return .busy }
         if let failure = error as? MLXModelCache.Failure, case .busy = failure { return .busy }
         // The weights loaded as something that is not Qwen3: the copy on disk
-        // is not the model it is named after. Both MLX models check it.
-        if let failure = error as? WordVectors.Failure, case .notQwen = failure { return .damaged }
+        // is not the model it is named after.
         if let failure = error as? SentenceReadings.Failure, case .notQwen = failure {
             return .damaged
         }

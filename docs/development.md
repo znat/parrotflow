@@ -9,7 +9,7 @@ separate applications**. Both can be installed, and both can run at once.
 | Bundle id | `com.parrotflow.app` | `com.parrotflow.app.dev` |
 | Hotkey | right ⌥ | right ⌘ |
 | Config | `~/.config/parrotflow/` | `~/.config/parrotflow-dev/` |
-| Log | `ParrotFlow.log` | `ParrotFlow-Dev.log` |
+| Log | `~/Library/Logs/ParrotFlow.log` | `~/Library/Logs/ParrotFlow-Dev.log` |
 | Recordings | `~/.config/parrotflow/recordings` | `~/.config/parrotflow-dev/recordings` |
 | Trace | `~/.config/parrotflow/recordings/trace.jsonl` | `~/.config/parrotflow-dev/recordings/trace.jsonl` |
 | Menu bar | `mic` | `mic.circle` |
@@ -22,6 +22,10 @@ config change can break it. Separate identifiers make that impossible.
 Different hotkeys are what let both run at once: same key and both would record
 the same sentence and both paste it. You choose which build hears you by which
 key you hold.
+
+A process started with `PARROTFLOW_CONFIG_DIR` set reads its config from that
+directory and logs to `<dir>/logs/`, not to `~/Library/Logs`. The check scripts
+and the `verify-parrotflow` skill run the binary this way.
 
 ## Building
 

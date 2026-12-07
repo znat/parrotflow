@@ -23,6 +23,23 @@ Saving writes the confirmed vocabulary to `vocabulary.yaml` beside your config
 and attempts to put the corrected text back in its original field. It does not
 require you to rewrite `config.yaml`.
 
+## Start from the developer pack
+
+If you dictate about code, the app ships about 550 common tech terms with
+definitions: languages, frameworks, databases, cloud services and AI tools.
+Turn them on with one line in `config.yaml`:
+
+```yaml
+transcription:
+  vocabulary:
+    packs: [developer]
+```
+
+The pack is read beside `vocabulary.yaml` and never written to. What the app
+learns about a pack term goes into `vocabulary.yaml`, and your entry wins over
+the pack's. See [`packs:`](../configuration.md#transcriptionvocabulary) for the
+rule, and for packs of your own.
+
 ## Why context matters
 
 Matching starts with renderings you have taught and can consider near matches

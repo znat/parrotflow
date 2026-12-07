@@ -33,6 +33,11 @@ enum SoundCommand {
         // reaches nothing until its sound is written down. The pair is what
         // the `phonemes:` key is for.
         ("Praisy", "Preci", "pɹɛsi"),
+        ("Upstash", "Upstash", nil),
+        ("Kubernetes", "Kubernetes", nil),
+        ("esbuild", "esbuild", nil),
+        ("ngrok", "ngrok", nil),
+        ("Groq", "Groq", nil),
     ]
 
     private static let pairs: [(a: String, b: String, want: Float)] = [
@@ -88,6 +93,24 @@ enum SoundCommand {
          "The meeting is at four.", []),
     ]
 
+    /// The same, at 0.60. Only that low does a short word beside a long term
+    /// reach the term's sound, and a place over both words writes the term
+    /// over the short one.
+    private static let lowFloorCases: [(name: String, text: String, want: [String])] = [
+        ("an edge word the term does not sound is left out",
+         "The cache sits on upstash today.", ["upstash -> Upstash"]),
+        ("a place that already holds its term is not opened",
+         "We run it on Kubernetes now.", []),
+        ("nor is one where the term comes first",
+         "Ask Ghostty to open it.", []),
+        // "the" matches none of /ɛs/, and "build" alone is 0.54.
+        ("a place that reaches the floor only through an edge word",
+         "The build took four minutes.", []),
+        // "on Grok" reaches ngrok and is dropped; "Grok" is left for Groq.
+        ("a dropped place leaves its words to a narrower one",
+         "Then ask on Grok again.", ["Grok -> Groq"]),
+    ]
+
     static func run() async -> Int32 {
         let ears = await NeuralPhonemes.isReady()
         guard Phonemes.binary != nil || ears else {
@@ -117,11 +140,11 @@ enum SoundCommand {
                          ok ? "" : String(format: "  — wanted %.2f", pair.want)))
         }
 
-        for one in cases {
+        for (one, floor) in cases.map({ ($0, Float(0.85)) }) + lowFloorCases.map({ ($0, Float(0.60)) }) {
             let parts = await VocabularyPass.phonemeParts(
                 in: one.text, sounds: sounds, voice: "en-us", language: "en",
-                floor: 0.85, claimed: []
-            )
+                floor: floor, claimed: []
+            ).parts
             let got = parts.map { "\($0.decoded) -> \($0.other)" }.sorted()
             let ok = got == one.want.sorted()
             if !ok { failures += 1 }
@@ -130,7 +153,7 @@ enum SoundCommand {
                     + " wanted [\(one.want.joined(separator: ", "))]"))
         }
 
-        let total = pairs.count + cases.count + 1
+        let total = pairs.count + cases.count + lowFloorCases.count + 1
         print("\n\(total - failures)/\(total)")
         return failures == 0 ? 0 : 1
     }

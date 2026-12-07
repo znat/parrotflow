@@ -77,7 +77,7 @@ existing file or
 [built-in/config.example.yaml](../built-in/config.example.yaml).
 
 ```yaml
-version: 5              # which upgrade the file was written for; see below
+version: 6              # which upgrade the file was written for; see below
 
 hotkey:
   key: right_command    # a bare modifier, or a character key + modifiers
@@ -137,11 +137,11 @@ logging:
 ## `version` and the upgrade at launch
 
 ```yaml
-version: 5
+version: 6
 ```
 
 `version:` says which upgrade the file was written for. A file without it is
-version 0. This build writes version 5, and `built-in/config.example.yaml`
+version 0. This build writes version 6, and `built-in/config.example.yaml`
 starts with it.
 
 **At launch, before it reads the config,** the app applies every upgrade above
@@ -154,7 +154,7 @@ stay. Then it:
    `-2`, then `-3`;
 3. writes the new file, with the new `version:` line;
 4. writes the diff to the log and shows one notice: `config.yaml upgraded to
-   version 5: … The old file is config.yaml.bak-v4-2026-11-09`.
+   version 6: … The old file is config.yaml.bak-v5-2026-11-09`.
 
 An empty `config.yaml` is upgraded too.
 
@@ -165,7 +165,7 @@ still pending.
 
 **A newer file is left alone.** A `version:` higher than the app knows is read
 as it is and never rewritten. The notice then reads `config.yaml was not
-upgraded — config.yaml is version 6, and this app knows up to 5. Read as it
+upgraded — config.yaml is version 7, and this app knows up to 6. Read as it
 is`.
 
 **See the change first.** `--upgrade-config` prints the version change, what
@@ -184,6 +184,7 @@ after the same backup. See [cli.md](cli.md#--upgrade-config).
 | 3 | `claude:` becomes `voice:`. Its `folders:` become `agents.claude`, and `codex: true` becomes `agents.codex`, holding the old `codex_folder`. `codex:`, `codex_folder:` and the comments above them go. Every other key moves across as it is. A file with both `claude:` and `voice:`, or with `folders` or `codex` in a one-line `{…}`, is not upgraded: rename it by hand. See [`voice`](#voice). |
 | 4 | The voice is off by default and the config says so. A file with no `voice:` section gets the example's one, with `enabled: false`, in place of the commented `# voice:` block the example used to carry, or at the end. A `voice:` section without `enabled:` was on, so it gets `enabled: true`. See [`voice`](#voice). |
 | 5 | The voice lines the example shipped in version 4 are replaced, where they are unchanged. `local_voice: alba` and `# speech: openrouter-tts` become `local_voices:` with six PocketTTS voices, and commented `speech:` and `speech_voices:` lines. The commented `openrouter-tts` model becomes `remote-voice`, with Gemini 3.8 Flash-Lite. Nothing else changes: a `local_voice` you kept still goes first. See [`voice`](#voice). |
+| 6 | The `model_names` transform writes AI model names with their version and size: "Quinn 3.52 billion" becomes `Qwen 3.5 2B`. A pipeline that runs a number stage (`dates_en`, `numbers_en`, `dates_fr` or `numbers_fr`) gets `- transform: model_names` above the first one, with the example's comment, unless the list already has it. A commented `# - transform: model_names` line counts: it stays as it is. The transform is added to `transforms:` if it is missing, above `dates_en`, or at the end. A pipeline with no number stage is not changed, since you chose no digits. |
 
 ## Where things live
 
@@ -194,9 +195,22 @@ after the same backup. See [cli.md](cli.md#--upgrade-config).
 | Recordings | `~/.config/parrotflow/recordings` — empty unless `logging.audio: true`, and moved by `audio.output_dir` |
 | Trace | `~/.config/parrotflow/recordings/trace.jsonl` |
 | Timeline | `~/.config/parrotflow/recordings/spans.jsonl` — one per dictation, rotating at 64 MB; off with `logging.spans: false` |
-| Log | `~/Library/Logs/ParrotFlow.log` — off with `logging.text: false` |
+| Log | `~/Library/Logs/ParrotFlow.log` — off with `logging.text: false`; `<dir>/logs/` under `PARROTFLOW_CONFIG_DIR` |
 | The built-in transforms | `~/.config/parrotflow/transforms/built-in/` — refreshed from the app on every launch, not yours to edit in place |
 | Voice prompts | `~/.config/parrotflow/voice/<name>.md` — yours, replacing the built-in; the built-in copies are in `voice/built-in/`. See [Prompts](#prompts) |
+| Models | `~/Library/Application Support/ParrotFlow/models/` — `ParrotFlow Dev/models/` for the dev build |
+| Term portraits | `~/Library/Application Support/ParrotFlow/portraits-<model>-<layer>-<centre>.json` — a cache, rebuilt from `vocabulary-uses.yaml` |
+
+**A launch removes the models this version no longer reads.** From its own
+models folder only, and only these names with their `.lock` files:
+`qwen3-embedding-0.6b-4bit` (the old word vectors, 335 MB) and
+`modernbert-base-64`. `qwen3-0.6b-base-4bit` (the old sentence model) goes
+once the app has loaded the 1.7B sentence model, so a machine always has one
+of them. A command-line run never removes it.
+Nothing else in the folder is touched. A folder whose lock another process
+holds, an older build still downloading into it, is left for the next launch.
+The log names each folder removed and its size. A failure is logged and the
+launch goes on.
 
 The menu bar item shows the current state and offers *Open Recordings
 Folder* — the wavs, if `logging.audio` is on, and `trace.jsonl` — *Settings*,
@@ -618,22 +632,370 @@ transcription:
   vocabulary:
     enabled: true
     sound_below: 0.85      # how close a run of words must sound to a term
-    gate_sentence: true    # read the sentence before keeping a match
-    asks: true             # ask before typing a name it could not settle
-    slot_floor: {en: 0.20, fr: 0.30}
+    asks: true             # ask before typing a name the judge is unsure of
+    packs: [developer]     # vocabulary files read beside vocabulary.yaml
 ```
 
-`near_misses`, `by_sound`, `gate`, `slot_gate`, `portrait` and
-`lowercase_refused` are also keys here, all on by default. They are not
-everyday settings: they exist so a bench can switch off one half of the pass
-and score the other, which is why `built-in/config.example.yaml` does not write
-them out. `slot_gate: false` downloads nothing.
+`near_misses` and `by_sound` are also keys here, both on by default. They are
+not everyday settings: they exist so a bench can switch off one way of opening
+places and score the rest, which is why `built-in/config.example.yaml` does not
+write them out.
 
-**Three keys moved out of `vocabulary.yaml`.** `sound_below`, `gate_sentence`
-and `asks` are person-chosen switches, and they were sitting in the file the
-app writes, under a header telling you not to edit it. They belong here now.
-The old spelling is still read, so an install that has one keeps its value, and
-`--check-config` names each one and says where to write it.
+**The term judge decides every place.** The term judge is a 20 MB adapter on
+the sentence model. A place is a span the pass found: a learned `heard:`
+spelling, an `expect:` spelling, a near miss, a sound match, or several terms
+that share the heard word. At or above `term_judge_write` (0.7) the term is
+written. At a place a learned `heard:` spelling opened, the term is written at
+or above `term_judge_taught_write` (0.05) instead. Below `term_judge_leave`
+(0.02) the heard word stays. Between the two, the pill asks.
+
+Nothing else writes or refuses a place. The word lists, the slot's part of
+speech, the two tests that read the sentence, the small-word refusal, the
+spelling-lesson rule and the lowercase rewrite of a refused span used to decide
+some places before or after the judge. They are gone, because none of them
+prevented a wrong write. Measured on one speaker's real dictations with the
+v2.1 adapter:
+
+- The word lists wrote a heard word they had never seen, without asking. On
+  584 labelled places from learned spellings they wrote 143: 140 meant the term
+  and 3 were mixed. The judge at 0.7 writes 93 of them, asks about 38 and
+  leaves 12. On 85 labelled places from `expect:` spellings and sound they
+  wrote 8: the judge leaves the one wrong write, writes 6 and asks about 1.
+- The slot's part of speech refused 14 places on the first set and 4 on the
+  second, none of them labelled a wrong write. Of those the judge could be
+  matched to, it leaves 15, asks about 1, and writes 1 right term.
+- The spelling-lesson rule reverted a word followed by "spells". On the four
+  lessons in `tests/judge-cases.yaml`, the judge writes none: two are spoken
+  commands, which skip the stage, and it asks about the other two.
+- The small-word refusal is off by default and refused nothing at
+  `sound_below: 0.85` on either set.
+- The two tests that read the sentence did not act in this measurement: the
+  test config held no term uses, so the portrait had nothing to read.
+
+**With no judge answer, every place keeps the word that was heard.** It is the
+case with `term_judge: false`, before the adapter has loaded, when it
+could not be downloaded, when a `v1` step has no `v1` adapter, and when the
+judge fails in the middle of a dictation. The judge writes nothing then, and
+the pill asks about no place. The log says why. The app does not download an adapter that cannot answer the
+step.
+
+**A learned spelling opens a place.** A `heard:` entry under a term's
+`pronunciations:` used to write the term wherever that spelling stood, so
+`Claude` heard as "cloud" also turned "the cloud bill went up" into "the Claude
+bill went up". Now a learned spelling writes nothing by itself. Each place it
+matches goes to the judge like any other. Two kinds of rule still write, and
+the judge is never asked about them: a spelling that differs from its term only
+in capitals, `claude` for `Claude`, and a pattern. They open no place.
+
+**A learned spelling writes at 0.05.** After one correction, the term is right
+at most places its learned spelling opens. The judge reads only the sentence and
+does not know that. Measured on 544 labelled places from learned spellings in
+one speaker's dictations, with the v2.1 adapter:
+
+| write cut-off | right writes | wrong writes | asks |
+|---|---|---|---|
+| 0.7 | 291 | 2 | 113 |
+| 0.05 | 387 | 4 | 15 |
+
+Clear context still wins: a place where the heard word is a plain word scores
+near 0, so it stays. Every `heard:` spelling counts, whatever its `from:`. The
+measured places came from `from: correction` and from entries with no `from:`.
+`expect:` spellings, near misses, sound matches and group places keep
+`term_judge_write`. With `v1`, `term_judge_taught_write` is `term_judge_write`
+unless written.
+
+**An `expect:` spelling opens a place too.** A term can list the spellings the
+recogniser is expected to write for it, for example from text-to-speech tests.
+A list is for every language. A map gives a list per language:
+
+```yaml
+terms:
+  Claude Code:
+    expect: [clawed code]
+  Gin:
+    expect: {en: [jin], fr: [djinn]}
+```
+
+Each spelling opens a place exactly like a learned spelling, and never writes
+by itself. Matching ignores case, a trailing plural or possessive `s` ("jins", "jin's"), and a French `l'`
+or `d'` before the word. A spelling of several words matches across the
+spaces between them.
+
+Measured on 85 hand-labelled places in one speaker's dictations (27 meant the
+term, 58 the plain word), with spellings that 6 text-to-speech voices gave at
+least twice. Measured while the word lists still wrote unseen words, `expect:`
+raised the right writes from 14 to 19 and made 1 wrong write. With the judge
+deciding every place, those 85 places get 18 right writes, 1 wrong write, and 8
+questions (2 term, 6 plain word). It opened 2 places outside the labelled ones, and the
+judge asked about both. On 447 other dictations of the same speaker it opened
+21 new places: 16 left as heard, 3 asked, 2 written. One write was wrong:
+"next" expected for `Nuxt`, over "next JS". A spelling that is an ordinary
+word costs places like that one.
+
+Some spellings are refused, and `--check-config` names each one. A spelling of
+one letter. A spelling made only of small function words of its language: "est"
+expected for `Gin` opened a place in most French sentences. A list for every
+language is refused when it is small words in English or in French. A spelling
+that is the term itself, or another listed term: the rival places cover that.
+A spelling two terms expect. A shape that is not a list or a map of lists is
+ignored, and the term still loads. The app never writes `expect:`. Learning a
+correction writes `heard:`, as before.
+
+**`also_a_word:` says what the term means as an ordinary word**, one line per
+language: `Stripe: {also_a_word: {en: a long narrow band of colour}}`. The app
+loads it and checks it, and nothing else reads it yet. A judge prompt line with
+it did not rank places better than the definition alone. A language the app
+does not dictate in, an empty line or a shape that is not a map is ignored,
+and `--check-config` names it. The term still loads.
+
+**`packs:` loads vocabulary files beside `vocabulary.yaml`.** The app reads a
+pack and never writes to it. An entry is the name of a built-in pack, or the
+path of a pack file of your own, starting with `/` or `~`. A pack file has the
+same format as `vocabulary.yaml`, and only its `terms:` are read.
+
+```yaml
+transcription:
+  vocabulary:
+    packs: [developer, ~/team-terms.yaml]
+```
+
+`developer` is `built-in/vocabulary/developer.yaml`: about 550 public tech terms
+(languages, frameworks, databases, cloud services, AI tools), each with a
+`definition:`, `also_a_word:` where the name is also a word, and `expect:`
+spellings where text-to-speech showed a mishearing.
+`scripts/build-vocabulary-pack.py` built it from data that is not in this
+repository.
+
+**Your own entry for a term wins, key by key.** A term in a pack and in
+`vocabulary.yaml` is one term, whatever the case of its name, and it is spelled
+as `vocabulary.yaml` spells it. A key your entry writes wins. A key it leaves
+out or leaves empty comes from the pack. The renderings of both are kept: `pronunciations:` and
+`heard:` lists are joined, yours first. So learning keeps working on a pack
+term. A correction writes `pronunciations:` into `vocabulary.yaml` as usual,
+and the pack's `definition:` and `expect:` still apply. When two packs list a
+term, the earlier pack wins the same way.
+
+The result reads exactly as if the pack had been copied into
+`vocabulary.yaml`. `--check-config` says how many terms each pack brought, and
+how many of them `vocabulary.yaml` also lists. A name that is not a built-in
+pack, or a file that cannot be read or does not parse, is named as a problem.
+The rest of the vocabulary still loads. The app reads a pack of your own when
+`config.yaml` or `vocabulary.yaml` changes, not when the pack file does.
+
+The defaults follow `term_judge_prompt`. With `v1` both are placeholders, 0.9
+and 0.1. With `v2` they are 0.7 and 0.02, measured with the v2.1 adapter.
+On the 584 labelled places above (461 meant the term, 83 the plain word, 40
+mixed):
+
+| how the stage decided | right writes | wrong writes | asked (term / plain word / mixed) | right term left |
+|---|---|---|---|---|
+| old gates, `term_judge_wordlist_write: 0.10` | 319 | 2 | 80 / 2 / 15 | 59 |
+| old gates, defaults | 336 | 2 | 75 / 2 / 13 | 47 |
+| the judge alone (now) | 289 | 2 | 111 / 2 / 16 | 59 |
+
+The judge alone writes no new wrong word. Its cost is the right terms the word
+lists wrote: 30 of them sat between 0.10 and 0.7, so they are asked now.
+
+A cut-off you write wins over either default. The pair is checked once the
+step's prompt is known. A leave above the write is a config problem, and the
+judge uses the prompt's defaults until it is fixed.
+
+**`sound_below` gates only the places sound alone opens.** That is a sound
+match, a rival place, and the rival `Term:` lines in the `v2` prompt. A
+learned `heard:` spelling, an `expect:` spelling or a rule opens a place at any
+sound score. The default is 0.85. In tests on invented dictations of a
+developer vocabulary, 0.60 caused most of the absurd proposals. At 0.85 they
+went to about zero, and `expect:` spellings from text-to-speech kept 71% of the
+English mishearings with 97% fewer false places.
+
+**`term_judge_prompt` is `v2` by default.** The downloaded adapter is the
+v2.1 adapter, trained on `v2`. A `v1` step needs a `v1` adapter in
+`term_judge_adapter:`; without one, every place keeps what was heard. A config that wrote
+`term_judge: true` with no prompt asked `v1` before and asks `v2` now, which the
+download answers. `v2` writes one line per name the heard word could be, and
+marks the place in the sentence:
+
+```
+Term: Groq — fast inference provider
+Term: Grok — xAI's chatbot model
+Sentence: Grok is Elon's model, but we use [Grok] for fast inference.
+Change "Grok" to "Groq"?
+```
+
+The candidate comes first. The other lines are the listed terms spelled like
+the heard word, case ignored, and the listed terms the sound matcher reaches
+from it at `sound_below`. A line carries the term's `definition:` from
+`vocabulary.yaml` when it has one. With `v2` a group place is judged too: one
+question per member not already written there, each listing the other members.
+Exactly one member at or above `term_judge_write`, and every other below
+`term_judge_leave`, writes that member. Every member below `term_judge_leave`
+keeps the heard word. Anything else asks.
+
+`term_judge_rivals` (default `true`, read only with `v2`) also asks
+about a heard word that is already one listed term. It opens a group place when
+the sound matcher reaches another listed term from it at `sound_below`: "Grok"
+with `Groq` also listed asks about `Groq`. The closest-sounding terms are
+offered first, and `max_per_term` caps these places too. A listed term no other
+term sounds like opens nothing. `v1` ignores the key, because it does not judge a
+group place. It has a cost: on 426 dictations of a 518-term developer
+vocabulary at `sound_below: 0.60`, it opened 73 places in 66 of them and added
+98 questions. It wrote nothing, and 3 of its 4 questions to the person were
+about a word that was already right. Write `false` to turn it off.
+
+`term_judge_clause_cut` (default `true`, read only with `v2`) shortens the
+sentence the judge reads. The judge reads the one sentence
+that holds the place. With this key, that sentence ends at the first clause
+joiner after the place: `, and`, `and`, `but`, `so`, `then`, `;` or ` — `,
+case ignored. Everything before the place stays. The sentence keeps its own end
+mark. So "Deploy on Versal and then tomorrow we'll go hiking." is read as
+"Deploy on [Versal]." With the key off, the judge leaves that place at P(yes)
+0.0008, because the everyday talk after it reads as plain speech.
+
+The joiners are listed per language, and only English has any. French is not
+cut, because no French list has been measured. The language is the one
+detected for the dictation, so French that reads as English gets the English
+cut. The measured version also cut French at `;` and ` — `. This one does not.
+
+Measured with the v2.1 adapter:
+
+- On 544 labelled places from learned spellings in one speaker's dictations,
+  13 more terms were written (95% CI +4 to +22), with no new wrong write.
+- On 780 places from public speech, 6 more plain words were written (CI −1 to
+  +13, inside the noise), 14 fewer places were asked, and the English AUC fell
+  by 0.017 (CI −0.031 to −0.003).
+- On 12 invented places with an everyday tail after a joiner, 11 terms were
+  written instead of 1.
+- It also cuts away an everyday tail that proves a plain word. Of 5 invented
+  places like "I picked up the prism and the light made a rainbow", 2 were
+  written.
+
+A joiner before the place is not cut, and neither is a tail joined by
+"before", "while", "although" or a bare comma. It also goes on a
+`- stage: vocabulary` line.
+
+`term_judge_memory` (default `true`) makes the judge remember your answers.
+Each time you answer the pill, or correct a term by hand,
+`vocabulary-uses.yaml` keeps the sentence: yes when the term belonged there,
+no when the plain word did. Typed rows (`from: seeded`) do not count.
+With this key, the judge's verdict on a place reads those answers for the
+place's term:
+
+- All the term's answers count when they all agree and the heard word is not
+  an ordinary word. An ordinary word is one `--word-gate <heard> <term>`
+  calls `open`.
+- Otherwise only the answers whose sentence shares a neighbour word with the
+  place count. The neighbour words are the nearest noun, proper noun, verb,
+  adjective or adverb left and right of the place, read in its clause on the
+  heard spelling. The term and the heard spelling are never a neighbour.
+- At least two counted answers that agree, and none against, move the verdict
+  one step. An ask becomes a write or a leave. A write the answers refuse, or
+  a leave they confirm, becomes an ask. A verdict is never turned straight to
+  its opposite.
+
+An ask leaves the place as it already stands until you answer. With
+`asks: false`, or a pill you dismiss, that is what stays: for a learned
+spelling, a write the memory turned into an ask keeps the heard word.
+A place shared by several terms is left as judged. The log says each move and
+its reason, such as `judge memory: "Versal" -> Vercel ask -> write (history 3 yes / 0 no)`.
+Measured on 544 corrected places from one speaker, replayed in time order
+with the clause cut on: wrong leaves fell from 52 to 30, wrong writes stayed
+at 5, and asks rose from 33 to 48. It also goes on a `- stage: vocabulary`
+line. `--judge-memory-replay` replays it on labelled places
+(see [cli.md](cli.md)).
+
+`term_judge_ordinary_leave` (default `true`) stops the pill from asking about
+ordinary words. It runs after the judge and after
+`term_judge_memory`, and is independent of it. An ask becomes a leave when all
+of these hold:
+
+- Every word heard at the place is an ordinary word of the dictation's
+  language, and one of them has two letters or more. "quand" is ordinary in
+  French; "T S" is spelled, not said. A word is split at hyphens, and an
+  elided prefix of one or two letters is split off, so "qu'en" is "qu" and
+  "en". A longer word before the apostrophe stays whole: "cloud's" is not
+  ordinary, as wordfreq counts it.
+- The heard word is not the term with other capitals or spaces: "stripe" for
+  `Stripe` still asks.
+- The place is not a learned `heard:` spelling.
+- You never confirmed the term at that heard spelling: no row of
+  `vocabulary-uses.yaml` for the term, from a correction or a pill answer,
+  has that `heard:`. Typed rows (`from: seeded`) and counters do not count.
+
+A write stays a write, and a place shared by several terms is left as judged.
+The ordinary words are those wordfreq counts at least once per million words
+(Zipf 3.0) in that language, in `built-in/data/ordinary-<lang>.txt`. A
+language with no list has no ordinary word. The log says each move, such as
+`ordinary word: "quand" -> Qwen ask -> leave (ordinary in fr, never confirmed)`.
+Replayed on one speaker's dictations in time order, it removed 8 of 11 French
+asks (7 answered with the plain word, 1 never answered) with no term answer
+lost, and 23 of 63 English asks (16 plain, 7 never answered) at the cost of 5
+of the 25 asks answered with the term. The replay had no learned-spelling
+condition: one of the 7 unanswered English asks is a learned spelling today,
+which the rule keeps. It also goes on a `- stage: vocabulary` line. `--ordinary-leave` runs it
+on invented places (see [cli.md](cli.md)).
+
+`term_judge_adapter: <folder>` loads a local adapter in place of the download.
+Its `adapter_config.json` must name the sentence model in `base_model` and
+`base_revision`, and `adapters.safetensors` must be there to read; no sha256
+is checked. A folder that fails either is refused, `--check-config` fails on
+it, and every place keeps what was heard. Both keys also go on a `- stage: vocabulary` line.
+
+```yaml
+transcription:
+  vocabulary:
+    term_judge: true
+    term_judge_prompt: v2
+    term_judge_adapter: ~/models/term-judge-v2
+```
+
+`topk_places` (default `true`) opens one more kind of place. A word is
+doubtful when Parakeet gave its least sure letter piece a probability under
+0.95. At each doubtful word, every spelling of your terms, cut into
+at most eight of Parakeet's word pieces, is scored over that word's audio
+frames with Parakeet's own top 64. When the best
+term scores within 3 nats of the word that was written, the word becomes a place
+for that term, unless another place already covers it. If an earlier stage
+changes how often that word appears in the text, the place is dropped. The term judge decides
+it like any other place.
+
+Your terms are those in `vocabulary.yaml` and in packs listed by path. A term
+that only a built-in pack lists is never scored, and neither is a term with
+`floor: off`. On a replay of 8,801
+dictations, terms the person lists wrote 45 right and 2 wrong. Built-in pack
+terms the person never says wrote 67 right and 64 wrong. `--check-config` says how many terms it scores and names up to ten.
+
+It reads clips of 15 s or less. It skips a decode that a padded retry, a second
+opinion or a long-pause splice replaced. The log and the trace say when it
+skipped, and why. It costs about 45 ms to read the clip again, plus about 15 ms
+per doubtful word. It also goes on a `- stage: vocabulary` line.
+
+A definition is a few words in `vocabulary.yaml`, beside the other keys of a
+term. Only `v2` reads it.
+
+```yaml
+terms:
+  Vercel: {definition: hosting platform for web apps}
+  Kaelin:
+    definition: person, data scientist
+    pronunciations:
+      - heard: Kaylin
+```
+
+A definition that holds ` — `, a newline or a square bracket would break the
+prompt's lines, and a list or a map is not text. Either is ignored, the term and
+the rest of the file still load, and `--check-config` names it. `--check-config` also says how many terms have a definition.
+
+**Keys of the old gates are read and do nothing.** `gate`, `slot_gate`,
+`portrait`, `slot_floor`, `lowercase_refused`, `refuse_small_words`,
+`term_judge_wordlist_write`, `term_judge_wordlist_leave` and `gate_sentence`
+still load, whatever their value, here, on a `pipeline:` step or in
+`vocabulary.yaml`. `--check-config` names each one and says it does nothing.
+
+**Two keys moved out of `vocabulary.yaml`.** `sound_below` and `asks` are
+person-chosen switches, and they were sitting in the file the app writes, under
+a header telling you not to edit it. They belong here now. The old spelling is
+still read, so an install that has one keeps its value, and `--check-config`
+names each one and says where to write it.
 
 **An old `pipeline:` keeps working.** A list that still names `- vocabulary`
 is read as "on". The pass runs at the head whatever position the line was
@@ -736,9 +1098,9 @@ is timed in tenths of a second, and it sees every word you say.
 capitals out of speech is the job a small local model is worst at — so it is
 the first one worth pointing somewhere bigger.
 
-There is no entry for the `vocabulary` stage. It calls no model — the two word
-lists, the slot's part of speech and the two tests that read the sentence
-decide, and every place they leave open keeps what arrived. See
+There is no entry for the `vocabulary` stage. The term judge decides every
+place, on the local sentence model, and a place it does not answer keeps what
+arrived. See
 [pipelines.md](pipelines.md#the-name-stage). `review:` on that step named the
 model that used to decide; it is read and does nothing, and `--check-config`
 says so.
@@ -972,7 +1334,7 @@ so there is one folder to know about rather than two. Not in
 The dev build uses `~/.config/parrotflow-dev/recordings`, like everything else
 it keeps separate. `PARROTFLOW_CONFIG_DIR` moves this too, so a check script
 running the binary against a config in `/tmp` writes its trace there and not
-into yours.
+into yours. It moves the log to `<dir>/logs/` the same way.
 
 Recordings are off by default — see [`logging`](#logging). What is normally in
 this folder is one trace file.

@@ -54,14 +54,13 @@ Preconditions:
 
 - The trace and `spans.jsonl` go to `<config dir>/recordings/`, so the scratch
   dir, unless the config sets `audio.output_dir`. Do not set it.
-- No redirect for these: one `build: unstamped` line plus the pipeline lines
-  in `~/Library/Logs/ParrotFlow.log`; the vocabulary sound pass may rewrite
-  `~/Library/Application Support/ParrotFlow/phonemes-multilingual-g2p.json`.
-- It starts background loads of the slot model, word vectors and sentence
-  model from `~/Library/Application Support/ParrotFlow/models/`. A model
-  missing there is downloaded (269 MB, 400 MB, 320 MB). Check that
-  `mmbert-small-64`, `qwen3-embedding-0.6b-4bit` and `qwen3-0.6b-base-4bit`
-  are present before you run it.
+- One `build: unstamped` line plus the pipeline lines go to
+  `<scratch>/logs/ParrotFlow.log`. The vocabulary sound pass writes its
+  phoneme cache to `<scratch>/phonemes-multilingual-g2p.json`.
+- It starts background loads of the slot model and the sentence model from
+  `~/Library/Application Support/ParrotFlow/models/`. A model missing there is
+  downloaded (283 MB, 935 MB). Check that `parrotflow-syrinx-fp16` and
+  `qwen3-1.7b-base-4bit` are present before you run it.
 - The default scratch config runs Python transforms on the transcript, like
   `--replace` does.
 - `say` voices do not sound like the user. A wrong name here says nothing

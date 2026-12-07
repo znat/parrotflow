@@ -94,12 +94,13 @@ CHECKS := replacements pipeline pipeline-config wake split dates keyed \
           profiles span-rule clipboard landing default-config vocabulary-config learn \
           signing-identity no-voice sound slot-tokenizer sentence-case term-uses \
           edit-diff sentence-open invented-tail sentence-window lowercase-refused \
-          selector sound-group trace-edits app-offsets terminal-grid catalogue claude-voice mini-plugin
+          selector sound-group trace-edits app-offsets terminal-grid catalogue claude-voice mini-plugin \
+          term-judge judge-memory ordinary-leave judge-adapter retired-models
 
 ## A shipped transform keeps its case set in its own folder and scores it with
 ## a script beside it, not with scripts/check-<name>.sh.
 SCORERS := built-in/transforms/dates/score.py built-in/transforms/numbers/score.py \
-           built-in/transforms/money/score.py
+           built-in/transforms/money/score.py built-in/transforms/model_names/score.py
 
 test:
 	@swift build -c release

@@ -163,13 +163,13 @@ struct SlotProbe {
 /// mmBERT's file is Gemma-shaped — byte-fallback BPE, a `Metaspace`
 /// pre-tokenizer that writes a space as `▁`, and `<bos> <eos> <mask> <pad>` for
 /// special tokens. `AutoTokenizer` already reads all of that, and
-/// `WordVectors` already depends on it.
+/// `SentenceReadings` already depends on it.
 ///
 /// `scripts/check-slot-tokenizer.sh` compares it against the reference
 /// tokenizer, id by id, on `tests/slot-tokenizer-cases.json`.
 ///
 /// `@unchecked Sendable` because `Tokenizers.Tokenizer` is not Sendable and is
-/// read-only after loading. `WordVectors` wraps the same protocol the same way.
+/// read-only after loading. `SentenceReadings` wraps the same protocol the same way.
 struct SlotTokenizer: @unchecked Sendable {
 
     enum Failure: LocalizedError {

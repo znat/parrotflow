@@ -1,0 +1,10 @@
+# `vocabulary-sound-rival.yaml` with `term_judge_rivals: false`: no place.
+#
+languages: [en]
+vocabulary:
+  terms:
+    Grok: {definition: xAI's chatbot model}
+    Groq: {definition: fast AI inference provider}
+    Kubernetes:
+pipeline:
+  - {stage: vocabulary, term_judge_prompt: v2, term_judge_rivals: false}

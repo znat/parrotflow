@@ -49,6 +49,18 @@ rejects() {
   fi
 }
 
+same() {
+  total=$((total + 1))
+  if [ "$2" = "$3" ]; then
+    pass=$((pass + 1))
+    printf '  ✓ %s\n' "$1"
+  else
+    failed="$failed
+      $1"
+    printf '  ✗ %s\n      want  %s\n      got   %s\n' "$1" "$3" "$2"
+  fi
+}
+
 learn() {
   PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --learn "$1" "$2" ${3+"$3"} >/dev/null 2>&1
 }
@@ -109,6 +121,46 @@ else
       the exact rendering it is a substring of still no-ops"
   printf '  ✗ the exact rendering it is a substring of still no-ops\n'
 fi
+
+# --- a commented-out term at column 0 does not hide the terms below it ------
+# The writer stopped at `#  Old:` and added a second `Claude:` key above it.
+# Two keys make the whole file unreadable, so the app ran with no vocabulary.
+printf 'terms:\n  Linear:\n#  Old:\n  "Claude": {definition: "Anthropic AI assistant"}\n' > "$WORK/vocabulary.yaml"
+learn cloud Claude
+claude_entry() { vocab | awk '/^  "?Claude"?:/ {f=1; print; next} /^[^ ]|^  [^ ]/ {f=0} f'; }
+wants "the term below the comment gets the rendering" "$(claude_entry)" "heard: cloud"
+total=$((total + 1))
+if [ "$(vocab | grep -c 'Claude')" = 1 ]; then
+  pass=$((pass + 1)); printf '  ✓ no second Claude key\n'
+else
+  failed="$failed
+      no second Claude key"
+  printf '  ✗ no second Claude key\n%s\n' "$(vocab)"
+fi
+learn "lynn ear" Wrangler
+wants "a new term goes below the comment" \
+  "$(vocab | awk '/^#  Old:/ {c=NR} /^  "?Wrangler"?:/ {w=NR} END {print (c && w > c) ? "below" : "above"}')" "below"
+
+# A column-0 comment inside a term's body does not end the body.
+printf 'terms:\n# disabled term\n  Claude:\n# pronunciation notes\n    pronunciations:\n      - heard: cloud\n' > "$WORK/vocabulary.yaml"
+learn clowd Claude
+wants "the rendering joins the existing list" "$(vocab)" "heard: clowd"
+total=$((total + 1))
+if [ "$(vocab | grep -c 'pronunciations:')" = 1 ]; then
+  pass=$((pass + 1)); printf '  ✓ no second pronunciations key\n'
+else
+  failed="$failed
+      no second pronunciations key"
+  printf '  ✗ no second pronunciations key\n%s\n' "$(vocab)"
+fi
+
+# An indented "#" line inside a block scalar is text, not a comment.
+printf 'terms:\n  Claude:\n    definition: |\n      # heading\n' > "$WORK/vocabulary.yaml"
+learn "rang ler" Wrangler
+wants "a block scalar keeps its # line" "$(vocab | sed -n 4p)" "      # heading"
+wants "and the new term goes after it" "$(vocab | sed -n 5p)" "  Wrangler:"
+got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>&1)"
+wants "and the file reads back as two terms" "$got" "2 terms in vocabulary.yaml"
 
 # --- a single-line flow mapping keeps its `heard:` list -------------------
 # Greptile found this one too: the writer did not recognise `{...}` on the
@@ -259,6 +311,71 @@ fi
 printf 'terms:\n  %s: [tas meen]\n' 'Tas"meen' > "$WORK/vocabulary.yaml"
 learn tasmeen 'Tas"meen'
 wants "a double quote in a plain key is a letter too" "$(vocab)" "tas meen, tasmeen"
+
+# --- a term with expect: keeps it -------------------------------------------
+# `expect:` is never written by the app. Learning writes `heard:` beside it, in
+# each shape the key can be written.
+for shape in flow block map; do
+  case "$shape" in
+    flow)  printf 'terms:\n  Gin: {expect: [jin, djin]}\n' ;;
+    block) printf 'terms:\n  Gin:\n    expect:\n      - jin\n      - djin\n' ;;
+    map)   printf 'terms:\n  Gin:\n    expect:\n      en: [jin]\n      fr: [djin]\n' ;;
+  esac > "$WORK/vocabulary.yaml"
+  learn "gin tonic" Gin
+  wants "$shape expect: takes a heard: rendering" "$(vocab)" "heard: gin tonic"
+  got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>&1)"
+  wants "and keeps both expected spellings"     "$got" "1 terms in vocabulary.yaml, 1 matched by sound, 1 by rule, 2 expected spelling(s)"
+done
+
+# --- the developer pack takes learnt spellings -------------------------------
+# The pack is copied in as vocabulary.yaml. Learning adds `heard:` to a plain
+# key, a quoted key, a term with `also_a_word:` and the last term, and never a
+# second key: one duplicate stops the whole file loading.
+cp "$ROOT/built-in/vocabulary/developer.yaml" "$WORK/vocabulary.yaml"
+pack_counts() {
+  PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>&1 \
+    | sed -n 's/^.*vocabulary: \([0-9]* terms in vocabulary.yaml\),.* by rule\(.*\)$/\1\2/p'
+}
+before="$(pack_counts)"
+last="$(grep -E '^  [A-Za-z0-9]' "$WORK/vocabulary.yaml" | tail -1 | sed 's/^  //; s/:$//')"
+learn versailles Vercel
+learn "see sharp" "C#"
+learn "pie thon" Python
+learn "the last one" "$last"
+for heard in versailles "see sharp" "pie thon" "the last one"; do
+  wants "the pack takes \"$heard\"" "$(vocab)" "heard: $heard"
+done
+same_pack="$(pack_counts)"
+total=$((total + 1))
+if [ -n "$before" ] && [ "$same_pack" = "$before" ]; then
+  pass=$((pass + 1)); printf '  ✓ the pack keeps its terms, definitions, words and spellings\n'
+else
+  failed="$failed
+      the pack keeps its terms, definitions, words and spellings"
+  printf '  ✗ the pack keeps its terms, definitions, words and spellings\n      before %s\n      after  %s\n' \
+    "$before" "$same_pack"
+fi
+
+# --- with `packs: [developer]`, learning writes only to vocabulary.yaml ------
+# The pack file is read and never written. A term typed in another case is
+# written under the pack's spelling, as the copied-in pack above does.
+pack_file="$ROOT/built-in/vocabulary/developer.yaml"
+pack_sum="$(shasum "$pack_file")"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: [developer]\n' > "$WORK/config.yaml"
+printf 'terms: {}\n' > "$WORK/vocabulary.yaml"
+learn versailles vercel
+learn "see sharp" "C#"
+got="$(vocab)"
+wants "a pack term is learnt in vocabulary.yaml" "$got" "heard: versailles"
+wants "under the pack's spelling"                "$got" "Vercel:"
+rejects "and not a second spelling"              "$got" "vercel:"
+rejects "no pack entry is copied in"             "$got" "definition:"
+same "only the learnt terms are written" "$(grep -cE '^  [^ ]' "$WORK/vocabulary.yaml")" "2"
+same "the pack file is unchanged" "$(shasum "$pack_file")" "$pack_sum"
+got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>&1)"
+wants "and both merge with the pack"   "$got" "pack developer: 546 terms, 2 of them also in vocabulary.yaml"
+wants "keeping every definition"       "$got" "546 terms in vocabulary.yaml and 1 pack, 546 matched by sound, 2 by rule, 546 with a definition"
+printf 'transcription:\n  languages: [en]\n' > "$WORK/config.yaml"
 
 # --- the result always parses -----------------------------------------------
 got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>&1)"

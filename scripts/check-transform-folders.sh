@@ -284,8 +284,9 @@ expected_voice="$(cd "$ROOT/built-in/voice" && find . -type f | sed 's|^\./|voic
 expected="$(printf 'config.yaml\nvocabulary.yaml\ntransforms/slack_mentions/slack_mentions.py\n%s\n%s\n' \
   "$expected_built_in" "$expected_voice" | sort | tr '\n' ' ')"
 
+# A run under PARROTFLOW_CONFIG_DIR writes its log to logs/ there.
 check "a first launch copies the whole built-in/ tree" \
-  "$(cd "$FRESH" && find . -type f | sed 's|^\./||' | sort | tr '\n' ' ')" \
+  "$(cd "$FRESH" && find . -type f -not -path './logs/*' | sed 's|^\./||' | sort | tr '\n' ' ')" \
   "$expected"
 
 check "the seeded script is executable" \

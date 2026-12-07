@@ -50,7 +50,7 @@ case "$1" in --*) ;; *) refuse "first argument must be a flag, got '$1'";; esac
 
 n=$(find "$RUN" -maxdepth 1 -name '*.cmd' | wc -l | tr -d ' ')
 STEM="$RUN/$(printf '%02d' $((n + 1)))-$LABEL"
-LOG="$HOME/Library/Logs/ParrotFlow.log"
+LOG="$CFG/logs/ParrotFlow.log"
 before=$( [ -f "$LOG" ] && wc -l < "$LOG" || echo 0 )
 
 { printf 'cd %q && PARROTFLOW_CONFIG_DIR=%q' "$ROOT" "$CFG"; printf ' %q' "$BIN" "$@"; echo; } > "$STEM.cmd"

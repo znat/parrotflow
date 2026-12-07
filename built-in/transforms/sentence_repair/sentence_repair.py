@@ -17,10 +17,18 @@ speaker did not end a sentence. Three shapes, three rules:
     joins      "word. Capital"     Qwen's readings decide. When `join` wins,
                                     the mark goes and the capital is re-cased
                                     by the capitals rule. A comma or a mark
-                                    winning changes nothing.
+                                    winning changes nothing, except that a
+                                    comma is not a reading when the word
+                                    before the mark hangs off a word after it
+                                    (`attaches_across`): the best of the
+                                    others wins. `join` wins only by
+                                    JOIN_MARGIN over the best other reading,
+                                    and never after a one-word sentence
+                                    ("Okay.", "D'accord."): the text since the
+                                    last `.?!…` or line break is one word.
 
-`word? Capital` is a join like `word. Capital`. A doubled full stop `..` is
-written as one, as the decoder meant.
+`word? Capital` is a join like `word. Capital`, and so is a number after the
+mark. A doubled full stop `..` is written as one, as the decoder meant.
 
 A capital stays when any of these holds: the parse tags it PROPN; it is in a
 named entity; it hangs off a capitalised PROPN at most two words away as
@@ -47,7 +55,7 @@ from typing import TYPE_CHECKING, NamedTuple, Optional, cast
 if TYPE_CHECKING:
     from typing import Callable, TypedDict
 
-    from envelope import Ctx, Envelope, Parse, Readings, Reply, Scalar
+    from envelope import Boundary, Ctx, Envelope, Parse, Readings, Reply, Scalar
     from typing_extensions import NotRequired
 
     class Facts(TypedDict):
@@ -73,6 +81,13 @@ NAME_PARTS = frozenset({"compound", "amod", "flat", "nmod"})
 FUNCTION_WORDS = frozenset({"DET", "ADP", "PRON", "CCONJ", "SCONJ", "AUX", "PART"})
 # A capital after one of these, or after a line break, starts something.
 OPENERS = re.compile(r"[.?!:;\"“”\n]")
+# Of 62 boundaries in replayed dictation that the 1.7B joined and the 0.6B
+# kept, the join led by a median 0.12 on the 28 real ends, 0.49 on the 24
+# cuts. 0.05 keeps 14 of the ends and 8 of the cuts.
+JOIN_MARGIN = 0.05
+SENTENCE_END = re.compile(r"[.?!…](?=\s)|\n")
+# Apostrophes and hyphens hold a word together: "D'accord", "don't", "well-known".
+WORD = re.compile(r"\w+(?:['’-]\w+)*")
 
 
 class Word(NamedTuple):
@@ -191,10 +206,11 @@ def lowered(word: Word, rule: str) -> Edit:
 def periods(text: str, abbreviations: set[str]) -> list[Edit]:
     """`word. lowercase`: the period, or a doubled one, goes.
 
-    The guards are `SentenceJoin.boundaries`'s: a mark in a run of three or more, a mark after
-    a single letter or digit (J. smith, e.g. the) or after anything but a
-    letter or a digit, and an abbreviation keep their period. So does a
-    period before a line break.
+    A mark in a run of three or more, a mark after a single letter or digit
+    (J. smith, e.g. the) or after anything but a letter or a digit, and an
+    abbreviation keep their period. So does a period before a line break.
+    `SentenceJoin.boundaries` reads a lone lowercase letter (a. Capital);
+    this rule still refuses it.
     """
     edits = []
     for found in re.finditer(r"(?<![.\w])(\w+)(\.{1,2})(?!\.)([ \t]+)(?=\w)", text):
@@ -206,6 +222,27 @@ def periods(text: str, abbreviations: set[str]) -> list[Edit]:
     return edits
 
 
+def winner(boundary: Boundary) -> str:
+    """The reading that wins, without the comma when the word before the
+    mark hangs off a word after it. `join` must lead the rest by
+    JOIN_MARGIN."""
+    means = {key: mean for key, mean in boundary["means"].items()
+             if key != "," or not boundary.get("attaches_across")}
+    others = {key: mean for key, mean in means.items() if key != "join"}
+    if not others:
+        return boundary["winner"]
+    best = max(others, key=lambda key: others[key])
+    if "join" in means and means["join"] - others[best] >= JOIN_MARGIN:
+        return "join"
+    return best
+
+
+def one_word(text: str, mark: int) -> bool:
+    """The sentence that ends at `mark` is a single word."""
+    start = max((m.end() for m in SENTENCE_END.finditer(text, 0, mark)), default=0)
+    return len(WORD.findall(text, start, mark)) == 1
+
+
 def joins(text: str, readings: Readings, words: list[Word], facts: Facts) -> list[Edit] | None:
     """Each boundary Qwen reads best with no mark: the mark goes, and with it
     the space French sets before `?`. The next word is re-cased by the
@@ -215,14 +252,14 @@ def joins(text: str, readings: Readings, words: list[Word], facts: Facts) -> lis
     starts = {word.start: i for i, word in enumerate(words)}
     edits = []
     for boundary in readings.get("boundaries", []):
-        if boundary.get("winner") != "join":
+        if winner(boundary) != "join":
             continue
         if max(boundary["at"], boundary["word_at"]) >= len(at) - 1:
             return None
         mark, word = at[boundary["at"]], at[boundary["word_at"]]
-        if text[mark] != boundary["mark"] or not text[word].isupper():
+        if text[mark] != boundary["mark"] or not (text[word].isupper() or text[word].isnumeric()):
             return None
-        if word not in starts or "\n" in text[mark:word]:
+        if word not in starts or "\n" in text[mark:word] or one_word(text, mark):
             continue
         end = mark + 1
         while end < word and text[end] == text[mark]:
@@ -231,7 +268,7 @@ def joins(text: str, readings: Readings, words: list[Word], facts: Facts) -> lis
         while start > 0 and text[start - 1].isspace():
             start -= 1
         edits.append(Edit(start, end, "", "join"))
-        if not kept(starts[word], words, {**facts, "joined": True}):
+        if text[word].isupper() and not kept(starts[word], words, {**facts, "joined": True}):
             edits.append(lowered(words[starts[word]], "recased"))
     return edits
 

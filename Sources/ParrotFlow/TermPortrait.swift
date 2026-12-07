@@ -142,10 +142,13 @@ actor TermPortrait {
     /// `I deploy my app on Versal` from `I love visiting the Versailles Castle`
     /// — 1.001 against 0.690. Neither pair moves the slot test at all.
     ///
-    /// 0.04 on the fourth dictation: 6 of 11 overwrites refused, 1 of 13
-    /// correct writes lost. Chosen on that set, which was the last one held
-    /// out, so it is a number to re-measure and not one to trust.
-    static let refusal = 0.04
+    /// 0.04 on the fourth dictation, with Qwen3-Embedding: 6 of 11 overwrites
+    /// refused, 1 of 13 correct writes lost. Chosen on that set, which was the
+    /// last one held out, so it is a number to re-measure and not one to trust.
+    /// With the sentence model's states the decision gap spreads 3.21x wider
+    /// on the fit half of a 348-row bench of real dictations, so this and
+    /// `band` are the old values times 3.21.
+    static let refusal = 0.1284
 
     /// How many counter-examples a term needs before the comparison replaces
     /// the floor.
@@ -161,8 +164,9 @@ actor TermPortrait {
     /// A hedge, not a fix. Measured on the 20 held-out cases: it removes no
     /// error at any width up to 0.05, and every width above 0.01 starts turning
     /// correct decisions quiet — the two tightest correct margins are ±0.017.
-    /// So 0.01 is the widest band that costs nothing.
-    static let band = 0.01
+    /// So 0.01 was the widest band that cost nothing, with Qwen3-Embedding.
+    /// Rescaled like `refusal`.
+    static let band = 0.0321
 
     struct Summary: Codable, Equatable {
         let centre: [Float]
@@ -193,21 +197,13 @@ actor TermPortrait {
     /// set of weights. A model change invalidates every summary and no
     /// sentence.
     private static var cacheURL: URL {
-        AppVariant.supportDirectory
-            .appendingPathComponent("portraits-qwen3-embedding-0.6b-4bit.json")
+        ConfigStore.textCacheDirectory
+            .appendingPathComponent(
+                "portraits-qwen3-1.7b-base-4bit-l\(WordVectors.layer)-\(WordVectors.centreTag).json"
+            )
     }
 
     // MARK: - the answer
-
-    /// How typical this sentence is of the term, or nil if the term has no
-    /// portrait yet.
-    ///
-    /// `span` is the word standing where the term would go — what was heard,
-    /// not the term. It is left out of the vector, so what is measured is the
-    /// sentence around it.
-    func score(of span: String, in sentence: String, for term: String) async throws -> Double? {
-        try await read(span, in: sentence, as: term)?.own
-    }
 
     /// What the term's own sentences say about this one.
     enum Verdict {
@@ -234,7 +230,11 @@ actor TermPortrait {
     }
 
     /// How this sentence reads, or nil if the term has no portrait yet.
-    func read(_ span: String, in sentence: String, as term: String) async throws -> Reading? {
+    /// `language` is the dictation's, as the pipeline detected it. It picks
+    /// the vector centre.
+    func read(
+        _ span: String, in sentence: String, as term: String, language: String
+    ) async throws -> Reading? {
         guard let summary = try await summary(for: term) else { return nil }
         // The same cut the portrait was built with. Without it a sentence
         // holding both spellings scores its own term as context — the shape
@@ -242,7 +242,9 @@ actor TermPortrait {
         let near = Self.context(
             of: span, in: sentence, cutting: Self.rivals(of: term, in: TermUses.load()[term] ?? [])
         ) ?? sentence
-        let vector = try await WordVectors.shared.vector(.around, of: span, in: near)
+        let vector = try await SentenceReadings.shared.vector(
+            .around, of: span, in: near, language: language
+        )
         let own = WordVectors.cosine(vector, summary.centre) / summary.tightness
 
         // A counter centre built from fewer than `floorMinimum` rows replaces
@@ -279,9 +281,11 @@ actor TermPortrait {
         return Reading(verdict: verdict, own: own, against: against, floor: summary.floor)
     }
 
-    func reads(_ span: String, in sentence: String, as term: String) async -> Verdict {
+    func reads(
+        _ span: String, in sentence: String, as term: String, language: String
+    ) async -> Verdict {
         do {
-            guard let reading = try await read(span, in: sentence, as: term) else {
+            guard let reading = try await read(span, in: sentence, as: term, language: language) else {
                 return .nothing
             }
             if let against = reading.against {
@@ -339,12 +343,14 @@ actor TermPortrait {
     /// `span` is the word standing at the place — what was heard, not any
     /// member's spelling.
     func read(
-        group members: [String], _ span: String, in sentence: String
+        group members: [String], _ span: String, in sentence: String, language: String
     ) async throws -> GroupReading {
         let stored = TermUses.load()
         let rivals = Self.rivals(of: members, in: stored)
         let near = Self.context(of: span, in: sentence, cutting: rivals) ?? sentence
-        let vector = try await WordVectors.shared.vector(.around, of: span, in: near)
+        let vector = try await SentenceReadings.shared.vector(
+            .around, of: span, in: near, language: language
+        )
 
         var standing: [Standing] = []
         var candidates: [SoundGroup.Candidate] = []
@@ -392,10 +398,10 @@ actor TermPortrait {
     /// The group path is the only thing deciding a group place, so an error
     /// here has to leave the transcript exactly as it arrived.
     func reads(
-        group members: [String], _ span: String, in sentence: String
+        group members: [String], _ span: String, in sentence: String, language: String
     ) async -> SoundGroup.Verdict {
         do {
-            let reading = try await read(group: members, span, in: sentence)
+            let reading = try await read(group: members, span, in: sentence, language: language)
             let said = reading.members.map { member in
                 let score = member.score.map { String(format: "%.3f", $0) } ?? "—"
                 let how = member.unknown ? " (unknown)" : (member.stands ? "" : " (out)")
@@ -444,7 +450,9 @@ actor TermPortrait {
             guard let near = Self.context(of: use.span, in: use.said, cutting: rivals) else {
                 continue
             }
-            vectors.append(try await WordVectors.shared.vector(.around, of: use.span, in: near))
+            vectors.append(try await SentenceReadings.shared.vector(
+                .around, of: use.span, in: near, language: WordVectors.language(of: use.said)
+            ))
         }
         guard !vectors.isEmpty else { return nil }
         let (middle, tightness) = Self.middle(of: vectors)
@@ -492,7 +500,9 @@ actor TermPortrait {
             guard let near = Self.context(of: row.span, in: row.said, cutting: rivals) else {
                 continue
             }
-            vectors.append(try await WordVectors.shared.vector(.around, of: row.span, in: near))
+            vectors.append(try await SentenceReadings.shared.vector(
+                .around, of: row.span, in: near, language: WordVectors.language(of: row.said)
+            ))
         }
         guard !vectors.isEmpty else { return nil }
         let (centre, tightness) = Self.middle(of: vectors)
@@ -653,7 +663,7 @@ actor TermPortrait {
         // the dictation that names the term while it is still running. Without
         // this the dictation waits for a full build anyway, and the machine
         // does the work twice. Same shape as `Transcriber.loadingModels` and
-        // `WordVectors.loading`.
+        // `SentenceReadings.loading`.
         //
         // Keyed on the fingerprint too, because a build in flight for older
         // uses is the wrong answer for this caller — another correction may
@@ -688,7 +698,9 @@ actor TermPortrait {
                 continue
             }
             vectors.append(
-                try await WordVectors.shared.vector(.around, of: use.span, in: near)
+                try await SentenceReadings.shared.vector(
+                    .around, of: use.span, in: near, language: WordVectors.language(of: use.said)
+                )
             )
         }
         guard vectors.count >= minimum else { throw Thin(term: term, left: vectors.count) }
@@ -710,7 +722,9 @@ actor TermPortrait {
                     continue
                 }
                 against.append(
-                    try await WordVectors.shared.vector(.around, of: use.span, in: near)
+                    try await SentenceReadings.shared.vector(
+                        .around, of: use.span, in: near, language: WordVectors.language(of: use.said)
+                    )
                 )
             }
             let (middleOf, spread) = middle(of: against)

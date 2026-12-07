@@ -326,6 +326,27 @@ if let at = arguments.firstIndex(of: "--slot-probe") {
     exit(SlotProbeCommand.run(left: arguments[at + 1], right: arguments[at + 2]))
 }
 
+let judgeAdapter = arguments.firstIndex(of: "--judge-adapter").flatMap {
+    arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
+}
+
+if let at = arguments.firstIndex(of: "--judge-model") {
+    exit(JudgeCheckCommand.model(arguments.indices.contains(at + 1) ? arguments[at + 1] : nil))
+}
+
+if let at = arguments.firstIndex(of: "--judge-check") {
+    guard arguments.indices.contains(at + 1) else {
+        print("usage: ParrotFlow --judge-check <rows.jsonl> [--judge-adapter <dir>]"
+              + " [--windows <cases.json>] [--out <rows.json>]")
+        exit(2)
+    }
+    let option = { (flag: String) in
+        arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+    }
+    exit(JudgeCheckCommand.run(adapter: judgeAdapter, rows: arguments[at + 1],
+                               windows: option("--windows"), out: option("--out")))
+}
+
 if let at = arguments.firstIndex(of: "--sentence-probe") {
     guard #available(macOS 14, *) else {
         print("✗ the sentence probe needs macOS 14 or later")
@@ -335,9 +356,8 @@ if let at = arguments.firstIndex(of: "--sentence-probe") {
         let out = arguments.firstIndex(of: "--out").flatMap {
             arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
         }
-        exit(SentenceProbeCommand.bench(
-            cases: arguments[bench + 1], out: out, vectors: arguments.contains("--vectors")
-        ))
+        guard JudgeCheckCommand.preload(judgeAdapter) else { exit(1) }
+        exit(SentenceProbeCommand.bench(cases: arguments[bench + 1], out: out))
     }
     // Only `--window` is taken as an option, and only the first one.
     // Everything else is transcript, including a half that starts with a dash.
@@ -355,7 +375,7 @@ if let at = arguments.firstIndex(of: "--sentence-probe") {
     guard halves.count == 2 else {
         print("usage: ParrotFlow --sentence-probe [--window] \"<left half>\" \"<right half>\"")
         print("       ParrotFlow --sentence-probe --bench <cases.json>"
-              + " [--out <scores.json>] [--vectors]")
+              + " [--out <scores.json>]")
         exit(2)
     }
     if window {
@@ -383,6 +403,7 @@ if let at = arguments.firstIndex(of: "--context-spelling-test") {
     }
     let reference = arguments.firstIndex(of: "--reference")
         .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+    guard JudgeCheckCommand.preload(judgeAdapter) else { exit(1) }
     exit(ContextSpellingCommand.run(cases: arguments[at + 1], reference: reference))
 }
 
@@ -435,6 +456,41 @@ if let index = arguments.firstIndex(of: "--lowercase-refused") {
         span: arguments[index + 1], text: arguments[index + 2],
         terms: terms?.split(separator: ",").map(String.init) ?? []
     ))
+}
+
+if let index = arguments.firstIndex(of: "--term-judge") {
+    guard arguments.indices.contains(index + 1) else {
+        print("usage: ParrotFlow --term-judge <rows.jsonl> [--prompts]")
+        exit(2)
+    }
+    exit(await TermJudgeCommand.run(rows: arguments[index + 1], printPrompts: arguments.contains("--prompts")))
+}
+
+if let index = arguments.firstIndex(of: "--judge-memory-replay") {
+    guard arguments.indices.contains(index + 1) else {
+        print("usage: ParrotFlow --judge-memory-replay <rows.jsonl> [--verbose] [--jump 3,4,5]")
+        exit(2)
+    }
+    var jumps: [Int] = []
+    if let at = arguments.firstIndex(of: "--jump") {
+        let given = arguments.indices.contains(at + 1) ? arguments[at + 1] : ""
+        let parsed = given.split(separator: ",").compactMap { Int($0) }
+        guard !parsed.isEmpty, parsed.count == given.split(separator: ",").count, parsed.allSatisfy({ $0 >= 2 }) else {
+            print("--jump needs answer counts of 2 or more, like 3,4,5")
+            exit(2)
+        }
+        jumps = parsed
+    }
+    exit(await JudgeMemoryReplayCommand.run(
+        rows: arguments[index + 1], verbose: arguments.contains("--verbose"), jumps: jumps))
+}
+
+if let index = arguments.firstIndex(of: "--ordinary-leave") {
+    guard arguments.indices.contains(index + 1) else {
+        print("usage: ParrotFlow --ordinary-leave <rows.jsonl>")
+        exit(2)
+    }
+    exit(OrdinaryLeaveCommand.run(rows: arguments[index + 1]))
 }
 
 if let index = arguments.firstIndex(of: "--selector") {
@@ -554,7 +610,7 @@ if let index = arguments.firstIndex(of: "--pipeline") {
         quiet: arguments.contains("--quiet"), app: appArgument,
         allowPrompts: !arguments.contains("--no-prompts"),
         showVars: arguments.contains("--vars"),
-        warm: arguments.contains("--warm")
+        warm: arguments.contains("--warm"), judgeAdapter: judgeAdapter
     ))
 }
 
@@ -849,16 +905,47 @@ if let index = arguments.firstIndex(of: "--word-vector") {
         exit(1)
     }
     guard arguments.indices.contains(index + 2) else {
-        print("usage: ParrotFlow --word-vector \"<sentence>\" <word> [--around]")
+        print("usage: ParrotFlow --word-vector \"<sentence>\" <word> [--around] [--all]")
         exit(2)
     }
     exit(
         WordVectorCommand.run(
             sentence: arguments[index + 1],
             word: arguments[index + 2],
-            around: arguments.contains("--around")
+            around: arguments.contains("--around"),
+            all: arguments.contains("--all")
         )
     )
+}
+
+// For scripts/check-retired-models.sh: the launch prune, on a folder the
+// caller names. Never defaults to the app's own. `--sentence-model-loaded`
+// adds what the app prunes once the 1.7B has loaded.
+if let index = arguments.firstIndex(of: "--prune-retired") {
+    guard arguments.indices.contains(index + 1) else {
+        print("usage: ParrotFlow --prune-retired <support directory> [--sentence-model-loaded]")
+        exit(2)
+    }
+    let folder = URL(fileURLWithPath: arguments[index + 1], isDirectory: true)
+    var caches = RetiredModels.atLaunch
+    if arguments.contains("--sentence-model-loaded") { caches.append(.qwenBase06) }
+    for cache in caches {
+        print(RetiredModels.prune(cache, in: folder) ?? "models: no \(cache.name)")
+    }
+    Log.flush()
+    exit(0)
+}
+
+if let index = arguments.firstIndex(of: "--vector-centre") {
+    guard #available(macOS 14, *) else {
+        print("✗ word vectors need macOS 14 or later")
+        exit(1)
+    }
+    guard arguments.indices.contains(index + 2) else {
+        print("usage: ParrotFlow --vector-centre <sentences.txt> <out.f32>")
+        exit(2)
+    }
+    exit(WordVectorCommand.centre(from: arguments[index + 1], to: arguments[index + 2]))
 }
 
 if let index = arguments.firstIndex(of: "--tag") {

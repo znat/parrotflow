@@ -128,13 +128,34 @@ cases:
     input: "we finished the migration. The tests are all green now."
   - probe: join
     input: "did you try the other model? Because the first one was slow"
+  # The comma wins both. In the joined parse "green" hangs off "ship", after
+  # the mark, so the comma is not a reading there; "yesterday" hangs off "went".
+  - probe: join
+    input: "if the build is green. Then we can ship it this afternoon"
+    expect: "if the build is green then we can ship it this afternoon"
+  - probe: join
+    input: "the release went out yesterday. And nobody has complained so far"
   - probe: join
     input: "est-ce que tu peux regarder ? Parce que la version de ce matin plante"
     lang: fr
+  # A real cut the margin gives up: the join leads by only 0.03, under
+  # JOIN_MARGIN, so the mark stays.
   - probe: join
     input: "on a regardé la page. Avec le tableau des résultats en bas"
     lang: fr
-    expect: "on a regardé la page avec le tableau des résultats en bas"
+  # A lone letter before `?` and a number after the mark are read too. A
+  # capital alone before a full stop is an initial, and a list number is not a
+  # word: neither is read.
+  - probe: join
+    input: "is there a? Blocker on the release or can we ship it"
+    expect: "is there a blocker on the release or can we ship it"
+  - probe: join
+    input: "we need to order. 25 more chairs for the event next week"
+    expect: "we need to order 25 more chairs for the event next week"
+  - probe: join
+    input: "if that fails we go with plan B. Then we ship it on Friday"
+  - probe: join
+    input: "the steps are simple. 2. Open the settings and pick a model"
   # From scripts/check-french-boundary.sh: what a won French join writes.
   - probe: join
     input: "Je me demande si on ne devrait pas ? Attendre la prochaine version."
@@ -142,4 +163,11 @@ cases:
     expect: "Je me demande si on ne devrait pas attendre la prochaine version."
   - probe: join
     input: "On ne peut pas continuer comme ça. Parce que le budget est déjà dépassé."
+    lang: fr
+  # A one-word sentence keeps its mark, even where `join` leads. An elided
+  # word ("D'accord") counts as one.
+  - probe: join
+    input: "Okay. However the button on the left is still grey"
+  - probe: join
+    input: "D'accord. Et pour le reste on verra demain"
     lang: fr

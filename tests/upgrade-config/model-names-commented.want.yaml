@@ -1,0 +1,25 @@
+# Invented. model_names commented out is the person's choice: the line stays.
+# The definition still comes, so uncommenting works.
+version: 6
+transcription:
+  pipeline:
+    - transform: sentence_repair
+    # - transform: model_names
+    - transform: dates_en
+
+transforms:
+  - name: sentence_repair
+    description: repair sentence boundaries a pause cut
+    command: built-in/sentence_repair/sentence_repair.py
+
+  # "Gemma two nine B" -> Gemma 2 9B, "GPT OS 120B" -> gpt-oss 120b. Reads
+  # only the numbers right after a model name in the script's list, and
+  # leaves them alone when no known version or size fits.
+  - name: model_names
+    description: AI model names with their version and size
+    command: built-in/model_names/model_names.py
+    tests: { path: built-in/model_names/cases.yaml }
+
+  - name: dates_en
+    description: dictated dates and clock times as digits
+    command: built-in/dates/en.py

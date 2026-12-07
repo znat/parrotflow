@@ -9,7 +9,8 @@ import Foundation
 /// answers. Only the sentence separates them.
 ///
 /// This asks mmBERT-small for the ten words it expects in the slot, then
-/// measures both readings against them with `WordVectors`. Negative means the
+/// measures both readings against them with `WordVectors`, the sentence
+/// model's states. Negative means the
 /// heard word fits better.
 ///
 /// **mmBERT-small and not ModernBERT.** ModernBERT is English-only, which was
@@ -82,9 +83,11 @@ enum SlotReference {
     ///
     /// Below `-floor`, refuse the rewrite. The sign is what carries: the size
     /// says how far apart the two readings are, not how sure the answer is.
-    static func gap(term: String, heard: String, in sentence: String) async throws -> Double {
+    static func gap(
+        term: String, heard: String, in sentence: String, language: String
+    ) async throws -> Double {
         guard let found = sentence.range(of: heard) else { throw Failure.noSlot(heard) }
-        return try await gap(term: term, heard: heard, at: found, in: sentence)
+        return try await gap(term: term, heard: heard, at: found, in: sentence, language: language)
     }
 
     /// The same, about one position rather than the first one that matches.
@@ -95,26 +98,29 @@ enum SlotReference {
     /// scored both at the first one, so the second was decided by a slot it was
     /// not in.
     static func gap(
-        term: String, heard: String, at found: Range<String.Index>, in sentence: String
+        term: String, heard: String, at found: Range<String.Index>, in sentence: String,
+        language: String
     ) async throws -> Double {
         let left = String(sentence[sentence.startIndex ..< found.lowerBound])
             .trimmingCharacters(in: .whitespaces)
         let right = String(sentence[found.upperBound...])
-        return try await gap(term: term, heard: heard, left: left, right: right)
+        return try await gap(term: term, heard: heard, left: left, right: right, language: language)
     }
 
     /// `left` ends on a word with no trailing space, `right` carries its own
-    /// leading space — the shape `SlotProbe` reads.
+    /// leading space — the shape `SlotProbe` reads. `language` picks the
+    /// vector centre.
     static func gap(
-        term: String, heard: String, left: String, right: String
+        term: String, heard: String, left: String, right: String, language: String
     ) async throws -> Double {
         let words = try await expected(left: left, right: right)
         guard words.count >= 3 else { return 0 }
 
         var sum = [Double](repeating: 0, count: 0)
         for word in words {
-            let vector = try await WordVectors.shared.vector(
-                .word, of: word, in: sentence(left: left, word: word, right: right)
+            let vector = try await SentenceReadings.shared.vector(
+                .word, of: word, in: sentence(left: left, word: word, right: right),
+                language: language
             )
             if sum.isEmpty { sum = [Double](repeating: 0, count: vector.count) }
             guard sum.count == vector.count else { continue }
@@ -124,11 +130,13 @@ enum SlotReference {
         guard length > 0 else { return 0 }
         let centre = sum.map { Float($0 / length) }
 
-        let ofTerm = try await WordVectors.shared.vector(
-            .word, of: term, in: sentence(left: left, word: term, right: right)
+        let ofTerm = try await SentenceReadings.shared.vector(
+            .word, of: term, in: sentence(left: left, word: term, right: right),
+            language: language
         )
-        let ofHeard = try await WordVectors.shared.vector(
-            .word, of: heard, in: sentence(left: left, word: heard, right: right)
+        let ofHeard = try await SentenceReadings.shared.vector(
+            .word, of: heard, in: sentence(left: left, word: heard, right: right),
+            language: language
         )
         return WordVectors.cosine(ofTerm, centre) - WordVectors.cosine(ofHeard, centre)
     }

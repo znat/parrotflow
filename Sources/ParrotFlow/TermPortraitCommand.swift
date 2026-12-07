@@ -82,7 +82,9 @@ enum TermPortraitCommand {
         let outcome = Blocking.run { () async -> Result<TermPortrait.GroupReading, Error> in
             do {
                 return .success(
-                    try await TermPortrait.shared.read(group: group.members, heard, in: near)
+                    try await TermPortrait.shared.read(
+                        group: group.members, heard, in: near, language: WordVectors.language(of: sentence)
+                    )
                 )
             } catch {
                 return .failure(error)
@@ -111,7 +113,9 @@ enum TermPortraitCommand {
             // group rule — that is the regression gate, and printing the group
             // rule's answer here would describe a path the app does not take.
             guard group.isGroup else {
-                print(SoundGroupCommand.said(alone(group.members[0], heard, in: near)))
+                print(SoundGroupCommand.said(
+                    alone(group.members[0], heard, in: near, language: WordVectors.language(of: sentence))
+                ))
                 return 0
             }
             print(SoundGroupCommand.said(reading.verdict))
@@ -125,10 +129,10 @@ enum TermPortraitCommand {
     /// Nothing either way leaves the place open, and an open place is the one
     /// the pill asks about.
     private static func alone(
-        _ term: String, _ heard: String, in near: String
+        _ term: String, _ heard: String, in near: String, language: String
     ) -> SoundGroup.Verdict {
         let reading = Blocking.run { () async -> TermPortrait.Reading? in
-            try? await TermPortrait.shared.read(heard, in: near, as: term)
+            try? await TermPortrait.shared.read(heard, in: near, as: term, language: language)
         }
         switch reading?.verdict {
         case .authorises: return .write(term)
@@ -152,7 +156,9 @@ enum TermPortraitCommand {
                 let near = TermUses.occurrence(of: span, in: sentence).map {
                     TermPortrait.window(around: $0, in: sentence)
                 } ?? sentence
-                let reading = try await TermPortrait.shared.read(span, in: near, as: term)
+                let reading = try await TermPortrait.shared.read(
+                    span, in: near, as: term, language: WordVectors.language(of: sentence)
+                )
                 return .success((summary, reading))
             } catch {
                 return .failure(error)

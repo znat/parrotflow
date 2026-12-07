@@ -565,9 +565,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildStatusItem()
-        // Before anything asks for a model, and whatever the config says: a
-        // cache nothing reads is 300 MB whether transcription is on or not.
-        RetiredModels.prune(.modernBERT, in: AppVariant.supportDirectory)
+        // Whatever the config says: a cache nothing reads takes the disk
+        // whether transcription is on or not.
+        RetiredModels.launch()
+        if #available(macOS 14, *) {
+            Task { await SentenceReadings.shared.retireOldModelOnceLoaded() }
+        }
         // Before the first read and before the file is watched, so the write
         // is not taken for an edit.
         let upgraded = ConfigMigration.atLaunch()
@@ -733,11 +736,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applyConfig()
         // A reload that adds `parse: true`. At launch `warmModels` does it, after speech.
         if announceErrors, config.readsParse, #available(macOS 14, *) {
-            let ownsRow = !config.readsSlots
-                Task.detached(priority: .background) { await SyrinxParser.shared.warm(ownsRow: ownsRow) }
+            Task.detached(priority: .background) { await SyrinxParser.shared.warm() }
         }
         if announceErrors, config.readsReadings, #available(macOS 14, *) {
             Task.detached(priority: .background) { await SentenceReadings.shared.warm() }
+        }
+        if announceErrors, config.judgesTerms, #available(macOS 14, *) {
+            if config.downloadsJudge { ModelDownloads.shared.expect(SentenceReadings.judgeDownload) }
+            let local = config.judgeAdapter
+            Task.detached(priority: .background) { await SentenceReadings.shared.warmJudge(from: local) }
         }
         // After the load, not with the other watchers: a transform can be
         // renamed, removed or pointed at a different file, so which files are
@@ -2486,9 +2493,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Every model the app will use, fetched at launch rather than on the
-    /// dictation that first wants one. About 1.48 GB on a default install:
-    /// Parakeet 461 MB, parrotflow-syrinx 283 MB, the word vectors 335 MB, the
-    /// boundary readings 320 MB, the sound model 81 MB.
+    /// dictation that first wants one. About 1.8 GB on a default install:
+    /// Parakeet 461 MB, parrotflow-syrinx 283 MB, the sentence model 935 MB
+    /// (boundaries and word vectors), the sound model 81 MB.
     ///
     /// Each of these used to arrive on first use, and each of them therefore
     /// had a window where the thing it powers was switched on and silently
@@ -2520,17 +2527,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         downloads.expect(
             SlotModel.download,
             // One package for both: the parser reads its `parse` and `ner`.
-            off: config.readsSlots || config.readsParse ? nil : ModelDownload.gateOff
+            off: config.readsParse ? nil : ModelDownload.gateOff
         )
         downloads.expect(
             SentenceReadings.download,
             off: config.readsSentenceModel ? nil : ModelDownload.gateOff
         )
+        if #available(macOS 14, *), config.downloadsJudge {
+            downloads.expect(SentenceReadings.judgeDownload)
+        }
         downloads.expect(NeuralPhonemes.soundDownload)
-        downloads.expect(
-            WordVectors.download,
-            off: config.readsSentenceGate ? nil : ModelDownload.gateOff
-        )
 
         Task.detached(priority: .background) {
             // Speech first, on its own. Nothing can be transcribed until it
@@ -2562,18 +2568,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The rest together, once speech is in. None of them blocks a
             // dictation: the stages that read them stand aside until they are
             // in memory.
-            if config.readsSlots { await transcriber.warmSlotModel() }
             if #available(macOS 14, *), config.readsParse {
-                let ownsRow = !config.readsSlots
-                Task.detached(priority: .background) { await SyrinxParser.shared.warm(ownsRow: ownsRow) }
+                Task.detached(priority: .background) { await SyrinxParser.shared.warm() }
             }
-            // The boundary readings. 320 MB and a 1.3s load, and a dictation
+            // The boundary readings. 935 MB and a 2s load, and a dictation
             // never waits for either: without this the first few dictations of
             // a launch keep the periods a pause put in. Not fetched at all when
             // nothing will read them — nothing else does.
             if #available(macOS 14, *), config.readsSentenceModel {
                 Task.detached(priority: .background) {
                     await SentenceReadings.shared.warm()
+                    if config.judgesTerms { await SentenceReadings.shared.warmJudge(from: config.judgeAdapter) }
                 }
             }
             // 81 MB, and the sound pass is on by default.
@@ -2591,11 +2596,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // there is nothing to check it against and it would be dropped
                 // on the one launch that installed them.
                 NeuralPhonemes.warmCache()
-            }
-            // 335 MB, and only the two tests that read the sentence read
-            // them. Someone who switches both off should not pay for it.
-            if #available(macOS 14, *), config.readsSentenceGate {
-                Task.detached(priority: .background) { await WordVectors.shared.warm() }
             }
         }
     }
@@ -2624,7 +2624,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             if damaged.contains(SlotModel.download.id) { SlotModel.discardCache() }
             if damaged.contains(SentenceReadings.download.id) { SentenceReadings.discardCache() }
-            if damaged.contains(WordVectors.download.id) { WordVectors.discardCache() }
         }
         ModelDownloads.shared.retrying()
         // `SentenceReadings.warm` holds a failed load for five minutes, and
@@ -2635,8 +2634,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await SentenceReadings.shared.retryNow() }
         }
         if #available(macOS 14, *), config.readsParse {
-            let ownsRow = !config.readsSlots
-            Task { await SyrinxParser.shared.retryNow(ownsRow: ownsRow) }
+            Task { await SyrinxParser.shared.retryNow() }
         }
         warmModels()
     }
@@ -4440,7 +4438,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 rows, said: sentence, near: word, blocking: soundGroups
             ) {
                 wrote = true
-                rebuildPortrait(for: row.term)
                 switch row {
                 case .use(let right, _, _):
                     // One term put back over another — `Mik` to `Mick` — is a
@@ -4464,51 +4461,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return wrote
     }
 
-    /// Builds a term's portrait now, because its uses just changed.
-    ///
-    /// `TermPortrait.summary` caches under a fingerprint of the term's stored
-    /// uses, so recording one invalidates it and the *next* dictation naming
-    /// that term pays the rebuild — one embedding pass per use and per
-    /// counter-example, up to `TermUses.keep` of each.
-    ///
-    /// A correction is the moment the uses changed and the moment nobody is
-    /// waiting, so the work moves here. Nothing waits on it and nothing reads
-    /// the result: if it fails, or the app quits first, the next dictation
-    /// rebuilds exactly as it does today. Calling `summary` and dropping the
-    /// answer *is* the rebuild — it is the same call the dictation would make,
-    /// and it writes the same cache.
-    ///
-    /// **How much this is worth is not measured.** The mechanism is certain —
-    /// the fingerprint changes here and the rebuild lands there — but the size
-    /// is not. It cannot be measured from the CLI: `SentenceGate.settle` stands
-    /// aside whenever the word vectors are not loaded, and in a one-shot
-    /// process they never are, so no `--pipeline` run reaches a portrait at
-    /// all. The archive's 26 slow dictations of 957 arrive in bursts that look
-    /// like a session of corrections, which is the reason to think this
-    /// matters, and `gate_ms` on a running app is what would settle it.
-    ///
-    /// Only where a portrait will be read. `SentenceGate` is the only thing
-    /// that reads one, so with `portrait: false` on the step — or the legacy
-    /// `gate_sentence: false` — this would fetch 335 MB of word vectors to
-    /// answer a question nobody asks.
-    private func rebuildPortrait(for term: String) {
-        guard config.readsPortraits else { return }
-        guard #available(macOS 14, *) else { return }
-        Task.detached(priority: .background) {
-            let started = Date()
-            // Nil covers both "too few uses to describe" and "it threw", and
-            // neither is worth a line: nothing was built either way.
-            guard (try? await TermPortrait.shared.summary(for: term)) != nil else { return }
-            // Not "rebuilt". The fingerprint decides whether there was work to
-            // do, and the time says which happened — a rebuild is seconds, a
-            // portrait that was already good is instant.
-            Log.write(String(
-                format: "portrait: %@ is current in %.1fs, so the next dictation does not wait",
-                term, Date().timeIntervalSince(started)
-            ))
-        }
-    }
-
     /// The sound groups of the vocabulary as it stands, derived fresh.
     ///
     /// Cheap — a few dozen terms and the uses file — and it has to be fresh:
@@ -4523,7 +4475,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // shipped examples and decodes `config.yaml`, and this is read on
         // interaction paths. An empty vocabulary is a valid answer, so there
         // is nothing to fall back to.
-        return SoundGroup.groups(terms: ConfigStore.loadVocabulary().terms, uses: TermUses.load())
+        let packs = config.transcription.vocabulary.packs
+        return SoundGroup.groups(terms: ConfigStore.loadVocabulary(packs: packs).terms, uses: TermUses.load())
     }
 
     /// The vocabulary term this word is, ignoring case and any possessive.
@@ -4532,12 +4485,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Is this correction about a name, or about English? The decision is
-    /// `EditWatch.refusal`, which has a case set; this only says why in the log.
-    ///
-    /// `sound` is the second way in: a mishearing can land on an ordinary word
-    /// — `borderplay` -> `boilerplate` — which the word lists always refuse.
-    /// Only `.ordinary`, since punctuation scores 1.00 by construction. On a
-    /// name it is a hurdle instead; `nil`, no ear, skips it.
+    /// `EditWatch.offers`, which has a case set; this only says why in the log.
+    /// `sound` is a hurdle on a name; `nil`, no ear, skips it.
     private func teaches(
         _ change: EditWatch.Change, sound: Float?, language: String
     ) -> Bool {
@@ -5768,7 +5717,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         [.use(term: term, span: rule.corrected, heard: rule.heard)],
                         said: corrected, near: word, blocking: soundGroups
                     )
-                    rebuildPortrait(for: term)
                 } catch {
                     // A portrait that missed one sentence is worth less than a
                     // correction that refused to save over it.
@@ -6319,9 +6267,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///
     /// A span that glues to the term — `Better Stack` for `BetterStack` — and
     /// that you have just refused is the ordinary phrase, and the decoder's
-    /// capitals are there because it thought it was writing a name. Same rule
-    /// the stage applies to a refusal of its own, and applied here for the same
-    /// reason: without it the phrase ships looking like the name it is not.
+    /// capitals are there because it thought it was writing a name. Without
+    /// this the phrase ships looking like the name it is not.
     ///
     /// Only where the answer changes the string. Keeping what stands there has
     /// to mean exactly the text the pipeline returned, or answering 0 and
@@ -6391,7 +6338,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             picked = created
         case .counter: picked = nil
         }
-        let replaced = word.word == open.standing ? nil : open.standing
+        // A place the app had already written still keeps the recogniser's
+        // spelling: `term_judge_memory` reads a row's neighbours on it.
+        let replaced = word.word == open.standing
+            ? (word.word == open.was ? nil : open.was) : open.standing
         let rows: [CorrectionRecording.Row] = picked.map {
             [.use(term: $0, span: word.word, heard: replaced)]
         } ?? [.counter(term: open.term, span: word.word)]
@@ -6399,11 +6349,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // mention of a name in a field that holds several dictations.
         let at = text.prefix(word.range.lowerBound).split(separator: " ").count
         do {
-            for row in try CorrectionRecording.apply(
+            try CorrectionRecording.apply(
                 rows, said: text, from: .chosen, near: at, blocking: soundGroups
-            ) {
-                rebuildPortrait(for: row.term)
-            }
+            )
             let said = TermUses.narrowed(text, to: word.word)
             if let picked {
                 Log.write("selector: \(picked) belongs in \"\(said)\"")

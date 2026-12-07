@@ -1,0 +1,19 @@
+# The term judge on, and its adapter missing.
+#
+# `Versal` sounds like `Vercel` and opens a place. With no judge to answer, the
+# place keeps what was heard. Run by scripts/check-sound.sh, because the place
+# comes from the sound path. The judge's own answer needs the adapter, so by hand:
+#
+#   PARROTFLOW_CONFIG_DIR=$(mktemp -d) .build/release/ParrotFlow \
+#     --pipeline tests/pipelines/vocabulary-term-judge-unloaded.yaml \
+#     "We deploy on Versal every day" --judge-adapter <folder> --vars --quiet
+#
+languages: [en]
+vocabulary:
+  terms:
+    Vercel:
+pipeline:
+  - stage: vocabulary
+    term_judge: true
+    term_judge_prompt: v2
+    term_judge_adapter: /nonexistent/term-judge

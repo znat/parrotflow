@@ -43,9 +43,11 @@ enum PipelineCommand {
         /// fixture asserting on what a stage *found*, and is why the verdicts
         /// of the vocabulary pass were untestable from here at all.
         var models: [String: ModelSpec] = [:]
+        /// `transcription.vocabulary.packs`, laid under `vocabulary:`.
+        var packs: [String] = []
 
         enum CodingKeys: String, CodingKey {
-            case languages, pipeline, transforms, vocabulary, lists, models
+            case languages, pipeline, transforms, vocabulary, lists, models, packs
         }
 
         init(from decoder: Decoder) throws {
@@ -67,6 +69,7 @@ enum PipelineCommand {
             if let v = try c.decodeIfPresent([String: ModelSpec].self, forKey: .models) {
                 models = v
             }
+            packs = try c.decodeIfPresent([String].self, forKey: .packs) ?? []
         }
     }
 
@@ -93,9 +96,9 @@ enum PipelineCommand {
     /// means what it has always meant.
     static func run(
         path: String, text: String?, quiet: Bool = false, app: String? = nil,
-        allowPrompts: Bool = true, showVars: Bool = false, warm: Bool = false
+        allowPrompts: Bool = true, showVars: Bool = false, warm: Bool = false,
+        judgeAdapter: String? = nil
     ) -> Int32 {
-        WordVectors.warmsInBackground = false
         let named = (app ?? "").trimmingCharacters(in: .whitespaces)
         let front = named.isEmpty ? nil : Pipeline.App(name: named, bundleID: "")
         let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
@@ -134,13 +137,23 @@ enum PipelineCommand {
         config.transforms = fixture.transforms
         config.lists = fixture.lists
         if let vocabulary = fixture.vocabulary { config.vocabulary = vocabulary }
+        if !fixture.packs.isEmpty {
+            let own = (try? VocabularyPacks.node(of: String(contentsOf: url, encoding: .utf8)))?
+                .mapping?["vocabulary"]
+            config.vocabulary = VocabularyPacks.vocabulary(own: own, packs: fixture.packs)
+            let refused = config.vocabulary.packs.compactMap { pack in
+                pack.refusal.map { "✗ packs: `\(pack.name)` is not loaded: \($0)" }
+            }
+            refused.forEach { print($0) }
+            guard refused.isEmpty else { return 1 }
+        }
         config.models = fixture.models
 
         // The fixture's own table is checked too, not just its stage list — a
         // template naming a group the pattern never captures is refused here
         // for the same reason `--check-config` refuses it, and being reachable
         // from a fixture is what lets a validation set cover it at all.
-        var problems = pipeline.validate() + config.replacementProblems()
+        var problems = pipeline.validate() + pipeline.crossedCutoffs() + config.replacementProblems()
         for problem in problems { print("✗ \(problem)") }
         guard problems.isEmpty else { return 1 }
 
@@ -168,41 +181,34 @@ enum PipelineCommand {
         // so the answer is the one a dictation would have got.
         var seed = Scope()
         seed.set("language", .string(Pipeline.language(of: text, config: config)))
+        // The judge is on by default, so only a written `term_judge: true`, a
+        // local adapter or `--warm` loads it: a fixture must not fetch 955 MB.
+        let judging = steps.first { step in
+            step.stage == .vocabulary && step.vocabulary.isOn(\.termJudge)
+                && (judgeAdapter != nil || step.vocabulary.judgeHasAdapter)
+                && (step.vocabulary.termJudge == true || judgeAdapter != nil
+                    || step.vocabulary.judgeAdapter != nil || warm)
+        }
+        JudgeCheckCommand.loadForVocabulary(
+            judgeAdapter ?? judging?.vocabulary.judgeAdapter, if: judging != nil
+        )
 
-        // `--warm`. The sentence gate never makes a dictation wait, so in a
-        // one-shot run nothing has loaded the 400 MB word vectors and the two
-        // tests that read the sentence are skipped every time. This is the
-        // only way to see them from the command line. Off by default: it is a
-        // download, and `make test` must not need one.
+        // `--warm`. A stage that reads a model never makes a dictation wait,
+        // so in a one-shot run it is skipped unless this loads the model first.
+        // Off by default: it is a download, and `make test` must not need one.
         //
-        // A failure here refuses the run rather than falling back. The gate
-        // skips itself in silence when a model is missing — that is right in
-        // the app and wrong here, where a skipped gate and a gate that decided
-        // nothing print the same sentence.
+        // A failure here refuses the run rather than falling back: a skipped
+        // stage and a stage that changed nothing print the same text.
         if warm, #available(macOS 14, *) {
             let readsParse = config.readsParse
             let failures = Blocking.run { () async -> [String] in
                 var found: [String] = []
-                // Only what the pipeline's own steps will read. A fixture that
-                // switches a gate off has nothing to do with these weights, and
-                // `--warm` is a download.
-                if config.readsSentenceGate {
-                    do { try await WordVectors.shared.prepare() } catch {
-                        found.append("word vectors — \(error.localizedDescription)")
-                    }
-                }
-                if config.readsSlots {
-                    do { _ = try await SlotModel.shared.prepare() } catch {
-                        found.append("slot model — \(error.localizedDescription)")
-                    }
-                }
                 if readsParse {
                     do { _ = try await SyrinxParser.shared.prepare() } catch {
                         found.append("parser — \(error.localizedDescription)")
                     }
                 }
-                // Only for a pipeline that reads them. It is 320 MB, and a
-                // fixture that does not has nothing to read them with.
+                // Only for a pipeline that reads them. It is 935 MB.
                 if pipeline.stages.contains(.contextSpelling) || config.readsReadings {
                     do { try await SentenceReadings.shared.prepare() } catch {
                         found.append("sentence readings — \(error.localizedDescription)")
@@ -212,7 +218,7 @@ enum PipelineCommand {
             }
             for failure in failures { print("✗ --warm: \(failure)") }
             if !failures.isEmpty {
-                print("  the sentence gate would be skipped, and the run would not say so")
+                print("  a stage would be skipped, and the run would not say so")
                 return 1
             }
         }

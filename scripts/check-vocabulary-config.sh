@@ -65,6 +65,19 @@ wants() {
   fi
 }
 
+# same <name> <got> <want> — the two have to be equal.
+same() {
+  total=$((total + 1))
+  if [ "$2" = "$3" ]; then
+    pass=$((pass + 1))
+    printf '  ✓ %s\n' "$1"
+  else
+    failed="$failed
+      $1"
+    printf '  ✗ %s\n      want  %s\n      got   %s\n' "$1" "$3" "$2"
+  fi
+}
+
 # rejects <name> <text> <substring> — and the substring has to be absent.
 rejects() {
   total=$((total + 1))
@@ -377,6 +390,235 @@ got="$(say 'terms:
       - heard: Versal')"
 wants "an unknown kind is named"         "$got" "Vercel: \`kind: brand\`"
 wants "and says what it should be"       "$got" "person, place, organization, word"
+
+# --- the definition ---------------------------------------------------------
+# Read by the term judge's v2 prompt. A definition that is not one line of
+# text is ignored with a notice; the term and the rest of the file still load.
+got="$(say 'terms:
+  Vercel: {definition: hosting platform for web apps}
+  Zod:')"
+wants "a definition is counted"          "$got" "2 terms in vocabulary.yaml"
+wants "as one with a definition"         "$got" ", 1 with a definition"
+rejects "and says nothing else"          "$got" "\`definition:\`"
+
+got="$(say 'terms:
+  Vercel:
+    definition: [hosting, platform]
+  Neon:
+    definition: {kind: database}
+  Kaelin: {definition: "person — data scientist"}
+  Zod:')"
+wants "a list, a map or a dash does not stop the file" "$got" "4 terms in vocabulary.yaml"
+wants "each one is named"                "$got" "\`definition:\` on Kaelin, Neon, Vercel"
+rejects "and none is counted"            "$got" "with a definition"
+
+# --- expected spellings ------------------------------------------------------
+# `expect:` lists what the recogniser is expected to write for a term, for every
+# language or by language. Each opens a place for the term judge. A spelling of
+# one letter, of small words only, that is the term itself, another listed
+# term, or expected for two terms is refused and named. A bad shape is named
+# and the file still loads.
+got="$(say 'terms:
+  Gin:
+    expect: {en: [jin], fr: [est, est-ce, djinn]}
+  Claude Code:
+    expect: [clawed code, Claude code, claude]
+  Claude:
+  Vite: {expect: [v, veet]}
+  Vue: {expect: [veet]}
+  Bun: {expect: 3}
+  Glint:
+  Glasgow: {expect: [glints, "and, then", glazgo]}
+  Ollama: {expect: {eng: [olama]}}
+  Jinny: {expect: ["jin!"]}')"
+wants "a bad expect: does not stop the file" "$got" "10 terms in vocabulary.yaml"
+wants "the kept spellings are counted"   "$got" ", 3 expected spelling(s)"
+wants "a spelling that matches another term is refused" "$got" "Glasgow/glints (the spelling of Glint)"
+wants "edge punctuation does not hide a small word" "$got" "Glasgow/and, then (only small words)"
+wants "a language the app does not dictate in is named" "$got" "Ollama/olama (eng is not a language the app dictates in)"
+wants "a hyphen does not hide a small word" "$got" "Gin/est-ce (only small words)"
+wants "nor does edge punctuation hide a clash" "$got" "Jinny/jin! (also expected for Gin)"
+wants "a small word is refused"          "$got" "Gin/est (only small words)"
+wants "a letter is refused"              "$got" "Vite/v (one letter)"
+wants "the term itself is refused"       "$got" "Claude Code/Claude code (the term itself)"
+wants "another term is refused"          "$got" "Claude Code/claude (the spelling of Claude)"
+wants "a shared spelling is refused"     "$got" "Vite/veet (also expected for Vue)"
+wants "on both terms"                    "$got" "Vue/veet (also expected for Vite)"
+wants "a bad shape is named"             "$got" "\`expect:\` on Bun is not a list"
+
+got="$(say 'terms:
+  Zod:')"
+rejects "no expect: says nothing"        "$got" "expect"
+
+# --- also a word --------------------------------------------------------------
+# `also_a_word:` says what the term means as an ordinary word, by language. It
+# is loaded and checked, and nothing reads it yet. A bad entry is named and the
+# term still loads.
+got="$(say 'terms:
+  Stripe:
+    also_a_word: {en: a long narrow band of colour}
+  Python:
+    also_a_word: {en: large snake, fr: grand serpent}
+  Swift: {also_a_word: {eng: fast}}
+  Rust: {also_a_word: [red coating]}
+  Go: {also_a_word: {en: ""}}
+  Zod:')"
+wants "a bad also_a_word: does not stop the file" "$got" "6 terms in vocabulary.yaml"
+wants "the terms with one are counted"   "$got" ", 2 also a word"
+wants "a language the app does not dictate in is named" "$got" "Swift (eng is not a language the app dictates in)"
+wants "a bad shape is named"             "$got" "Rust (not a map from a language to one line of text)"
+wants "an empty gloss is named"          "$got" "Go (en is not one line of text)"
+
+got="$(say 'terms:
+  Zod:')"
+rejects "no also_a_word: says nothing"   "$got" "also"
+
+# --- the developer pack -------------------------------------------------------
+# built-in/vocabulary/developer.yaml loads whole, every term with a
+# definition, and nothing refused.
+pack="$ROOT/built-in/vocabulary/developer.yaml"
+n="$(grep -cE '^  [^ #]' "$pack")"
+got="$(say "$(cat "$pack")")"
+wants "every pack term loads"            "$got" "$n terms in vocabulary.yaml"
+wants "each with a definition"           "$got" ", $n with a definition"
+rejects "with no expect: refused"        "$got" "\`expect:\`"
+rejects "no definition: refused"         "$got" "\`definition:\`"
+rejects "and no also_a_word: refused"    "$got" "\`also_a_word:\`"
+
+# Without the judge an expected spelling opens a place and writes nothing.
+cat > "$WORK/expected.yaml" <<'YAML'
+languages: [en]
+vocabulary:
+  terms:
+    Gin:
+      expect: [jin]
+pipeline:
+  - {stage: vocabulary, term_judge: false, by_sound: false}
+YAML
+out="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --pipeline "$WORK/expected.yaml" "pour me a jin and tonic" \
+  --app "" --quiet --vars 2>/dev/null)"
+same "no judge: the text is kept"       "$(printf '%s\n' "$out" | tail -1)" "pour me a jin and tonic"
+wants "and its place opens"             "$out" "vocabulary.slots = 1"
+wants "and nothing is written"           "$out" 'vocabulary.changes = ""'
+
+# --- packs: read beside vocabulary.yaml, as if copied in --------------------
+# A pack term with an entry of yours is one term: your keys win, the pack fills
+# the rest, renderings are joined. So the counts match the same terms copied in.
+cat > "$WORK/pack.yaml" <<'YAML'
+terms:
+  Zod:
+    definition: schema library for TypeScript
+    expect: [zodd]
+  Hono:
+    definition: web framework for the edge
+    pronunciations: [{heard: hono}]
+YAML
+own='terms:
+  zod:
+    pronunciations:
+      - heard: sod
+  Hono:
+    pronunciations:
+      - heard: honor
+  Mirza:'
+empty='terms:
+  Hono:
+    pronunciations:'
+copied='terms:
+  zod:
+    definition: schema library for TypeScript
+    expect: [zodd]
+    pronunciations:
+      - heard: sod
+  Hono:
+    definition: web framework for the edge
+    pronunciations:
+      - heard: honor
+      - heard: hono
+  Mirza:'
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: ["%s", developer-typo]\n' \
+  "$WORK/pack.yaml" > "$WORK/config.yaml"
+got="$(say "$own")"
+wants "a pack's terms are counted with yours" "$got" "3 terms in vocabulary.yaml and 1 pack, 3 matched by sound, 3 by rule, 2 with a definition, 1 expected spelling(s)"
+wants "the pack says what it brought"        "$got" "pack $WORK/pack.yaml: 2 terms, 2 of them also in vocabulary.yaml"
+got="$(say "$empty")"
+wants "an empty key of yours takes the pack's" "$got" "2 terms in vocabulary.yaml and 1 pack, 2 matched by sound, 1 by rule"
+printf '%s\n' "$own" > "$WORK/vocabulary.yaml"
+got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>/dev/null | grep '✗')"
+rejects "a pack that loads is no problem"     "$got" "pack.yaml"
+got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>/dev/null)"
+wants "an unknown pack name is a problem"     "$got" "✗ transcription.vocabulary.packs: \`developer-typo\` is not loaded: not a built-in pack (have: developer"
+printf 'transcription:\n  languages: [en]\n' > "$WORK/config.yaml"
+got="$(say "$copied")"
+wants "the same terms copied in count the same" "$got" "3 terms in vocabulary.yaml, 3 matched by sound, 3 by rule, 2 with a definition, 1 expected spelling(s)"
+
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: [developer]\n' > "$WORK/config.yaml"
+got="$(say 'terms: {}')"
+wants "the built-in pack loads by name"      "$got" "546 terms in vocabulary.yaml and 1 pack"
+wants "with its definitions"                 "$got" "546 with a definition"
+got="$(say 'terms:
+  Mirza: &colleague
+    definition: a colleague
+  Tasmeen: *colleague')"
+wants "an alias still reads under a pack"    "$got" "548 terms in vocabulary.yaml and 1 pack, 548 matched by sound, 0 by rule, 548 with a definition"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: ["%s"]\n' "$WORK/missing.yaml" > "$WORK/config.yaml"
+got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>/dev/null)"
+wants "a missing pack file is a problem"     "$got" "missing.yaml could not be read"
+printf 'terms:\n  Zod:\n  Zod:\n' > "$WORK/broken.yaml"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: ["%s"]\n' "$WORK/broken.yaml" > "$WORK/config.yaml"
+got="$(say 'terms:
+  Mirza:')"
+wants "a pack that does not parse leaves yours" "$got" "1 terms in vocabulary.yaml,"
+got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --check-config 2>/dev/null)"
+wants "and is a problem"                       "$got" "broken.yaml\` is not loaded"
+printf 'transcription:\n  languages: [en]\n' > "$WORK/config.yaml"
+
+# --- topk_places scores your terms only ---------------------------------------
+# A term only the built-in pack lists is never scored. A pack term you also list
+# is, and so is a term from a pack listed by path.
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    topk_places: true\n    packs: [developer, "%s"]\n' \
+  "$WORK/pack.yaml" > "$WORK/config.yaml"
+got="$(say 'terms:
+  Mirza:
+  Vercel:
+    definition: a colleague')"
+same "top-64 places score your terms, never a built-in-only one" "$(printf '%s\n' "$got" | grep top-64)" "top-64 places score 4 term(s) of yours: Hono, Mirza, Vercel, Zod"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    topk_places: true\n    packs: [developer]\n' > "$WORK/config.yaml"
+got="$(say 'terms: {}')"
+same "the built-in pack alone gives no term to score" "$(printf '%s\n' "$got" | grep top-64)" "top-64 places score 0 term(s) of yours"
+got="$(say 'terms:
+  Mirza:
+  Claude:
+    floor: off')"
+same "a term with floor: off is never scored" "$(printf '%s\n' "$got" | grep top-64)" "top-64 places score 1 term(s) of yours: Mirza"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    packs: [developer]\n' > "$WORK/config.yaml"
+got="$(say 'terms:
+  Mirza:')"
+same "on by default"                         "$(printf '%s\n' "$got" | grep top-64)" "top-64 places score 1 term(s) of yours: Mirza"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    topk_places: false\n    packs: [developer]\n' > "$WORK/config.yaml"
+got="$(say 'terms:
+  Mirza:')"
+rejects "off when written false"             "$got" "top-64"
+printf 'transcription:\n  languages: [en]\n  vocabulary:\n    topk_places: false\n    packs: [developer]\n  pipeline:\n    - {stage: vocabulary, topk_places: true}\n' > "$WORK/config.yaml"
+got="$(say 'terms:
+  Mirza:')"
+same "a vocabulary step written true wins"   "$(printf '%s\n' "$got" | grep top-64)" "top-64 places score 1 term(s) of yours: Mirza"
+printf 'transcription:\n  languages: [en]\n' > "$WORK/config.yaml"
+
+# The pack's `expect:` opens a place under your entry's renderings.
+cat > "$WORK/packed.yaml" <<YAML
+languages: [en]
+packs: ["$WORK/pack.yaml"]
+vocabulary:
+  terms:
+    zod:
+      pronunciations: [{heard: sod}]
+pipeline:
+  - {stage: vocabulary, term_judge: false, by_sound: false, near_misses: false}
+YAML
+out="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --pipeline "$WORK/packed.yaml" "a zodd schema" \
+  --app "" --quiet --vars 2>/dev/null)"
+wants "a fixture's packs open the pack's expected place" "$out" "vocabulary.slots = 1"
 
 printf '\n  %d/%d\n' "$pass" "$total"
 if [ -n "$failed" ]; then

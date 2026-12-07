@@ -19,7 +19,7 @@
 # reads a boundary the same way the measurement did; without it the counts
 # describe some other pipeline.
 #
-# Not in `make test` and not in CI: it needs the 320 MB model, which CI has no
+# Not in `make test` and not in CI: it needs the 935 MB model, which CI has no
 # business downloading. Run it by hand after touching `ReadingsField` or the
 # transform. Nothing is downloaded here either.
 #

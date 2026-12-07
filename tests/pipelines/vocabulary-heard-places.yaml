@@ -1,0 +1,32 @@
+# A learned spelling opens a place for the term judge. It does not write.
+#
+# `Claude` was learned as "cloud". When the judge can answer, "cloud" is
+# written at or above `term_judge_taught_write` and kept below
+# `term_judge_leave`. Between the two it stays "cloud" and `--vars` shows
+# `ask`; in the app, the pill asks. Needs the sentence model and a
+# v2 adapter, so this fixture is not in `make test`. By hand, with a scratch
+# config:
+#
+#   PARROTFLOW_CONFIG_DIR=$(mktemp -d) .build/release/ParrotFlow \
+#     --pipeline tests/pipelines/vocabulary-heard-places.yaml \
+#     "I asked cloud to refactor the parser" --judge-adapter "$HOME/path/to/v2-adapter" \
+#     --vars --quiet
+#
+# Replace the path with a folder holding a v2 adapter.
+#
+# "the cloud bill went up" keeps "cloud". With no adapter that answers v2,
+# both sentences get `Claude`, as before.
+#
+# "cloud wrote most of the tests" scores 0.0759 with the v2.1 adapter. Here it
+# writes `Claude`. vocabulary-heard-places-expect.yaml opens the same place
+# from an `expect:` spelling: the same prompt, the same P(yes), and it asks.
+#
+languages: [en]
+vocabulary:
+  terms:
+    Claude:
+      definition: Anthropic's AI assistant
+      pronunciations:
+        - heard: cloud
+pipeline:
+  - stage: vocabulary

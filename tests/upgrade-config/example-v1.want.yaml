@@ -9,7 +9,7 @@
 
 # Which upgrade this file was written for. The app upgrades an older file at
 # launch and keeps the old one beside it; `--upgrade-config` shows the change.
-version: 5
+version: 6
 
 hotkey:
   # A bare modifier (right_option, right_command, right_control, fn, ...) or
@@ -112,6 +112,10 @@ transcription:
     - transform: fillers
     - transform: fillers_fr
       when: language == "fr"
+    # AI model names with their version and size: "Quinn 3.52 billion" ->
+    # Qwen 3.5 2B. Above the number stages, which merge a version and a size
+    # said together.
+    - transform: model_names
     # Dates, times and numbers as digits: "March third" -> March 3, "at ten
     # fifteen" -> at 10:15, "two hundred forty-three" -> 243. Dates first, or
     # numbers eats its words. French ships too, see docs/pipelines.md.
@@ -265,6 +269,14 @@ transforms:
     description: spoken PR and issue numbers as links
     command: built-in/github_refs/github_refs.py https://github.com/OWNER/REPO
     tests: { path: built-in/github_refs/cases.yaml }
+
+  # "Gemma two nine B" -> Gemma 2 9B, "GPT OS 120B" -> gpt-oss 120b. Reads
+  # only the numbers right after a model name in the script's list, and
+  # leaves them alone when no known version or size fits.
+  - name: model_names
+    description: AI model names with their version and size
+    command: built-in/model_names/model_names.py
+    tests: { path: built-in/model_names/cases.yaml }
 
   # "at ten fifteen" -> at 10:15, "March third" -> March 3. One script per
   # language. `tests:` is what sends --eval to the right case file.

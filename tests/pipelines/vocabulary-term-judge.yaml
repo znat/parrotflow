@@ -1,0 +1,29 @@
+# The term judge on invented terms, the vocab26 set of term-skill-pilot.
+#
+# Each `heard:` opens a place and the judge decides it. Needs the sentence model and the adapter, so this fixture
+# is not in `make test`. By hand, with a scratch config:
+#
+#   PARROTFLOW_CONFIG_DIR=$(mktemp -d) PARROTFLOW_JUDGE_DUMP=1 \
+#     .build/release/ParrotFlow --pipeline tests/pipelines/vocabulary-term-judge.yaml \
+#     "the client asked for a new invoice" --vars --quiet
+#
+# `vocabulary.term_judge` carries P(yes) and the verdict. The dumped prompts
+# score the same under --judge-check.
+#
+languages: [en]
+vocabulary:
+  terms:
+    Zod: {heard: [sod]}
+    Bun: {heard: [bun]}
+    Linear: {heard: [linear]}
+    Jest: {heard: [just]}
+    Paddle: {heard: [paddle]}
+    Cline: {heard: [client]}
+    Resend: {heard: [re send]}
+    Drizzle: {heard: [drizzle]}
+    PostHog: {heard: [post hog]}
+    Qwen: {heard: [quinn]}
+    Rust: {heard: [rust]}
+    in Notion: {heard: [in ocean]}
+pipeline:
+  - {stage: vocabulary, term_judge: true}

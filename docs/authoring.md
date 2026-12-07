@@ -558,7 +558,7 @@ tags.
 `readings: true` beside `returns: json` adds the scores a sentence boundary
 is decided by. The `sentence_repair` transform reads them. Each boundary is
 read three ways by
-`Qwen3-0.6B-Base`: with the mark the transcriber wrote, with a comma, and with
+`Qwen3-1.7B-Base`: with the mark the transcriber wrote, with a comma, and with
 nothing at all.
 
 ```json
@@ -575,14 +575,17 @@ nothing at all.
 That is `You should see a parrot. At the top right of your screen.`: the
 period after `parrot` is read as a pause, not a sentence end.
 
-- **Which boundaries.** A sentence mark followed by a capital: `word. Capital`
-  and `word? Capital`. A mark inside a run of marks (an ellipsis), a mark after
-  a single letter (`J. Smith`) or after anything but a letter or a digit, and a
-  word in `lists.abbreviations` are not boundaries. A doubled full stop `..` is
-  read as one. `word. lowercase` and a capital with no mark in front of it are
-  not read.
+- **Which boundaries.** A sentence mark followed by a capital or a number:
+  `word. Capital`, `word? Capital`, `word? 25`. These are not boundaries: a
+  mark inside a run of marks (an ellipsis); a full stop after a lone capital
+  (`J. Smith`) or after a letter that follows a full stop (`e.g.`, `U.S.`); a
+  mark after a lone digit or after anything but a letter or a digit; a mark
+  before a list number (`2.`, `2)`); a word in `lists.abbreviations`. A lone
+  lowercase letter (`a.`, `à.`) and any lone letter before `?` (`can I?`) are
+  boundaries. A doubled full stop `..` is read as one. `word. lowercase` and a
+  capital with no mark in front of it are not read.
 - **`at`** is the character offset of the mark in `text`, and **`word_at`**
-  that of the capital after it, in the units of `tokens` and `parse`. For a
+  that of the capital or number after it, in the units of `tokens` and `parse`. For a
   doubled full stop `at` is its first stop.
 - **`mark`** is the mark written there.
 - **`means`** holds, per reading, the log-probability of the text after the
@@ -593,6 +596,13 @@ period after `parrot` is read as a pause, not a sentence end.
 - **`winner`** is the reading with the highest mean, with an exact tie going
   to the first in key order above. `sentence_repair` removes the mark when
   `join` wins, and leaves it otherwise.
+- **`attaches_across`** is true when the last word before the mark hangs off
+  a word after it and is not a `reparandum`, in a syrinx parse of the text
+  with every boundary's mark taken out and the next word lowercased. "the
+  speaker just. Spelled out" is one: `just` hangs off `spelled`.
+  `sentence_repair` drops the comma reading there, so the best of the others
+  wins. The key is absent when that parse is missing. A parse of the text as
+  cut misses most of these.
 - **`language`** is the scope's language. Readings are made in English and
   French only.
 
@@ -601,7 +611,7 @@ be read, and then **`missing`** says why: the language is not English or
 French, the model is not in memory yet, or a boundary could not be read. Never
 partial. The log says the same, and the transcript goes through either way.
 
-Nothing here waits for the model. It is a 320 MB model, fetched and loaded in
+Nothing here waits for the model. It is a 935 MB model, fetched and loaded in
 the background when a transform asks for the readings or `context_spelling` is
 on. The readings are of the text the step is handed, after the steps above it.
 `built-in/transforms/sentence_repair/sentence_repair.py` reads them, with the

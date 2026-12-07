@@ -124,30 +124,20 @@ enum CheckConfigCommand {
             // about the order and not about a setting any more.
             let pipeline = Pipeline.resolved(config: config)
             let vocabularySteps = pipeline.steps.filter { $0.stage == .vocabulary }
-            // The floor is not the same in two languages, so it is printed per
-            // language rather than once.
             emit("  · languages         \(transcription.languages.joined(separator: ", "))")
             // One line per `vocabulary` step, whether there is one or five. A
             // pipeline may hold several — one per app is the reason these
-            // options live on the step — and each names its own floor and its
-            // own gates, so there is no step whose numbers can stand for the
-            // rest. Silent when the pipeline holds none, which is also what
-            // says nothing is downloaded for them: the switches on these lines
-            // are the ones that decide whether each model is fetched.
+            // options live on the step — so there is no step whose numbers
+            // can stand for the rest.
             let width = vocabularySteps.map { described($0).count }.max() ?? 0
             for step in vocabularySteps {
-                let floors = transcription.languages.map { language in
-                    let floor = transcription.slotFloor(for: language, on: step)
-                    return "\(language) \(String(format: "%.2f", floor))"
-                }.joined(separator: "  ")
                 let name = described(step)
                     .padding(toLength: width, withPad: " ", startingAt: 0)
-                emit("      \(name)  slot floor \(floors)"
-                    + "  \(gates(of: step, config: config))")
-            }
-            if !vocabularySteps.isEmpty, !config.gatesSentence {
-                emit("      the sentence tests are off —"
-                    + " `transcription.vocabulary.gate_sentence: false`")
+                emit("      \(name)  \(judge(of: step))")
+                if step.vocabulary.isOn(\.termJudge), let refused = refusedAdapter(of: step) {
+                    emit("  ✗ term_judge_adapter: \(refused); every place is left as it stands")
+                    ok = false
+                }
             }
             // An empty pipeline is a choice, not a blank: printing nothing
             // there reads as a display fault rather than as the answer to "why
@@ -547,17 +537,46 @@ enum CheckConfigCommand {
         return out
     }
 
-    /// Which of the two tests that read the sentence this step will run.
-    ///
-    /// The slot half is not gated by `gate_sentence:`, because the slot is also
-    /// read by the lexical gate, which that key has never touched.
-    private static func gates(of step: Pipeline.Step, config: Config) -> String {
-        let slot = step.vocabulary.isOn(\.slotGate)
-        let portrait = step.vocabulary.isOn(\.portrait) && config.gatesSentence
-        // Named only when it is off. On is the default and the line is long
-        // already.
-        let lowercase = step.vocabulary.isOn(\.lowercaseRefused) ? "" : "  (lowercase refused off)"
-        return "slot \(slot ? "on" : "off"), portrait \(portrait ? "on" : "off")\(lowercase)"
+    /// How the term judge decides this step's places.
+    private static func judge(of step: Pipeline.Step) -> String {
+        guard step.vocabulary.isOn(\.termJudge) else {
+            return "term judge off — every place keeps what is already there"
+        }
+        let cut = step.vocabulary.judgeCutoffs
+        let format = step.vocabulary.prompt
+        var what = String(format: "write at %.2f", cut.write)
+        if cut.taughtWrite != cut.write { what += String(format: " (%.2f at a learned spelling)", cut.taughtWrite) }
+        what += String(format: ", leave below %.2f", cut.leave) + ", prompt \(format.rawValue)"
+        if format == .v2, step.vocabulary.isOn(\.judgeRivals) {
+            what += ", rivals on"
+        } else if step.vocabulary.judgeRivals == true {
+            what += ", rivals ignored without v2"
+        }
+        if format == .v2, step.vocabulary.isOn(\.judgeClauseCut) {
+            what += ", clause cut on"
+        } else if step.vocabulary.judgeClauseCut == true {
+            what += ", clause cut ignored without v2"
+        }
+        if step.vocabulary.isOn(\.judgeMemory) { what += ", memory on" }
+        if step.vocabulary.isOn(\.judgeOrdinaryLeave) { what += ", ordinary leave on" }
+        if let folder = step.vocabulary.judgeAdapter {
+            what += ", adapter \(folder)"
+        } else if format != SentenceReadings.judgeFormat {
+            what += "; the downloaded adapter is \(SentenceReadings.judgeFormat.rawValue),"
+                + " so every place is left as it stands"
+        }
+        return "term judge on (\(what))"
+    }
+
+    /// Why the step's local adapter would be refused at load, if it would be.
+    private static func refusedAdapter(of step: Pipeline.Step) -> String? {
+        guard let folder = step.vocabulary.judgeAdapter, #available(macOS 14, *) else { return nil }
+        do {
+            try SentenceReadings.checkJudgeBase(at: URL(fileURLWithPath: folder, isDirectory: true))
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     static func describe(_ error: Error) -> String {

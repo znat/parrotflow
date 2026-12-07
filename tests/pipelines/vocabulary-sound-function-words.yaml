@@ -1,0 +1,26 @@
+# A function word heard where a short term sounds alike.
+#
+# At `sound_below: 0.60` "Hey" sounds like `Ray`, "But" like `Bun` and "Okay"
+# like `Okun`, at 0.60 to 0.67. Each opens a place, and the term judge decides
+# it like any other. "Go is fast." opens nothing, because the heard word is the
+# term.
+#
+# `Will` is listed and sounds like `Wil`. With `term_judge_rivals: true` a heard
+# "Will" opens a place between the two.
+#
+# `term_judge: false`, so check-sound reads the places and not the judge's
+# verdicts. Run by scripts/check-sound.sh, because the places come from the
+# sound path.
+#
+languages: [en]
+vocabulary:
+  sound_below: 0.60
+  terms:
+    Go: {definition: programming language by Google}
+    Ray: {definition: person, our data engineer}
+    Bun: {definition: JavaScript runtime}
+    Okun: {definition: person, our designer}
+    Will: {definition: person, our product manager}
+    Wil: {definition: person, our support lead}
+pipeline:
+  - {stage: vocabulary, term_judge: false, term_judge_prompt: v2, term_judge_rivals: true}

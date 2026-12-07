@@ -1,0 +1,17 @@
+# Invented. Numbers alone, no dates: model_names goes above numbers_en, and
+# its definition at the end of transforms:.
+version: 5
+transcription:
+  pipeline:
+    - transform: sentence_repair
+    - transform: numbers_en
+
+transforms:
+  - name: sentence_repair
+    description: repair sentence boundaries a pause cut
+    command: built-in/sentence_repair/sentence_repair.py
+
+  - name: numbers_en
+    description: spoken numbers as digits
+    command: built-in/numbers/en.py
+    tests: { path: built-in/numbers/cases-en.yaml }

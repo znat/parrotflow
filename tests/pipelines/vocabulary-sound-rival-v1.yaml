@@ -1,0 +1,11 @@
+# `vocabulary-sound-rival.yaml` under the v1 prompt. v1 skips a group place,
+# so `term_judge_rivals` is ignored and no place opens.
+#
+languages: [en]
+vocabulary:
+  terms:
+    Grok: {definition: xAI's chatbot model}
+    Groq: {definition: fast AI inference provider}
+    Kubernetes:
+pipeline:
+  - {stage: vocabulary, term_judge_prompt: v1, term_judge_rivals: true}
