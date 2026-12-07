@@ -53,7 +53,7 @@ jobs:
     # and that slice does not compile — see scripts/build-app.sh. The label is
     # in beta; the arm64 check below is what says it still does its job.
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 35
 
     steps:
       - uses: actions/checkout@v4
