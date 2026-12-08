@@ -1153,8 +1153,9 @@ condition reads it as `code_identifiers.protected.contains("max_retries")`.
 
 Two stages publish it today.
 
-- `model_names` publishes the names it wrote, such as `gpt-oss 120b`. Without
-  it, `join` writes `Gpt-oss` at the start of a sentence.
+- `model_names` publishes every name it recognised, such as `gpt-oss 120b`,
+  even one that came in already spelled right. Without it, `join` writes
+  `Gpt-oss` at the start of a sentence.
 - A `replace:` table publishes what its rules put in, as does the `vocabulary`
   stage. A table has no code of its own, so `Replacements.exact` publishes on
   its behalf. The value is the **template expanded**: `dotted` writes `$1.` and
