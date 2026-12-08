@@ -1,0 +1,12 @@
+# Invented. A bracket in the comment after `pipeline:`, and a join definition
+# that is commented out. Neither counts.
+version: 6
+transcription:
+  pipeline:  # [the order matters]
+    - transform: sentence_repair
+
+transforms:
+  - name: sentence_repair
+    command: built-in/sentence_repair/sentence_repair.py
+  # - name: join
+  #   command: join.py

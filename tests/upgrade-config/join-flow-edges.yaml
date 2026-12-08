@@ -1,0 +1,8 @@
+# Invented. One-line lists: a trailing comma, a comment that names input, and
+# a one-line transforms list. Both steps go in, and the definition joins the
+# list.
+version: 6
+transcription:
+  pipeline: [{transform: sentence_repair},]  # add input later
+
+transforms: [{name: sentence_repair, command: built-in/sentence_repair/sentence_repair.py}]

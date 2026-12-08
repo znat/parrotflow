@@ -796,7 +796,9 @@ pipeline:
 ```
 
 The default pipeline runs it last, with `- input` right above it. A config
-from before version 7 gets both at launch. It has no `description:`, so the
+from before version 7 gets both at launch, unless its pipeline is empty or
+missing, or already names `join`. See
+[the version table](configuration.md#version-and-the-upgrade-at-launch). It has no `description:`, so the
 activation phrase cannot reach it: outside the pipeline there is no field to
 read.
 

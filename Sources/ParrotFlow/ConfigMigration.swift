@@ -940,15 +940,16 @@ enum ConfigMigration {
     static func listingJoin(in lines: [String], pipeline at: Int) -> [String]? {
         let listed = #"(?:transform|prompt):\s*["']?join["']?\s*(?:[,}#]|$)"#
         var out = lines
-        if lines[at].contains("[") {
-            guard lines[at].wholeMatch(of: #/^\s*pipeline:\s*\[\s*\]\s*(#.*)?$/#) == nil,
-                  let close = lines[at].range(of: #"\]\s*(#.*)?$"#, options: .regularExpression)
-            else { return nil }
-            if lines[at].range(of: listed, options: .regularExpression) != nil { return out }
+        let value = uncommented(lines[at])
+        if value.contains("[") {
+            guard value.wholeMatch(of: #/^\s*pipeline:\s*\[\s*\]\s*$/#) == nil else { return nil }
+            if value.range(of: listed, options: .regularExpression) != nil { return out }
             let input = #"(?:[\[,]\s*["']?input["']?\s*[,\]])|(?:[{,]\s*stage:\s*["']?input["']?\s*[,}])"#
-            let hasInput = lines[at].range(of: input, options: .regularExpression) != nil
-            out[at].insert(contentsOf: (hasInput ? "" : ", input") + ", {transform: join, when: input.ok}",
-                           at: close.lowerBound)
+            let hasInput = value.range(of: input, options: .regularExpression) != nil
+            guard let added = appendingFlowItem(
+                (hasInput ? "" : "input, ") + "{transform: join, when: input.ok}", to: lines[at])
+            else { return nil }
+            out[at] = added
             return out
         }
         let found = items(under: at, in: lines)
@@ -966,6 +967,24 @@ enum ConfigMigration {
         return out
     }
 
+    /// The line without a trailing `# comment`.
+    static func uncommented(_ line: String) -> String {
+        line.replacing(#/(^|\s)#.*$/#, with: "")
+    }
+
+    /// `key: [a, b]  # note` -> `key: [a, b, item]  # note`. Nil when the
+    /// line does not close its own `[`.
+    static func appendingFlowItem(_ item: String, to line: String) -> String? {
+        let value = uncommented(line)
+        guard let close = value.range(of: #"\]\s*$"#, options: .regularExpression) else { return nil }
+        let head = value[..<close.lowerBound].trimmingCharacters(in: .whitespaces)
+        let separator = head.hasSuffix("[") ? "" : head.hasSuffix(",") ? " " : ", "
+        let at = line.index(line.startIndex, offsetBy: value.distance(from: value.startIndex, to: close.lowerBound))
+        var out = line
+        out.insert(contentsOf: separator + item, at: at)
+        return out
+    }
+
     /// Below the `disfluency` definition when another follows it, else at the
     /// end of `transforms:`.
     static func definingJoin(in lines: [String]) -> [String] {
@@ -973,15 +992,20 @@ enum ConfigMigration {
             return appending(["transforms:"] + joinDefinition.map { "  " + $0 }, to: lines)
         }
         let span = body(of: at, in: lines)
-        let named = #"(?:^|[\s{,-])name:\s*["']?join["']?\s*(?:[,}#]|$)"#
-        if span.contains(where: { lines[$0].range(of: named, options: [.regularExpression, .caseInsensitive]) != nil }) {
+        let named = #"(?:^|[\s{,-])name:\s*["']?join["']?\s*(?:[,}]|$)"#
+        if (at..<span.upperBound).contains(where: {
+            uncommented(lines[$0]).range(of: named, options: [.regularExpression, .caseInsensitive]) != nil
+        }) {
             return lines
         }
         var out = lines
         guard let depth = span.first(where: { isContent(lines[$0]) }).map({ indent(lines[$0]) }) else {
-            guard lines[at].wholeMatch(of: #/^transforms:\s*(\[\s*\])?\s*(#.*)?$/#) != nil else { return lines }
-            out[at] = "transforms:"
-            out.insert(contentsOf: joinDefinition.map { "  " + $0 }, at: at + 1)
+            if uncommented(lines[at]).wholeMatch(of: #/^transforms:\s*(\[\s*\])?\s*/#) != nil {
+                out[at] = "transforms:"
+                out.insert(contentsOf: joinDefinition.map { "  " + $0 }, at: at + 1)
+            } else if let added = appendingFlowItem("{name: join, command: built-in/join/join.py}", to: lines[at]) {
+                out[at] = added
+            }
             return out
         }
         let pad = String(repeating: " ", count: depth)
