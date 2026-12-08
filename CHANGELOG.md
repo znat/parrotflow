@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.21.0](https://github.com/znat/parrotflow/compare/v0.20.0...v0.21.0) (2026-12-08)
+
+
+### Features
+
+* one sentence model decides vocabulary, sentence boundaries and context spelling ([#452](https://github.com/znat/parrotflow/issues/452)) ([32cfada](https://github.com/znat/parrotflow/commit/32cfada9c389d5e02d56b3681b1535ea644b4822))
+
+
+### Fixes
+
+* a model name already spelled right keeps its lowercase at a sentence start ([#454](https://github.com/znat/parrotflow/issues/454)) ([5154290](https://github.com/znat/parrotflow/commit/5154290a4f952c5ef93d0b1f9d124d7e1f89bd36))
+* dictation fits the text already in the field again ([#453](https://github.com/znat/parrotflow/issues/453)) ([d0fdf0c](https://github.com/znat/parrotflow/commit/d0fdf0ca6ce5e73adc919b0484b88bde572be080))
+* the pill opens at the input line in Ghostty panes with history ([#450](https://github.com/znat/parrotflow/issues/450)) ([7e174e5](https://github.com/znat/parrotflow/commit/7e174e51bf25aee5d0322acf13666038c42416dc))
+
 ## [0.20.0](https://github.com/znat/parrotflow/compare/v0.19.0...v0.20.0) (2026-11-11)
 
 ### Highlights
