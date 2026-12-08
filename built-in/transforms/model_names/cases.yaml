@@ -8,6 +8,7 @@
 # Invented sentences.
 #
 # `expect`: what must come out. No `expect` means "comes back byte for byte".
+# `protected`: the names it must publish for `join`, joined on "; ".
 
 transform: model_names
 
@@ -27,7 +28,8 @@ cases:
   - { probe: words, input: "Ministral eight B is fast enough.", expect: "Ministral 8B is fast enough." }
   - { probe: words, input: "Qwen three fourteen B is not in the list but the words are clear.", expect: "Qwen 3 14B is not in the list but the words are clear." }
   - { probe: words, input: "We tried Gemini two point five Pro on it.", expect: "We tried Gemini 2.5 Pro on it." }
-  - { probe: name, input: "GPT OS 120B runs on one GPU.", expect: "gpt-oss 120b runs on one GPU." }
+  - { probe: name, input: "GPT OS 120B runs on one GPU.", expect: "gpt-oss 120b runs on one GPU.", protected: "gpt-oss 120b" }
+  - { probe: name, input: "We compared gpt-oss 120b with Qwen 2.532B.", expect: "We compared gpt-oss 120b with Qwen 2.5 32B.", protected: "gpt-oss 120b; Qwen 2.5 32B" }
   - { probe: name, input: "Claudopus 5.5 wrote the plan.", expect: "Claude Opus 5.5 wrote the plan." }
   - { probe: name, input: "I moved the agent to Cloud Sonnet 4.5 yesterday.", expect: "I moved the agent to Claude Sonnet 4.5 yesterday." }
   - { probe: name, input: "We are testing GROK 4 on the evals.", expect: "We are testing Grok 4 on the evals." }
@@ -39,7 +41,7 @@ cases:
   - { probe: french, input: "Ministral 3 milliards pour le téléphone.", expect: "Ministral 3B pour le téléphone." }
   - { probe: french, input: "Il a lancé Mistral Small trois virgule deux.", expect: "Il a lancé Mistral Small 3.2." }
 
-  - { probe: keep, input: "I have 3.5 days left on this." }
+  - { probe: keep, input: "I have 3.5 days left on this.", protected: "" }
   - { probe: keep, input: "We have two billion users now." }
   - { probe: keep, input: "I talked to Quinn three days ago." }
   - { probe: keep, input: "Give Quinn 2.5 days to finish." }
@@ -48,7 +50,8 @@ cases:
   - { probe: keep, input: "The cloud 4 migration is done." }
   - { probe: keep, input: "Gemma 31 days is a typo here." }
   - { probe: keep, input: "GPT OS 30B is not a model I know." }
-  - { probe: keep, input: "Llama 3.1 8B is already right." }
+  - { probe: keep, input: "Llama 3.1 8B is already right.", protected: "Llama 3.1 8B" }
+  - { probe: keep, input: "gpt-oss 120b is fast.", protected: "gpt-oss 120b" }
   - { probe: keep, input: "The queen 2 was a ship." }
   - { probe: keep, input: "On a perdu deux milliards d'euros." }
   - { probe: keep, input: "Qwen3-Coder wrote the patch." }

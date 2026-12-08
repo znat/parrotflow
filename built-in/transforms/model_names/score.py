@@ -33,9 +33,12 @@ def main() -> None:
     changed = kept = 0
     for case in cases:
         want = case.get("expect", case["input"])
-        got = rewrite(case["input"])[0]
+        got, names, _ = rewrite(case["input"])
         if got != want:
             print(f"  ✗ {case['input']}\n      got   {got}\n      want  {want}")
+            continue
+        if "protected" in case and "; ".join(names) != case["protected"]:
+            print(f"  ✗ {case['input']}\n      protected  {'; '.join(names)!r}\n      want       {case['protected']!r}")
             continue
         changed += "expect" in case
         kept += "expect" not in case

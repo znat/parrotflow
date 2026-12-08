@@ -901,6 +901,16 @@ cases:
   - { name: "model names reads past the hundred", pipeline: model-names, input: load Qwen three hundred eight B first, expect: load Qwen 3 8B first }
   - { name: "a number after no model name is numbers' job", pipeline: model-names, input: we need three point five days, expect: we need 3.5 days }
 
+  # A name already spelled right is still published, so `join` keeps its
+  # lower case at a sentence start. `count` stays the number of edits.
+  - name: a name already spelled right is protected and not counted
+    pipeline: model-names
+    input: "gpt-oss 120b is fast."
+    expect: unchanged
+    expect_vars:
+      model_names.protected: gpt-oss 120b
+      model_names.count: 0
+
   # The guard counts no words, because `numbers` shortens the text first.
   # "vingt et un euros chacun" is four words said and three once numbers wrote
   # "21"; a count taken here turned the guard off and money_en wrote "€21".
