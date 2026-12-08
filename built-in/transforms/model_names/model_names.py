@@ -363,9 +363,11 @@ def render(family: Family, reading: Reading) -> str:
     return " ".join(parts)
 
 
-def rewrite(text: str) -> tuple[str, list[str]]:
+def rewrite(text: str) -> tuple[str, list[str], int]:
+    """The text, every name it recognised as written there, and how many it changed."""
     out: list[str] = []
     names: list[str] = []
+    edits = 0
     done = 0
     for match in NAMES.finditer(text):
         if match.start() < done:
@@ -375,12 +377,12 @@ def rewrite(text: str) -> tuple[str, list[str]]:
         if written is None:
             continue
         new, end = written
-        if text[match.start():end] != new:
-            out.append(text[done:match.start()] + new)
-            done = end
-            names.append(new)
+        edits += text[match.start():end] != new
+        out.append(text[done:match.start()] + new)
+        done = end
+        names.append(new)
     out.append(text[done:])
-    return "".join(out), names
+    return "".join(out), names, edits
 
 
 def decide(text: str, match: re.Match[str], family: Family) -> tuple[str, int] | None:
@@ -423,9 +425,10 @@ def decide(text: str, match: re.Match[str], family: Family) -> tuple[str, int] |
 
 
 def run(envelope: Envelope) -> Reply:
-    text, names = rewrite(envelope["text"])
-    # `join` would write "Gpt-oss" at the start of a sentence otherwise.
-    return {"text": text, "vars": {"count": len(names), "protected": "; ".join(names)}}
+    text, names, edits = rewrite(envelope["text"])
+    # `join` would write "Gpt-oss" at the start of a sentence otherwise, even
+    # when the name came in already spelled right.
+    return {"text": text, "vars": {"count": edits, "protected": "; ".join(names)}}
 
 
 def main() -> None:

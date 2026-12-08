@@ -31,7 +31,7 @@ in the last column.
 | Money | "twenty dollars" → $20 | `money_en`, `money_fr` | 30–100 ms | English only | "Euros too" | rewrites |
 | AI model names | "Quinn 3.52 billion" → Qwen 3.5 2B. English and French | `model_names` | under 1 ms in the warm worker | in the pipeline | "Write Gemma 3 1B, not Gemma 31B" | rewrites |
 | Disfluency | Repeats, false starts and empty "you know": "the the" → "the" | `disfluency` | 40–100 ms, plus the parse (35–70 ms) | on | "Stop removing my repetitions" | rewrites |
-| Fit to the field | A space after "Done.", no capital or full stop mid-sentence, read from the field by the input step. Not in a terminal | `join` | 2–4 ms in the warm worker | in the pipeline, last | "It glues my sentence to the last one" | rewrites |
+| Fit to the field | A space after "Done.", no capital or full stop mid-sentence, read from the field by the input step. In a terminal it only removes a full stop a pause put mid-sentence | `join` | 2–4 ms in the warm worker | in the pipeline, last | "It glues my sentence to the last one" | rewrites |
 | Your own rules | A word, symbol, pattern, link or format | `transforms`, `transcription.pipeline` | none to ~1.5 s | none | "When I say arrow, write →" | rewrites |
 | Per-app rules | A step that runs only in some apps. A chip cannot be limited to an app | `app:` on a step | none | none | "Only in my terminal" | rewrites |
 | Formatting into Slack | Lists, bold and links arrive formatted | — | none | Slack only | "Bullets in Slack" | rewrites |
