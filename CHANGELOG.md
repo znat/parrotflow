@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.21.0](https://github.com/znat/parrotflow/compare/v0.20.0...v0.21.0) (2026-12-08)
+
+ParrotFlow now reads the whole sentence before it touches a word. Your names and terms land where you meant them. When it can't tell, it asks. When you meant the ordinary word, it leaves it alone.
+
+### Highlights
+
+* **Your terms, where you meant them.** Before, a vocabulary term was written wherever a word sounded close enough. Now a small judge reads the sentence and decides each place. With Supabase in your vocabulary, "we store the users in super base" becomes Supabase, and "the army built a super base in the desert" stays as it is. When the judge is unsure, the pill asks you instead of guessing. ([#452](https://github.com/znat/parrotflow/pull/452))
+* **It learns from your answers.** Turn a term down for a word once, and it is not written there again. A spelling you taught it is written with more confidence. An ordinary word in the language you dictate in no longer triggers a question. ([#452](https://github.com/znat/parrotflow/pull/452))
+* **Near misses get caught.** When the speech model almost heard one of your terms, ParrotFlow now notices and offers the term to the judge. Before, a term the speech model never quite wrote was lost. ([#452](https://github.com/znat/parrotflow/pull/452))
+* **Names from the screen, even in an empty DM.** Context spelling now fixes a colleague's name in a Slack DM with no messages yet, and a name that is one sound off. ([#452](https://github.com/znat/parrotflow/pull/452))
+* **AI model names, spelled the way their makers spell them.** "GPT OS 120B" becomes gpt-oss 120b, "Gemma two nine B" becomes Gemma 2 9B, and "Quinn 3.52 billion" becomes Qwen 3.5 2B. A name that is already right stays right, even at the start of a sentence. ([#452](https://github.com/znat/parrotflow/pull/452), [#454](https://github.com/znat/parrotflow/pull/454))
+* **Dictation fits what is already in the field, again.** After "Done." you get " Then we ship it." After "I think" you get " then we ship it." You get a space where one is needed, a capital only where a sentence starts, and names keep their capitals. ([#453](https://github.com/znat/parrotflow/pull/453))
+* **Fewer full stops in the middle of a sentence.** A pause after "a" or "I", or before a number, no longer splits your sentence in two. Two sentences are joined only when the joined one clearly reads better. ([#452](https://github.com/znat/parrotflow/pull/452))
+* **Ghostty: the pill finds your prompt.** In a Ghostty pane with scrollback, the pill opens at the input line, not up in the history. ([#450](https://github.com/znat/parrotflow/pull/450))
+
+### Upgrading
+
+* **Nothing to do.** config.yaml is upgraded to version 7 at launch. `model_names` goes above the number steps, and `input` then `join` go at the end of the pipeline. The old file is kept beside it as `config.yaml.bak-v<N>-<date>`. Run `--upgrade-config` to see the change first. ([#452](https://github.com/znat/parrotflow/pull/452), [#453](https://github.com/znat/parrotflow/pull/453))
+* **One download, then a cleanup.** The first launch downloads the new sentence model, Qwen3 1.7B (about 1 GB), and the vocabulary adapter (19 MB). Dictation keeps working on the old models until the new one has loaded. Then Qwen3 0.6B and Qwen3-Embedding are removed, freeing about 700 MB. ([#452](https://github.com/znat/parrotflow/pull/452))
+* **The new vocabulary behaviour is on by default**, with no config line.
+
+### For transform authors
+
+* The `input` step publishes what the field holds around the caret: `input.before`, `input.after`, `input.ok` and more. `join` is a working example. ([#453](https://github.com/znat/parrotflow/pull/453))
+* `model_names` publishes `protected`, every model name it recognised, so later steps leave their spelling alone. ([#454](https://github.com/znat/parrotflow/pull/454))
+* A vocabulary term can carry a `definition:` that the judge reads, and `expect:` spellings for mishearings you know about. ([#452](https://github.com/znat/parrotflow/pull/452))
+* Experimental: `transcription.vocabulary.packs` loads extra vocabulary files beside `vocabulary.yaml`, such as `~/team-terms.yaml` for a team's own names. It is off by default. ([#452](https://github.com/znat/parrotflow/pull/452))
+
+[Every change since 0.20.0](https://github.com/znat/parrotflow/compare/v0.20.0...v0.21.0)
+
 ## [0.20.0](https://github.com/znat/parrotflow/compare/v0.19.0...v0.20.0) (2026-11-11)
 
 ### Highlights
