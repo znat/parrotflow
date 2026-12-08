@@ -1,7 +1,7 @@
 # Invented. A one-line pipeline: model_names goes in before dates_en.
-version: 6
+version: 7
 transcription:
-  pipeline: [{transform: sentence_repair}, {transform: model_names}, {transform: dates_en}, {transform: numbers_en}]
+  pipeline: [{transform: sentence_repair}, {transform: model_names}, {transform: dates_en}, {transform: numbers_en}, input, {transform: join, when: input.ok}]
 
 transforms:
   - name: sentence_repair
@@ -23,3 +23,9 @@ transforms:
   - name: numbers_en
     description: spoken numbers as digits
     command: built-in/numbers/en.py
+
+  # The space, the first letter's case and the final stop, fitted to the
+  # text either side of the caret. It reads `input`, so it runs from the
+  # pipeline only: no description, nothing to ask for out loud.
+  - name: join
+    command: built-in/join/join.py

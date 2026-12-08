@@ -1,10 +1,17 @@
 # Invented. A config that already asked for the vectors, and a readings value
 # the example never shipped. Both are the person's and stay.
-version: 6
+version: 7
 transcription:
   pipeline:
     - transform: sentence_repair
     - transform: disfluency
+    # What the field holds either side of the caret, read at the press.
+    # Publishes input.*, changes nothing.
+    - input
+    # Fits the text to the field: after "Done." -> " Then we ship it.",
+    # after "I think" -> " then we ship it." Last, on the finished text.
+    - transform: join
+      when: input.ok
 
 transforms:
   - name: sentence_repair
@@ -16,6 +23,12 @@ transforms:
     description: delete hesitations, repeats and false starts
     command: built-in/disfluency/disfluency.py
     parse: vectors
+
+  # The space, the first letter's case and the final stop, fitted to the
+  # text either side of the caret. It reads `input`, so it runs from the
+  # pipeline only: no description, nothing to ask for out loud.
+  - name: join
+    command: built-in/join/join.py
 
 # Speaks what your coding agents do and what they answer, with PocketTTS on
 # this Mac. true turns it on: the app writes Claude Code's hooks at launch,

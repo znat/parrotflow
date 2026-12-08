@@ -1,0 +1,16 @@
+# Invented. A one-line pipeline that already reads the field: only join goes
+# in, at the end.
+version: 7
+transcription:
+  pipeline: [{transform: sentence_repair}, input, {transform: join, when: input.ok}]
+
+transforms:
+  - name: sentence_repair
+    description: repair sentence boundaries a pause cut
+    command: built-in/sentence_repair/sentence_repair.py
+
+  # The space, the first letter's case and the final stop, fitted to the
+  # text either side of the caret. It reads `input`, so it runs from the
+  # pipeline only: no description, nothing to ask for out loud.
+  - name: join
+    command: built-in/join/join.py

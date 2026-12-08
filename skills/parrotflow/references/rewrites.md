@@ -245,7 +245,7 @@ Check: `"$PF" --replace "on se voit le trois mars à dix heures, ça coûte ving
 ## Shipped transforms
 
 In the default config: `fillers`, `fillers_fr`, `model_names`, `dates_en`,
-`numbers_en`, `money_en`, `disfluency` as steps; `grammar` (a prompt, chip
+`numbers_en`, `money_en`, `disfluency`, then `input` and `join`, as steps; `grammar` (a prompt, chip
 `G`) and `slack_mentions` (a script, chip `S`) on the pill; `github_refs` and
 `trace` defined but not in the pipeline.
 

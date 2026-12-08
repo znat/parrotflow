@@ -1,0 +1,23 @@
+# Invented. A version 6 pipeline with neither `input` nor `join`: both go at
+# the end, and join is defined below disfluency.
+version: 6
+transcription:
+  pipeline:
+    - transform: sentence_repair
+    # Repeats and false starts.
+    - transform: disfluency
+
+transforms:
+  - name: sentence_repair
+    description: repair sentence boundaries a pause cut
+    command: built-in/sentence_repair/sentence_repair.py
+
+  - name: disfluency
+    description: delete hesitations, repeats and false starts
+    command: built-in/disfluency/disfluency.py
+
+  # Mine.
+  - name: fillers
+    description: delete hesitation sounds
+    replace:
+      "": ['/[,]?\s*\b(?:um|uh)\b[,]?/']

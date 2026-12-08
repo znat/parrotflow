@@ -1,4 +1,4 @@
-version: 6
+version: 7
 
 hotkey:
   key: right_option
@@ -10,9 +10,22 @@ transforms:
     description: repair sentence boundaries a pause cut
     command: built-in/sentence_repair/sentence_repair.py
 
+  # The space, the first letter's case and the final stop, fitted to the
+  # text either side of the caret. It reads `input`, so it runs from the
+  # pipeline only: no description, nothing to ask for out loud.
+  - name: join
+    command: built-in/join/join.py
+
 transcription:
   pipeline:
     - transform: sentence_repair
+    # What the field holds either side of the caret, read at the press.
+    # Publishes input.*, changes nothing.
+    - input
+    # Fits the text to the field: after "Done." -> " Then we ship it.",
+    # after "I think" -> " then we ship it." Last, on the finished text.
+    - transform: join
+      when: input.ok
 
 # Speaks what your coding agents do and what they answer, with PocketTTS on
 # this Mac. true turns it on: the app writes Claude Code's hooks at launch,

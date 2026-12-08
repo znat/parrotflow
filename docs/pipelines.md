@@ -215,8 +215,8 @@ size the list knows, so "Quinn" the person stays Quinn.
 
 The app copies `built-in/transforms/` into
 `~/.config/parrotflow/transforms/built-in/` on every launch. Not all of it is
-in the default pipeline: `email`, `join`, `priorities`, `parse` and
-`substitutions` are there with their case files and no step.
+in the default pipeline: `email` and `priorities` are there with their case
+files and no step.
 
 The default pipeline holds what is free and needs nothing running. A prompt
 transform costs about a second and does nothing without Ollama.
@@ -786,16 +786,19 @@ survives.
 ```yaml
 transforms:
   - name: join
-    description: space and case the transcript to fit where the caret is
-    command: join.py
+    command: built-in/join/join.py
 
 pipeline:
-  - input
   - transform: disfluency
-  - stage: transform
-    transform: join
+  - input
+  - transform: join
     when: input.ok
 ```
+
+The default pipeline runs it last, with `- input` right above it. A config
+from before version 7 gets both at launch. It has no `description:`, so the
+activation phrase cannot reach it: outside the pipeline there is no field to
+read.
 
 **The problem it solves.** The decoder writes every clip as a standalone
 sentence — leading capital, trailing stop — because it never saw what surrounds
@@ -827,6 +830,9 @@ the tagger does not recognise. With no tag at all nothing is lowered: a stray
 capital is a character you can see and delete, a lowercased name reads as
 correct.
 
+**It never adds a capital to a word with one inside it.** `iPhone` and `macOS`
+stay as they are at the start of a sentence.
+
 **It also removes a stop the decoder wrote at a hesitation.** "I think you
 should. try this" is the decoder hearing a pause. The signal is the lower-case
 word after the stop, because the decoder capitalises after a boundary it means.
@@ -851,7 +857,7 @@ no question about the edges has an answer and every leading-edge rule stands
 down. The stops inside the sentence are a different question and need no caret,
 so that half still fires.
 
-`scripts/check-join.sh` scores it — 44/44 — against
+`scripts/check-join.sh` scores it — 52/52 — against
 `built-in/transforms/join/cases.yaml`. It runs the deployed script on the
 envelope it really receives, because `--eval` feeds a transcript and nothing
 else. The tags come from `--tag` rather than from the case file, so what is
@@ -1145,8 +1151,8 @@ condition reads it as `code_identifiers.protected.contains("max_retries")`.
 
 Two stages publish it today.
 
-- `code_identifiers` publishes the identifiers it wrote — `max_retries`,
-  `UserProfile`.
+- `model_names` publishes the names it wrote, such as `gpt-oss 120b`. Without
+  it, `join` writes `Gpt-oss` at the start of a sentence.
 - A `replace:` table publishes what its rules put in, as does the `vocabulary`
   stage. A table has no code of its own, so `Replacements.exact` publishes on
   its behalf. The value is the **template expanded**: `dotted` writes `$1.` and
@@ -1547,9 +1553,8 @@ what you have already typed, and where the caret sits in it.
 ```yaml
 pipeline:
   - input
-  - stage: transform
-    transform: join
-    when: input.ok && !input.appending
+  - transform: join
+    when: input.ok
 ```
 
 | variable | |

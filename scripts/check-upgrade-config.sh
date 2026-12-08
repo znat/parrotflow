@@ -103,6 +103,8 @@ check "the old example upgrades to the shipped one" \
   "$(cmp -s "$WORK/example-v3/config.yaml" "$ROOT/built-in/config.example.yaml" && echo same)" "same"
 check "the version 4 example upgrades to the shipped one" \
   "$(cmp -s "$WORK/example-v4/config.yaml" "$ROOT/built-in/config.example.yaml" && echo same)" "same"
+check "the version 6 example upgrades to the shipped one" \
+  "$(cmp -s "$WORK/example-v6/config.yaml" "$ROOT/built-in/config.example.yaml" && echo same)" "same"
 
 dir="$WORK/told-voice"
 mkdir -p "$dir"
@@ -118,7 +120,7 @@ mkdir -p "$dir"
 cp "$CASES/block-enabled.yaml" "$dir/config.yaml"
 out="$(pf "$dir" --check-config)"
 check "an old config fails --check-config" "$?" "1"
-check "it says an upgrade is pending" "$(printf '%s\n' "$out" | grep -c 'version *0 — 6 upgrade(s) pending.*--upgrade-config --write')" "1"
+check "it says an upgrade is pending" "$(printf '%s\n' "$out" | grep -c 'version *0 — 7 upgrade(s) pending.*--upgrade-config --write')" "1"
 check "the retired block names the command" \
   "$(printf '%s\n' "$out" | grep -c '✗ transcription.sentence_repair no longer does anything — it is the `sentence_repair` transform now.*--upgrade-config --write')" "1"
 
@@ -152,6 +154,10 @@ for old in example-v0 example-v1; do
   check "the upgraded $old runs the shipped example's pipeline" \
     "$(pipeline_line "$WORK/$old")" "$(pipeline_line "$WORK/example")"
 done
+check "the shipped pipeline ends with input, then join" \
+  "$(pipeline_line "$WORK/example" | grep -c 'transform disfluency → input → transform join when input.ok')" "1"
+check "an input step already listed stays, and join comes last" \
+  "$(pipeline_line "$WORK/join-input" | grep -c 'context → input → transform disfluency → transform join when input.ok')" "1"
 
 # What each upgraded built-in definition is handed, and from where.
 needs() {
