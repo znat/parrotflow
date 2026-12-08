@@ -2,15 +2,18 @@
 # parrotflow: {returns: json, runner: python}
 """Fit a dictated sentence to the text it is landing in. Envelope on stdin.
 
-    - name: join
-      description: space and case the transcript to fit where the caret is
-      command: join.py
-      when: input.ok
+    transforms:
+      - name: join
+        command: built-in/join/join.py
+
+    pipeline:
+      - input
+      - transform: join
+        when: input.ok
 
 Needs the `input` stage above it, which publishes what is either side of the
-caret. Without that this is blind and returns the transcript untouched — which
-is also what happens in a terminal, where the caret is not readable at all. See
-docs/pipelines.md on Input.
+caret. Without a caret, as in a terminal, it leaves the edges alone and only
+removes a stop the decoder wrote at a pause. See docs/pipelines.md on Input.
 
 Two decisions, taken from the two neighbours:
 
@@ -112,6 +115,9 @@ def capitalised(text: str) -> str:
         return text
     first = match.group()
     if first[:1].isupper():
+        return text
+    # A capital inside the word is a name written that way: iPhone, macOS.
+    if any(c.isupper() for c in first[1:]):
         return text
     return text[:match.start()] + first[0].upper() + text[match.start() + 1:]
 

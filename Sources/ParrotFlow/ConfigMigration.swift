@@ -29,7 +29,7 @@ enum ConfigMigration {
     }
 
     static let steps: [Step] = [sentenceRepairTransform, scriptsDeclareNeeds, voiceSection, voiceWritten,
-                               voiceChoices, modelNames]
+                               voiceChoices, modelNames, joinLast]
 
     static var current: Int { steps.last?.version ?? 0 }
 
@@ -887,6 +887,135 @@ enum ConfigMigration {
                        at: paragraph(above: dates.lowerBound, in: lines))
         } else {
             out.insert(contentsOf: [""] + modelNamesDefinition.map { pad + $0 }, at: span.upperBound)
+        }
+        return out
+    }
+
+    // MARK: - 7: the join transform
+
+    /// A pipeline with steps gets `- input` and `join` at its end, and the
+    /// `join` definition. An `input` step already there stays where it is, and
+    /// only `join` is added. A `# - transform: join` line is the person's
+    /// choice and stays. An empty or missing pipeline is left alone.
+    static let joinLast = Step(
+        version: 7,
+        summary: "join fits the text to what is already in the field, as the last pipeline step",
+        apply: { lines in
+            guard let at = pipelineLine(in: lines), let listed = listingJoin(in: lines, pipeline: at)
+            else { return lines }
+            return definingJoin(in: listed)
+        },
+        holds: { config in
+            let listed = config.transcription.pipeline?.steps.contains {
+                $0.stage == .transform && $0.transform == "join"
+            } ?? false
+            return !listed || config.transform(named: "join") != nil
+        },
+        byHand: "Add the `join` definition from built-in/config.example.yaml under `transforms:`"
+    )
+
+    static let inputStep = [
+        "# What the field holds either side of the caret, read at the press.",
+        "# Publishes input.*, changes nothing.",
+        "- input",
+    ]
+
+    static let joinStep = [
+        "# Fits the text to the field: after \"Done.\" -> \" Then we ship it.\",",
+        "# after \"I think\" -> \" then we ship it.\" Last, on the finished text.",
+        "- transform: join",
+        "  when: input.ok",
+    ]
+
+    static let joinDefinition = [
+        "# The space, the first letter's case and the final stop, fitted to the",
+        "# text either side of the caret. It reads `input`, so it runs from the",
+        "# pipeline only: no description, nothing to ask for out loud.",
+        "- name: join",
+        "  command: built-in/join/join.py",
+    ]
+
+    /// The lines with `join` at the end of the pipeline, or nil when the
+    /// pipeline has no step.
+    static func listingJoin(in lines: [String], pipeline at: Int) -> [String]? {
+        let listed = #"(?:transform|prompt):\s*["']?join["']?\s*(?:[,}#]|$)"#
+        var out = lines
+        let value = uncommented(lines[at])
+        if value.contains("[") {
+            guard value.wholeMatch(of: #/^\s*pipeline:\s*\[\s*\]\s*$/#) == nil else { return nil }
+            if value.range(of: listed, options: .regularExpression) != nil { return out }
+            let input = #"(?:[\[,]\s*["']?input["']?\s*[,\]])|(?:[{,]\s*stage:\s*["']?input["']?\s*[,}])"#
+            let hasInput = value.range(of: input, options: .regularExpression) != nil
+            guard let added = appendingFlowItem(
+                (hasInput ? "" : "input, ") + "{transform: join, when: input.ok}", to: lines[at])
+            else { return nil }
+            out[at] = added
+            return out
+        }
+        let found = items(under: at, in: lines)
+        guard let first = found.first else { return nil }
+        let span = body(of: at, in: lines)
+        if span.contains(where: { lines[$0].range(of: listed, options: .regularExpression) != nil }) {
+            return out
+        }
+        let input = #"^\s*-\s*["']?input["']?\s*(#.*)?$|(?:^|[\s{,-])stage:\s*["']?input["']?\s*(?:[,}#]|$)"#
+        let hasInput = found.contains { item in
+            lines[item].contains { $0.range(of: input, options: .regularExpression) != nil }
+        }
+        let pad = String(repeating: " ", count: indent(lines[first.lowerBound]))
+        out.insert(contentsOf: ((hasInput ? [] : inputStep) + joinStep).map { pad + $0 }, at: span.upperBound)
+        return out
+    }
+
+    /// The line without a trailing `# comment`.
+    static func uncommented(_ line: String) -> String {
+        line.replacing(#/(^|\s)#.*$/#, with: "")
+    }
+
+    /// `key: [a, b]  # note` -> `key: [a, b, item]  # note`. Nil when the
+    /// line does not close its own `[`.
+    static func appendingFlowItem(_ item: String, to line: String) -> String? {
+        let value = uncommented(line)
+        guard let close = value.range(of: #"\]\s*$"#, options: .regularExpression) else { return nil }
+        let head = value[..<close.lowerBound].trimmingCharacters(in: .whitespaces)
+        let separator = head.hasSuffix("[") ? "" : head.hasSuffix(",") ? " " : ", "
+        let at = line.index(line.startIndex, offsetBy: value.distance(from: value.startIndex, to: close.lowerBound))
+        var out = line
+        out.insert(contentsOf: separator + item, at: at)
+        return out
+    }
+
+    /// Below the `disfluency` definition when another follows it, else at the
+    /// end of `transforms:`.
+    static func definingJoin(in lines: [String]) -> [String] {
+        guard let at = keyLine("transforms", depth: 0, in: lines, within: lines.indices) else {
+            return appending(["transforms:"] + joinDefinition.map { "  " + $0 }, to: lines)
+        }
+        let span = body(of: at, in: lines)
+        let named = #"(?:^|[\s{,-])name:\s*["']?join["']?\s*(?:[,}]|$)"#
+        if (at..<span.upperBound).contains(where: {
+            uncommented(lines[$0]).range(of: named, options: [.regularExpression, .caseInsensitive]) != nil
+        }) {
+            return lines
+        }
+        var out = lines
+        guard let depth = span.first(where: { isContent(lines[$0]) }).map({ indent(lines[$0]) }) else {
+            if uncommented(lines[at]).wholeMatch(of: #/^transforms:\s*(\[\s*\])?\s*/#) != nil {
+                out[at] = "transforms:"
+                out.insert(contentsOf: joinDefinition.map { "  " + $0 }, at: at + 1)
+            } else if let added = appendingFlowItem("{name: join, command: built-in/join/join.py}", to: lines[at]) {
+                out[at] = added
+            }
+            return out
+        }
+        let pad = String(repeating: " ", count: depth)
+        let items = definitions(under: at, in: lines)
+        if let n = items.firstIndex(where: { keyValue("name", in: $0, of: lines)?.value == "disfluency" }),
+           n + 1 < items.count {
+            out.insert(contentsOf: joinDefinition.map { pad + $0 } + [""],
+                       at: paragraph(above: items[n + 1].lowerBound, in: lines))
+        } else {
+            out.insert(contentsOf: [""] + joinDefinition.map { pad + $0 }, at: span.upperBound)
         }
         return out
     }

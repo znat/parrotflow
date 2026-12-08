@@ -276,6 +276,28 @@ cases:
     rule:   "line start"
     expect: '"We should ship this" is what he said.'
 
+  # `model_names` writes `gpt-oss` in lower case and publishes it.
+  - probe: protected
+    before: "Done. "
+    after: ~
+    protected: {model_names: "gpt-oss 120b"}
+    input: "gpt-oss 120b is fast."
+    rule:   "gpt-oss 120b written by model_names"
+    expect: "gpt-oss 120b is fast."
+
+  # A capital inside the first word makes it a name, so no capital is added.
+  - probe: name
+    before: ""
+    after: ~
+    input: "macOS is slow."
+    rule:   "line start"
+  - probe: name
+    before: "Done."
+    after: ~
+    input: "iPhone sales are up."
+    rule:   "new sentence"
+    expect: " iPhone sales are up."
+
   # A stop an earlier stage wrote, not one the decoder invented. `dotted`
   # publishes `method.` — the exact characters it put in — and the glued-stop
   # rule reads that by position: the dot it wrote is that term's last character.

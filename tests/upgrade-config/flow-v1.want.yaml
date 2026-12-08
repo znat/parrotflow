@@ -1,13 +1,19 @@
 # Invented. Two transforms written as one-line flow mappings, the key to drop
 # first in one of them, and one under the old `prompts:` key. All three lose
 # the values the example wrote.
-version: 6
+version: 7
 transcription:
-  pipeline: [{transform: sentence_repair}, {transform: disfluency}, {transform: dates}]
+  pipeline: [{transform: sentence_repair}, {transform: disfluency}, {transform: dates}, input, {transform: join, when: input.ok}]
 
 transforms:
   - {name: sentence_repair, description: repair sentence boundaries a pause cut, command: built-in/sentence_repair/sentence_repair.py}
   - {name: disfluency, description: delete hesitations, command: built-in/disfluency/disfluency.py}
+
+  # The space, the first letter's case and the final stop, fitted to the
+  # text either side of the caret. It reads `input`, so it runs from the
+  # pipeline only: no description, nothing to ask for out loud.
+  - name: join
+    command: built-in/join/join.py
 
 prompts:
   - name: dates

@@ -363,9 +363,10 @@ def render(family: Family, reading: Reading) -> str:
     return " ".join(parts)
 
 
-def rewrite(text: str) -> tuple[str, int]:
+def rewrite(text: str) -> tuple[str, list[str]]:
     out: list[str] = []
-    done = count = 0
+    names: list[str] = []
+    done = 0
     for match in NAMES.finditer(text):
         if match.start() < done:
             continue
@@ -377,9 +378,9 @@ def rewrite(text: str) -> tuple[str, int]:
         if text[match.start():end] != new:
             out.append(text[done:match.start()] + new)
             done = end
-            count += 1
+            names.append(new)
     out.append(text[done:])
-    return "".join(out), count
+    return "".join(out), names
 
 
 def decide(text: str, match: re.Match[str], family: Family) -> tuple[str, int] | None:
@@ -422,8 +423,9 @@ def decide(text: str, match: re.Match[str], family: Family) -> tuple[str, int] |
 
 
 def run(envelope: Envelope) -> Reply:
-    text, count = rewrite(envelope["text"])
-    return {"text": text, "vars": {"count": count}}
+    text, names = rewrite(envelope["text"])
+    # `join` would write "Gpt-oss" at the start of a sentence otherwise.
+    return {"text": text, "vars": {"count": len(names), "protected": "; ".join(names)}}
 
 
 def main() -> None:

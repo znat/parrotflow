@@ -24,8 +24,10 @@ Preconditions:
 
 - A run is open (`RUN` from `start.sh`). The scratch config is the shipped
   default. Its pipeline is `vocabulary → transform sentence_repair → transform fillers →
-  transform fillers_fr when language == "fr" → transform dates_en → transform
-  numbers_en → transform money_en → transform disfluency`.
+  transform fillers_fr when language == "fr" → transform model_names → transform
+  dates_en → transform numbers_en → transform money_en → transform disfluency →
+  input → transform join when input.ok → context_spelling`. `input` declines
+  with no press, so `join` is skipped on this path.
 - `python3` is on `PATH` (the log names the one it used).
 
 - **Fillers and numbers.** Run

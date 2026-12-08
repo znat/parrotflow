@@ -9,7 +9,7 @@
 
 # Which upgrade this file was written for. The app upgrades an older file at
 # launch and keeps the old one beside it; `--upgrade-config` shows the change.
-version: 6
+version: 7
 
 hotkey:
   # A bare modifier (right_option, right_command, right_control, fn, ...) or
@@ -127,6 +127,13 @@ transcription:
     # Repeats, false starts and empty markers. Below the number stages, or
     # "two two three" collapses to 23 before anything reads it as 223.
     - transform: disfluency
+    # What the field holds either side of the caret, read at the press.
+    # Publishes input.*, changes nothing.
+    - input
+    # Fits the text to the field: after "Done." -> " Then we ship it.",
+    # after "I think" -> " then we ship it." Last, on the finished text.
+    - transform: join
+      when: input.ok
 
 # Every model this config can reach, under a name you pick. `api:` is the
 # protocol (ollama, openai, anthropic); other providers work through an
@@ -352,6 +359,12 @@ transforms:
     say: [repetitions, hesitations, false starts]
     command: built-in/disfluency/disfluency.py
     tests: { path: built-in/disfluency/cases.yaml }
+
+  # The space, the first letter's case and the final stop, fitted to the
+  # text either side of the caret. It reads `input`, so it runs from the
+  # pipeline only: no description, nothing to ask for out loud.
+  - name: join
+    command: built-in/join/join.py
 
   # Opens the last dictation's timeline in a text editor: every step, every
   # decode, what each cost and what each stage changed. See docs/cli.md.

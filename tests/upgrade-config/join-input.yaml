@@ -1,0 +1,18 @@
+# Invented, shaped like a Dev config. `input` is already listed near the top:
+# it stays there, and only join is added, at the end.
+version: 6
+transcription:
+  pipeline:
+    - transform: sentence_repair
+    # Publish context.* and input.*; changes nothing.
+    - context
+    - input
+    - transform: disfluency
+
+transforms:
+  - name: sentence_repair
+    description: repair sentence boundaries a pause cut
+    command: built-in/sentence_repair/sentence_repair.py
+  - name: disfluency
+    description: delete hesitations, repeats and false starts
+    command: built-in/disfluency/disfluency.py

@@ -1,0 +1,17 @@
+# Invented. `input` and `join` are both there already, in the person's own
+# order and with their own condition. Only the version line changes.
+version: 7
+transcription:
+  pipeline:
+    - input
+    - transform: sentence_repair
+    - transform: join
+      when: input.ok && !input.appending
+
+transforms:
+  - name: sentence_repair
+    description: repair sentence boundaries a pause cut
+    command: built-in/sentence_repair/sentence_repair.py
+  - name: join
+    description: space and case the transcript to fit where the caret is
+    command: built-in/join/join.py

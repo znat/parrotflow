@@ -1,0 +1,28 @@
+# Invented, shaped like a Dev config. `input` is already listed near the top:
+# it stays there, and only join is added, at the end.
+version: 7
+transcription:
+  pipeline:
+    - transform: sentence_repair
+    # Publish context.* and input.*; changes nothing.
+    - context
+    - input
+    - transform: disfluency
+    # Fits the text to the field: after "Done." -> " Then we ship it.",
+    # after "I think" -> " then we ship it." Last, on the finished text.
+    - transform: join
+      when: input.ok
+
+transforms:
+  - name: sentence_repair
+    description: repair sentence boundaries a pause cut
+    command: built-in/sentence_repair/sentence_repair.py
+  - name: disfluency
+    description: delete hesitations, repeats and false starts
+    command: built-in/disfluency/disfluency.py
+
+  # The space, the first letter's case and the final stop, fitted to the
+  # text either side of the caret. It reads `input`, so it runs from the
+  # pipeline only: no description, nothing to ask for out loud.
+  - name: join
+    command: built-in/join/join.py

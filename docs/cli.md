@@ -78,7 +78,7 @@ An older config, before the app has upgraded it:
 
 It also names, every time and whether or not anything is wrong:
 
-- the config's `version:`. `✓ version 6` is current. An older file gets a `·`
+- the config's `version:`. `✓ version 7` is current. An older file gets a `·`
   line that counts the upgrades pending and gives the
   `--upgrade-config --write` command, then one line per pending upgrade (shown
   above). A file newer than the app says so and is read as it is. See
@@ -184,12 +184,12 @@ beside it (`-2`, `-3` when that name is taken), writes the new one, writes the
 same lines to the log and prints the launch notice after a `✓`:
 
 ```
-✓ config.yaml upgraded to version 6: model_names writes AI model names with their version and size, above the number stages. The old file is config.yaml.bak-v5-2026-11-09
+✓ config.yaml upgraded to version 7: join fits the text to what is already in the field, as the last pipeline step. The old file is config.yaml.bak-v6-2026-12-08
 ```
 
 A failure prints the notice after a `✗` and writes nothing.
 
-A second run is a no-op: `✓ <path> is version 6. Nothing to upgrade`. A file
+A second run is a no-op: `✓ <path> is version 7. Nothing to upgrade`. A file
 newer than the app is left as it is, with a `·` line.
 
 Exit 0 when it did what it says, including a no-op. Exit 1 when the file
