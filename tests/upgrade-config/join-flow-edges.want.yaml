@@ -3,6 +3,6 @@
 # list.
 version: 7
 transcription:
-  pipeline: [{transform: sentence_repair}, input, {transform: join, when: input.ok}]  # add input later
+  pipeline: [{transform: sentence_repair}, input, {transform: join, when: input.ok}]  # a, input, b
 
 transforms: [{name: sentence_repair, command: built-in/sentence_repair/sentence_repair.py}, {name: join, command: built-in/join/join.py}]
