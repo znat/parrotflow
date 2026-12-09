@@ -5,7 +5,8 @@ import FluidAudio
 /// are still being made. PocketTTS on this Mac, or `remote` for a line that
 /// has a style, with PocketTTS taking over any sentence the remote one fails
 /// on. PocketTTS streams: a sentence arrives in pieces, and they play back to
-/// back.
+/// back. Each PocketTTS pack speaks one language: a line goes to its language's
+/// pack once loaded, to English until then.
 ///
 /// Used from the main queue. The async methods are `@MainActor`: without it
 /// they run off the main thread and race the rest of the state.
@@ -19,8 +20,8 @@ final class Speaker {
     var localPlacement: PocketTtsModelPlacement = .gpu {
         didSet {
             if localPlacement != oldValue {
-                pocket = nil
-                pocketLoading = nil
+                packs = [:]
+                loading = [:]
             }
         }
     }
@@ -38,6 +39,8 @@ final class Speaker {
     var onLineDone: ((Int) -> Void)?
     /// A sentence made whole for a line `say` returned: the line, the sentence's index in it, its samples.
     var onSentence: ((Int, Int, [Float]) -> Void)?
+    /// Takes the audio instead of the speakers, as fast as it is made.
+    var sink: (([Float]) -> Void)?
 
     var isSpeaking: Bool { !scheduled.isEmpty || !ready.isEmpty || !lines.isEmpty || synthesizing }
     private(set) var speakingSession: String? {
@@ -47,8 +50,11 @@ final class Speaker {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private let format = AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1)!
-    private var pocket: PocketTtsManager?
-    private var pocketLoading: Task<PocketTtsManager, Error>?
+    private var packs: [PocketTtsLanguage: PocketTtsManager] = [:]
+    private var loading: [PocketTtsLanguage: Task<PocketTtsManager, Error>] = [:]
+    private var lastUsed: [PocketTtsLanguage: Date] = [:]
+    /// French 24L adds about 800 MB to English's 400, so a pack other than English goes after this long unused.
+    private let packIdle: TimeInterval = 600
 
     /// One spoken line: its sentences, in order, and whose it is.
     private struct Line {
@@ -58,6 +64,8 @@ final class Speaker {
         var style: Style?
         /// The local voice for this line, when the session has its own.
         var localVoice: String?
+        /// Picks the PocketTTS pack.
+        var language: String
         var sentences: [String]
         /// Made before, one per sentence: played as it is, no voice called.
         var audio: [[Float]]?
@@ -108,10 +116,11 @@ final class Speaker {
 
     @discardableResult
     func say(
-        _ text: String, style: Style? = nil, session: String = "", progress: Bool = false, localVoice: String? = nil
+        _ text: String, style: Style? = nil, session: String = "", progress: Bool = false, localVoice: String? = nil,
+        language: String
     ) -> Int? {
         say(sentences: ClaudeSpeakable.sentences(ClaudeSpeakable.speakable(text)), style: style, session: session,
-            progress: progress, localVoice: localVoice)
+            progress: progress, localVoice: localVoice, language: language)
     }
 
     /// Already split, so a sentence index means the same to the caller. `audio`, one per sentence, plays
@@ -119,12 +128,12 @@ final class Speaker {
     @discardableResult
     func say(
         sentences: [String], style: Style? = nil, session: String = "", progress: Bool = false,
-        localVoice: String? = nil, audio: [[Float]]? = nil
+        localVoice: String? = nil, language: String, audio: [[Float]]? = nil
     ) -> Int? {
         guard !sentences.isEmpty else { return nil }
         nextLine += 1
         lines.append(Line(id: nextLine, session: session, progress: progress, style: style, localVoice: localVoice,
-                          sentences: sentences, audio: audio?.count == sentences.count ? audio : nil))
+                          language: language, sentences: sentences, audio: audio?.count == sentences.count ? audio : nil))
         open.insert(nextLine)
         if !synthesizing { synthesize(generation) }
         return nextLine
@@ -181,37 +190,89 @@ final class Speaker {
         await withCheckedContinuation { idleWaiters.append($0) }
     }
 
-    /// Loads PocketTTS now, so the first line is not the one that pays for it.
-    @MainActor func warm() async {
-        _ = try? await loadedPocket()
+    /// Loads a pack now, so the first line in its language is not the one that pays for it. English by default.
+    @MainActor func warm(_ language: String = "en") async {
+        _ = try? await loaded(VoicePack.pack(for: language) ?? .english)
     }
 
-    @MainActor private func loadedPocket() async throws -> PocketTtsManager {
-        if let pocket { return pocket }
-        let placement = localPlacement
+    /// Its pack is loaded: a line in it is said in its own language.
+    func ready(_ language: String) -> Bool { Self.ready(language, loaded: Set(packs.keys)) }
+
+    static func ready(_ language: String, loaded: Set<PocketTtsLanguage>) -> Bool {
+        VoicePack.pack(for: language).map { $0 == .english || loaded.contains($0) } ?? false
+    }
+
+    /// Starts loading `language`'s pack when it is on this Mac, or when `download` allows fetching it.
+    func prepare(_ language: String, download: Bool) {
+        guard let pack = VoicePack.pack(for: language), pack != .english, packs[pack] == nil, loading[pack] == nil,
+              download || VoicePack.onDisk(pack, configured: localPlacement) else { return }
+        Log.write("claude voice: loading the \(ClaudeSpeakable.languageName(language)) voice ("
+            + VoicePack.describe(pack, configured: localPlacement) + ")")
+        Task { @MainActor in
+            do { _ = try await loaded(pack) } catch {
+                Log.write("claude voice: the \(ClaudeSpeakable.languageName(language)) voice did not load — "
+                    + error.localizedDescription)
+            }
+        }
+    }
+
+    /// The pack that says a line in `language`, and why it is not that language's own.
+    static func localPack(
+        for language: String, loaded: Set<PocketTtsLanguage>, loading: Set<PocketTtsLanguage>
+    ) -> (pack: PocketTtsLanguage, why: String?) {
+        let name = ClaudeSpeakable.languageName(language)
+        guard let pack = VoicePack.pack(for: language) else { return (.english, "no local voice speaks \(name)") }
+        if pack == .english || loaded.contains(pack) { return (pack, nil) }
+        return (.english, "the \(name) voice is " + (loading.contains(pack) ? "still loading" : "not loaded"))
+    }
+
+    @MainActor private func loaded(_ pack: PocketTtsLanguage) async throws -> PocketTtsManager {
+        if let made = packs[pack] { return made }
+        let configured = localPlacement
         let task: Task<PocketTtsManager, Error>
-        if let pocketLoading {
-            task = pocketLoading
+        if let running = loading[pack] {
+            task = running
         } else {
-            let voice = localVoice
+            let voice = VoicePack.ships(localVoice, pack) ? localVoice : VoicePack.shipped[0]
+            let placement = VoicePack.placement(configured, for: pack)
+            let precision = VoicePack.precision(pack)
+            let described = VoicePack.describe(pack, configured: configured)
             task = Task { () throws -> PocketTtsManager in
                 let started = Date()
-                let made = PocketTtsManager(defaultVoice: voice, placement: placement)
+                let made = PocketTtsManager(defaultVoice: voice, language: pack, precision: precision,
+                                            placement: placement)
                 try await made.initialize()
                 Log.write(String(format: "claude voice: PocketTTS ready in %.1fs (voice %@, %@)",
-                                 Date().timeIntervalSince(started), voice, placement.rawValue))
+                                 Date().timeIntervalSince(started), voice, described))
                 return made
             }
-            pocketLoading = task
+            loading[pack] = task
         }
         let result = await task.result
-        // A placement change during the load clears `pocketLoading`: that load is dropped and the new one used.
-        guard placement == localPlacement else { return try await loadedPocket() }
-        if pocketLoading == task {
-            pocketLoading = nil
-            pocket = try? result.get()
+        // A placement change during the load clears `loading`: that load is dropped and the new one used.
+        guard configured == localPlacement else { return try await loaded(pack) }
+        if loading[pack] == task {
+            loading[pack] = nil
+            packs[pack] = try? result.get()
+            used(pack)
         }
         return try result.get()
+    }
+
+    private func used(_ pack: PocketTtsLanguage) {
+        guard pack != .english else { return }
+        lastUsed[pack] = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + packIdle + 1) { [weak self] in
+            guard let self, let last = self.lastUsed[pack], Date().timeIntervalSince(last) >= self.packIdle else { return }
+            self.release(pack, why: "unused for \(Int(self.packIdle / 60)) minutes")
+        }
+    }
+
+    /// Unloads a pack. The next line in its language loads it again.
+    func release(_ pack: PocketTtsLanguage, why: String) {
+        guard packs.removeValue(forKey: pack) != nil else { return }
+        lastUsed[pack] = nil
+        Log.write("claude voice: unloaded \(pack.rawValue), \(why)")
     }
 
     /// Makes the next sentence while the one before plays.
@@ -236,7 +297,8 @@ final class Speaker {
                 }
                 if let audio = line.audio {
                     _ = emit(audio[index])
-                } else if await make(sentence, style: line.style, localVoice: line.localVoice, emit: emit),
+                } else if await make(sentence, style: line.style, localVoice: line.localVoice, language: line.language,
+                                     emit: emit),
                           started == generation, !inFlightDropped, !made.isEmpty {
                     onSentence?(line.id, index, made)
                 }
@@ -253,7 +315,8 @@ final class Speaker {
     /// Hands the sentence's audio to `emit`, in pieces as they are made.
     /// `emit` says false once the line is dropped. False when the sentence was not made whole.
     @MainActor private func make(
-        _ sentence: String, style: Style?, localVoice lineVoice: String?, emit: @escaping @MainActor ([Float]) -> Bool
+        _ sentence: String, style: Style?, localVoice lineVoice: String?, language: String,
+        emit: @escaping @MainActor ([Float]) -> Bool
     ) async -> Bool {
         if let remote, let style {
             // A stream that breaks after its first piece would be said twice
@@ -280,10 +343,19 @@ final class Speaker {
                     + error.localizedDescription)
             }
         }
+        let (pack, why) = Self.localPack(for: language, loaded: Set(packs.keys), loading: Set(loading.keys))
+        if let why {
+            Log.write("claude voice: \(why), English says \"\(sentence.prefix(60))\"")
+            // Unloaded while the line waited: a pack on disk comes back for the lines after it.
+            prepare(language, download: false)
+        }
+        let described = VoicePack.describe(pack, configured: localPlacement)
         do {
-            let manager = try await loadedPocket()
+            let manager = try await loaded(pack)
+            used(pack)
             let begun = Date()
-            let speaking = lineVoice ?? localVoice
+            let wanted = lineVoice ?? localVoice
+            let speaking = VoicePack.ships(wanted, pack) ? wanted : VoicePack.shipped[0]
             // A stream that never ends would hold every line queued behind it.
             let limit = 6 + 0.12 * Double(sentence.count)
             let first: TimeInterval?
@@ -315,12 +387,12 @@ final class Speaker {
                 }
             } catch is CancellationError {
                 Log.write(String(format: "claude voice: PocketTTS (%@, %@) did not finish \"%@\" in %.0fs, skipped",
-                                 speaking, localPlacement.rawValue, String(sentence.prefix(60)), limit))
-                pocket = nil
+                                 speaking, described, String(sentence.prefix(60)), limit))
+                packs[pack] = nil
                 return false
             }
             Log.write(String(format: "claude voice: PocketTTS (%@, %@) first sound %.2fs, %d chars in %.2fs",
-                             speaking, localPlacement.rawValue, first ?? Date().timeIntervalSince(begun),
+                             speaking, described, first ?? Date().timeIntervalSince(begun),
                              sentence.count,
                              Date().timeIntervalSince(begun)))
             return true
@@ -360,6 +432,10 @@ final class Speaker {
     }
 
     private func play(_ samples: [Float], done: @escaping () -> Void) {
+        if let sink {
+            sink(samples)
+            return DispatchQueue.main.async { done() }
+        }
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))
         else { return done() }
         buffer.frameLength = AVAudioFrameCount(samples.count)

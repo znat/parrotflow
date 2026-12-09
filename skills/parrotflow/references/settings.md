@@ -175,7 +175,10 @@ voice:
   reminder, written from its title and latest request. A hosted model gets the user's
   requests and what the agent did and said. A `speech` voice gets the text of
   each spoken sentence, one request each, and its provider may charge for each.
-- PocketTTS speaks English only and downloads on first use. For a remote
+- PocketTTS downloads on first use. It says each line in the language its
+  text reads as: English, French, German, Italian, Portuguese or Spanish,
+  each a pack that downloads the first time a line needs it (about 1.6 GB for
+  French). Another language goes to the remote voice, else English. For a remote
   voice, add a `models:` entry that speaks OpenAI's `/audio/speech` (OpenRouter
   does), with the voice model in its `model:`. The shipped config has
   `remote-voice` commented out, with `google/gemini-3.8-flash-lite-tts`. Name

@@ -9,7 +9,7 @@ import Yams
 ///   --uninstall-claude-hooks
 ///   --claude-voice-test <cases> score the text rules, no audio
 ///   --claude-spoken <file>      what the last turn of a transcript would say
-///   --claude-say "<text>"       say it through PocketTTS or the remote voice
+///   --claude-say "<text>"       say it through PocketTTS or the remote voice; --language picks the pack
 enum ClaudeHooksCommand {
 
     static let marker = "--speak-event"
@@ -382,6 +382,26 @@ enum ClaudeHooksCommand {
             var name: String; var steps: [Look]; var want: String
         }
         var calls: [Call] = []
+        struct SpokenLanguage: Decodable {
+            var name: String; var text: String; var writtenFor: String; var want: String
+            enum CodingKeys: String, CodingKey { case name, text, want, writtenFor = "written_for" }
+        }
+        var spokenLanguage: [SpokenLanguage] = []
+        /// `want`: "french_24l int8 gpu", or "none" for a language with no pack.
+        struct VoicePackCase: Decodable { var name: String; var language: String; var placement: String; var want: String }
+        var voicePacks: [VoicePackCase] = []
+        struct LocalPool: Decodable { var name: String; var language: String; var voices: [String]; var want: [String] }
+        var localPools: [LocalPool] = []
+        /// `loaded`, `loading`: languages whose pack is. `want`: "remote", or "local <pack>" with the log's reason.
+        struct LineRoute: Decodable {
+            var name: String; var language: String; var remote: Bool; var progress: Bool; var progressLocal: Bool
+            var loaded: [String]; var loading: [String]; var want: String
+            enum CodingKeys: String, CodingKey {
+                case name, language, remote, progress, loaded, loading, want
+                case progressLocal = "progress_local"
+            }
+        }
+        var lineRoutes: [LineRoute] = []
 
         enum CodingKeys: String, CodingKey {
             case clean, progress, turns, parse, capped, ceiling, tables, plain, redacted, naming, grounded, speakable
@@ -395,6 +415,10 @@ enum ClaudeHooksCommand {
             case calls
             case codexTurns = "codex_turns"
             case sessionNames = "session_names"
+            case spokenLanguage = "spoken_language"
+            case voicePacks = "voice_packs"
+            case localPools = "local_pools"
+            case lineRoutes = "line_routes"
         }
 
         init(from decoder: Decoder) throws {
@@ -425,6 +449,10 @@ enum ClaudeHooksCommand {
             pauseRestored = try c.decodeIfPresent([Pause].self, forKey: .pauseRestored) ?? []
             pauseMenu = try c.decodeIfPresent([Pause].self, forKey: .pauseMenu) ?? []
             calls = try c.decodeIfPresent([Call].self, forKey: .calls) ?? []
+            spokenLanguage = try c.decodeIfPresent([SpokenLanguage].self, forKey: .spokenLanguage) ?? []
+            voicePacks = try c.decodeIfPresent([VoicePackCase].self, forKey: .voicePacks) ?? []
+            localPools = try c.decodeIfPresent([LocalPool].self, forKey: .localPools) ?? []
+            lineRoutes = try c.decodeIfPresent([LineRoute].self, forKey: .lineRoutes) ?? []
         }
     }
 
@@ -460,6 +488,15 @@ enum ClaudeHooksCommand {
                 }
                 .joined(separator: " | ")
         }
+    }
+
+    static func route(_ item: Cases.LineRoute) -> String {
+        let loaded = Set(item.loaded.compactMap(VoicePack.pack(for:)))
+        guard ClaudeVoice.speaksLocally(remote: item.remote, progress: item.progress, progressLocal: item.progressLocal,
+                                        ready: Speaker.ready(item.language, loaded: loaded)) else { return "remote" }
+        let (pack, why) = Speaker.localPack(for: item.language, loaded: loaded,
+                                            loading: Set(item.loading.compactMap(VoicePack.pack(for:))))
+        return "local \(pack.rawValue)" + (why.map { " (\($0))" } ?? "")
     }
 
     /// The events, "2s call started (Zoom) | 9s call over (Zoom)", or "nothing".
@@ -625,6 +662,19 @@ enum ClaudeHooksCommand {
         for item in cases.pauseRestored { check(item.name, got: pause(item, .restored), want: item.want) }
         for item in cases.pauseMenu { check(item.name, got: pause(item, .menu), want: item.want) }
         for item in cases.calls { check(item.name, got: calls(item), want: item.want) }
+        for item in cases.spokenLanguage {
+            check(item.name, got: ClaudeSpeakable.spokenLanguage(item.text, writtenFor: item.writtenFor), want: item.want)
+        }
+        for item in cases.voicePacks {
+            let placement = PocketTtsModelPlacement(rawValue: item.placement) ?? .gpu
+            check(item.name, got: VoicePack.pack(for: item.language).map { VoicePack.describe($0, configured: placement) }
+                ?? "none", want: item.want)
+        }
+        for item in cases.localPools {
+            check(item.name, got: VoicePack.pool(item.voices, language: item.language).joined(separator: ","),
+                  want: item.want.joined(separator: ","))
+        }
+        for item in cases.lineRoutes { check(item.name, got: route(item), want: item.want) }
         for item in cases.ceiling {
             check(item.name, got: ClaudeSpeakable.ceiling(item.input), want: item.want)
         }
@@ -1246,40 +1296,80 @@ enum ClaudeHooksCommand {
         return 0
     }
 
-    /// `tone` replaces the whole instructions, so they can be tried as written.
+    /// `tone` replaces the whole instructions, so they can be tried as written. The local voice speaks
+    /// in the text's language, or `language`, and waits for that pack to load.
     static func say(
-        _ text: String, config: Config, tone: String? = nil, voice: String? = nil, output: String? = nil
+        _ text: String, config: Config, tone: String? = nil, voice: String? = nil, output: String? = nil,
+        language forced: String? = nil
     ) -> Never {
         let text = ClaudeSpeakable.spokenRedacted(text)
-        if let output {
-            guard let remote = ClaudeVoice.remote(config.voice, config) else {
-                print("✗ --output needs a remote voice: set voice.speech to a model under models:")
-                exit(1)
-            }
+        let remote = ClaudeVoice.remote(config.voice, config)
+        if let output, let remote {
             save(text, to: output, remote: remote, tone: tone,
                  voice: voice ?? config.voice.remoteVoices(model: remote.model).first ?? "")
         }
+        let language = forced ?? ClaudeSpeakable.spokenLanguage(text, writtenFor: "en")
         Task { @MainActor in
             let speaker = Speaker()
             speaker.localVoice = config.voice.localVoice
             speaker.localPlacement = PocketTtsModelPlacement(rawValue: config.voice.localPlacement) ?? .gpu
             speaker.speed = config.voice.speed
-            speaker.remote = ClaudeVoice.remote(config.voice, config)
+            speaker.remote = remote
             let started = Date()
-            let style = (voice ?? speaker.remote.flatMap { config.voice.remoteVoices(model: $0.model).first }).map {
+            let style = (voice ?? remote.flatMap { config.voice.remoteVoices(model: $0.model).first }).map {
                 Speaker.Style(voice: $0, tone: tone ?? ClaudeSpeakable.instructions(base: config.voice.speechTone, shift: nil))
             }
             print("tone:  \(style?.tone ?? "(PocketTTS has none)")")
-            if let remote = speaker.remote {
+            if let remote {
                 print("voice: \(remote.name) (\(remote.model)), \(style?.voice ?? "-")")
             } else {
                 await speaker.warm()
-                print(String(format: "PocketTTS loaded in %.1fs", Date().timeIntervalSince(started)))
+                print(String(format: "English loaded in %.1fs, footprint %.0f MB",
+                             Date().timeIntervalSince(started), ParserCommand.memory().footprint))
+                if let pack = VoicePack.pack(for: language), pack != .english {
+                    let loading = Date()
+                    await speaker.warm(language)
+                    print(String(format: "%@ loaded in %.1fs, footprint %.0f MB",
+                                 VoicePack.describe(pack, configured: speaker.localPlacement),
+                                 Date().timeIntervalSince(loading), ParserCommand.memory().footprint))
+                }
             }
-            speaker.say(text, style: style)
+            let local = style == nil ? VoicePack.pool(config.voice.localVoices, language: language).first : nil
+            print("language: \(language)" + (local.map { ", voice \($0)" } ?? ""))
+            var samples: [Float] = []
+            var firstSound: Date?
+            if output != nil {
+                speaker.sink = { piece in
+                    if firstSound == nil { firstSound = Date() }
+                    samples += piece
+                }
+            }
+            let begun = Date()
+            speaker.say(text, style: style, localVoice: local, language: language)
             await speaker.waitUntilIdle()
-            print(String(format: "done in %.1fs", Date().timeIntervalSince(started)))
-            exit(0)
+            let took = Date().timeIntervalSince(begun)
+            if let output {
+                let seconds = Double(samples.count) / 24_000
+                do {
+                    try wav(samples, rate: 24_000).write(to: URL(fileURLWithPath: output))
+                } catch {
+                    print("✗ \(error.localizedDescription)")
+                    exit(1)
+                }
+                let memory = ParserCommand.memory()
+                print(String(format: "saved %@: %.1fs of audio, first sound %.2fs, made in %.2fs, RTF %.2f, "
+                             + "footprint %.0f MB, peak %.0f MB",
+                             output, seconds, firstSound.map { $0.timeIntervalSince(begun) } ?? 0, took,
+                             seconds > 0 ? took / seconds : 0, memory.footprint, memory.peak))
+                if style == nil, let pack = VoicePack.pack(for: language), pack != .english {
+                    speaker.release(pack, why: "the line is made")
+                    print(String(format: "%@ unloaded, footprint %.0f MB", pack.rawValue,
+                                 ParserCommand.memory().footprint))
+                }
+            } else {
+                print(String(format: "done in %.1fs", Date().timeIntervalSince(started)))
+            }
+            exit(samples.isEmpty && output != nil ? 1 : 0)
         }
         RunLoop.main.run()
         exit(0)

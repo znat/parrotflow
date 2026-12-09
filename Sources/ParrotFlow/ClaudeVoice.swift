@@ -132,8 +132,8 @@ final class ClaudeVoice {
     /// The turn whose answer was already said from its recap, per session.
     private var recapTurns: [String: Int] = [:]
     private var voices: [String: String] = [:]
-    /// The same, for the local voice's own list.
-    private var localVoices: [String: String] = [:]
+    /// The same, for the local voice's own list, per language: each pack has its own voices.
+    private var localVoices: [String: [String: String]] = [:]
     private var lastSpokenSession: String?
     private var lastSpokenAt: Date?
     private var lastIntroduction: Int?
@@ -412,10 +412,13 @@ final class ClaudeVoice {
         playNext()
     }
 
-    private func enqueue(_ text: String, session: String, progress: Bool = false, tone: String? = nil) {
-        let voice = style(for: session, progress: progress, tone: tone)
-        queue.add(session: session, text: ClaudeSpeakable.spokenRedacted(text), style: voice.style,
-                  localVoice: voice.local)
+    private func enqueue(
+        _ text: String, session: String, progress: Bool = false, tone: String? = nil, writtenFor: String
+    ) {
+        let said = ClaudeSpeakable.spokenRedacted(text)
+        let language = ClaudeSpeakable.spokenLanguage(said, writtenFor: writtenFor)
+        let voice = voicing(for: session, language: language, writtenFor: writtenFor, progress: progress, tone: tone)
+        queue.add(session: session, text: said, style: voice.style, localVoice: voice.local, language: language)
         playNext()
     }
 
@@ -433,10 +436,15 @@ final class ClaudeVoice {
         }
         // Whole, so scripts/tone-play.sh can replay it.
         Log.write("claude voice: said: \((lead + entry.remaining.joined(separator: " ")).prefix(800))")
-        speaker.say(lead, style: entry.style, session: entry.session, localVoice: entry.localVoice)
+        let leadLanguage = ClaudeSpeakable.spokenLanguage(lead, writtenFor: introductionLanguage(entry.session))
+        speaker.say(lead, style: entry.style, session: entry.session,
+                    localVoice: leadLanguage == entry.language ? entry.localVoice
+                        : localVoice(for: entry.session, language: leadLanguage),
+                    language: leadLanguage)
         take = entry.audio == nil && entry.resume == 0 ? Array(repeating: nil, count: entry.sentences.count) : nil
         answerLine = speaker.say(sentences: entry.remaining, style: entry.style, session: entry.session,
-                                 localVoice: entry.localVoice, audio: entry.audio.map { Array($0[entry.resume...]) })
+                                 localVoice: entry.localVoice, language: entry.language,
+                                 audio: entry.audio.map { Array($0[entry.resume...]) })
     }
 
     private func lineDone(_ line: Int) {
@@ -530,7 +538,10 @@ final class ClaudeVoice {
             if ClaudeSpeakable.typed(prompt) {
                 findByTitle(id, prompted: true)
                 pinWindow(id)
-                if let language = ClaudeSpeakable.language(of: prompt) { sessions[id]?.language = language }
+                if let language = ClaudeSpeakable.language(of: prompt) {
+                    sessions[id]?.language = language
+                    if speaker.remote == nil || settings.progressLocal { speaker.prepare(language, download: false) }
+                }
                 if !prompt.isEmpty {
                     Task.detached {
                         let latest = transcript.flatMap { agent.latestSummary(transcript: $0) }
@@ -562,11 +573,11 @@ final class ClaudeVoice {
         case "Notification":
             guard let message = event["message"] as? String,
                   let said = ClaudeSpeakable.notification(message) else { return }
-            enqueue(said, session: id)
+            enqueue(said, session: id, writtenFor: "en")
         case "PermissionRequest":
             let said = CodexSpeakable.waiting(tool: event["tool_name"] as? String ?? "",
                                               input: event["tool_input"] as? [String: Any] ?? [:])
-            enqueue(said, session: id)
+            enqueue(said, session: id, writtenFor: "en")
         case "Stop":
             guard event["stop_hook_active"] as? Bool != true else { return }
             if recapTurns[id] == turns[id, default: 0] {
@@ -616,8 +627,8 @@ final class ClaudeVoice {
         guard settings.explain, config.llmEnabled, !line.urgent, !tool.isEmpty,
               let prompt = VoicePrompt.explain.current else {
             // A question is worth hearing after a dictation, so it waits its turn.
-            if line.urgent { return enqueue(line.text, session: session, progress: true) }
-            return sayProgress(line.text, session: session)
+            if line.urgent { return enqueue(line.text, session: session, progress: true, writtenFor: "en") }
+            return sayProgress(line.text, session: session, writtenFor: "en")
         }
         let mine = progressSeq
         let named = settings.model.trimmingCharacters(in: .whitespaces)
@@ -653,7 +664,8 @@ final class ClaudeVoice {
                     self.sessions[session]?.progress = Array((saidBefore + [said]).suffix(3))
                     self.sessions[session]?.opening = opening
                 }
-                self.sayProgress(said.isEmpty ? line.text : said, session: session)
+                self.sayProgress(said.isEmpty ? line.text : said, session: session,
+                                 writtenFor: said.isEmpty ? "en" : language)
             }
         }
     }
@@ -687,7 +699,7 @@ final class ClaudeVoice {
                 self.lastKind = nil
                 if self.sessions[session]?.language == nil { self.sessions[session]?.language = spoken.language }
                 if let task = spoken.task { self.sessions[session]?.label = task }
-                self.enqueue(spoken.text, session: session, tone: spoken.tone)
+                self.enqueue(spoken.text, session: session, tone: spoken.tone, writtenFor: spoken.language)
             }
         }
     }
@@ -1097,9 +1109,11 @@ final class ClaudeVoice {
                   held: &voices, active: Set(activeSessions.keys))
     }
 
-    private func localVoice(for id: String) -> String? {
-        guard !settings.localVoices.isEmpty else { return nil }
-        return Self.pick(for: id, from: settings.localVoices, held: &localVoices, active: Set(activeSessions.keys))
+    private func localVoice(for id: String, language: String) -> String? {
+        let pool = VoicePack.pool(settings.localVoices, language: language)
+        guard !pool.isEmpty else { return nil }
+        return Self.pick(for: id, from: pool, held: &localVoices[language, default: [:]],
+                         active: Set(activeSessions.keys))
     }
 
     static func pick(for id: String, from pool: [String], held: inout [String: String], active: Set<String>) -> String {
@@ -1168,23 +1182,44 @@ final class ClaudeVoice {
         return ClaudeSpeakable.spokenRedacted(lead)
     }
 
-    private func style(for session: String, progress: Bool, tone: String?) -> (style: Speaker.Style?, local: String?) {
-        // The local voices speak English only.
-        let english = (sessions[session]?.language ?? "en") == "en"
-        guard speaker.remote != nil, !(progress && settings.progressLocal && english) else {
-            return (nil, localVoice(for: session))
+    /// The remote voice's style, or the session's local voice, for a line in `language`. A line the local
+    /// voice may say starts its pack loading. Only a line in the language it was written for downloads one,
+    /// so a line misread as another language fetches nothing.
+    private func voicing(
+        for session: String, language: String, writtenFor: String, progress: Bool, tone: String?
+    ) -> (style: Speaker.Style?, local: String?) {
+        let remote = speaker.remote != nil
+        if !remote || progress && settings.progressLocal {
+            speaker.prepare(language, download: language == writtenFor)
+        }
+        if Self.speaksLocally(remote: remote, progress: progress, progressLocal: settings.progressLocal,
+                              ready: speaker.ready(language)) {
+            return (nil, localVoice(for: session, language: language))
         }
         let shift = progress ? "quick, like a passing remark" : nil
         return (Speaker.Style(voice: voice(for: session),
                               tone: tone ?? ClaudeSpeakable.instructions(base: settings.speechTone, shift: shift)), nil)
     }
 
-    private func sayProgress(_ text: String, session: String) {
+    /// With a remote voice, a progress line stays local only once its language's pack is loaded.
+    static func speaksLocally(remote: Bool, progress: Bool, progressLocal: Bool, ready: Bool) -> Bool {
+        !remote || progress && progressLocal && ready
+    }
+
+    /// The language the introductions are written in for this session.
+    private func introductionLanguage(_ session: String) -> String {
+        let language = sessions[session]?.language ?? "en"
+        return Self.localIntroductions[language] == nil ? "en" : language
+    }
+
+    private func sayProgress(_ text: String, session: String, writtenFor: String) {
         let line = opening(for: session) + ClaudeSpeakable.spokenRedacted(text)
         // Whole, so scripts/tone-play.sh can replay it.
         Log.write("claude voice: said: \(line.prefix(800))")
-        let voice = style(for: session, progress: true, tone: nil)
-        speaker.say(line, style: voice.style, session: session, progress: true, localVoice: voice.local)
+        let language = ClaudeSpeakable.spokenLanguage(line, writtenFor: writtenFor)
+        let voice = voicing(for: session, language: language, writtenFor: writtenFor, progress: true, tone: nil)
+        speaker.say(line, style: voice.style, session: session, progress: true, localVoice: voice.local,
+                    language: language)
     }
 }
 

@@ -147,6 +147,11 @@ enum ClaudeSpeakable {
         return found.rawValue
     }
 
+    /// The language a line is said in: what its text reads as, else the one it was written for.
+    static func spokenLanguage(_ text: String, writtenFor: String) -> String {
+        language(of: text) ?? writtenFor
+    }
+
     /// "fr" → "French", for a prompt.
     static func languageName(_ code: String) -> String {
         Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code

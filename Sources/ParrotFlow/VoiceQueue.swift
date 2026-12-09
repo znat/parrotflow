@@ -23,6 +23,8 @@ struct VoiceQueue {
         let sentences: [String]
         let style: Speaker.Style?
         let localVoice: String?
+        /// Read from the text once, so a resumed or remade answer keeps its pack.
+        let language: String
         let added: Date
         /// The sentence to start from: the one that was playing when it was held.
         fileprivate(set) var resume = 0
@@ -58,13 +60,14 @@ struct VoiceQueue {
     /// Nil, and nothing queued, when the text has nothing to say.
     @discardableResult
     mutating func add(
-        session: String, text: String, style: Speaker.Style? = nil, localVoice: String? = nil, at now: Date = Date()
+        session: String, text: String, style: Speaker.Style? = nil, localVoice: String? = nil,
+        language: String = "en", at now: Date = Date()
     ) -> Int? {
         let sentences = ClaudeSpeakable.sentences(ClaudeSpeakable.speakable(text))
         guard !sentences.isEmpty else { return nil }
         lastID += 1
         waiting.append(Entry(id: lastID, session: session, text: text, sentences: sentences, style: style,
-                             localVoice: localVoice, added: now))
+                             localVoice: localVoice, language: language, added: now))
         return lastID
     }
 
