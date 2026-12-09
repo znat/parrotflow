@@ -1503,6 +1503,20 @@ queue:
       - {op: release, hold: user, raise: true}
       - {op: skip}
     want: "waiting b:B one. | step a over, next b | heard a:A one."
+  - name: skipping a replay asked for during the steps leaves the step's update waiting
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: add, session: c, text: "C one.", answer: true}
+      - {op: ask, id: 3}
+      - {op: next}
+      - {op: skip}
+    want: "waiting a:A one., b:B one. | step a 1 of 2 | heard c:C one."
   - name: a notification during the steps plays at once, out of turn
     steps:
       - {op: catch_up}

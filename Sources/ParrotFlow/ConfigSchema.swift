@@ -619,8 +619,9 @@ enum ConfigSchema {
                 "Holds the voice while another app uses the mic, as on a call. Answers wait.",
                 default: defaults.pauseDuringCalls),
             key("catch_up", .bool,
-                "After a pause or a call, one session at a time: its window comes to the front and its"
-                    + " answer, or one summary of several, is said. false: each answer is said, in order.",
+                "After a pause or a call, one session at a time: on Resume or Next update its window comes"
+                    + " to the front, a pause that runs out moves no window, and its answer, or one summary of"
+                    + " several, is said. false: each answer is said, in order.",
                 default: defaults.catchUp),
         ])
     }

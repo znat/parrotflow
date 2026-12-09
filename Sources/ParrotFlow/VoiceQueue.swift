@@ -311,8 +311,10 @@ struct VoiceQueue {
     /// The one playing is heard, as if it had ended. During the steps, the rest of its session's
     /// update goes to the heard ones too.
     mutating func skip(audio: [[Float]]? = nil) {
-        if let id = playing?.id { finish(id, audio: audio) }
-        guard let current = step, current.phase == .playing else { return }
+        let skipped = playing
+        if let skipped { finish(skipped.id, audio: audio) }
+        guard let current = step, current.phase == .playing,
+              skipped.map({ $0.session == current.session && !$0.asked }) ?? true else { return }
         let rest = waiting.filter { $0.session == current.session && !$0.replies.isEmpty }
         waiting.removeAll { entry in rest.contains { $0.id == entry.id } }
         for var entry in rest.reversed() {
