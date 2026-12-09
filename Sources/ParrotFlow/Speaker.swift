@@ -249,7 +249,7 @@ final class Speaker {
         if let running = loading[pack] {
             task = running
         } else {
-            let voice = VoicePack.ships(localVoice, pack) ? localVoice : VoicePack.shipped[0]
+            let voice = VoicePack.speaks(localVoice, pack) ? localVoice : VoicePack.voice(of: pack)
             let placement = VoicePack.placement(configured, for: pack)
             let precision = VoicePack.precision(pack)
             let described = VoicePack.describe(pack, configured: configured)
@@ -382,7 +382,7 @@ final class Speaker {
             used(pack)
             let begun = Date()
             let wanted = lineVoice ?? localVoice
-            let speaking = VoicePack.ships(wanted, pack) ? wanted : VoicePack.shipped[0]
+            let speaking = VoicePack.speaks(wanted, pack) ? wanted : VoicePack.voice(of: pack)
             // A stream that never ends would hold every line queued behind it.
             let limit = 6 + 0.12 * Double(sentence.count)
             let first: TimeInterval?

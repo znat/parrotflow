@@ -2112,8 +2112,14 @@ the remote voice when `speech` names one, else to the English voice, and the
 log says why: `claude voice: the French voice is still loading, English says "…"`.
 A language with no pack, such as Dutch, goes the same way. A pack already on
 this Mac loads when a prompt in its language arrives, and a line waits for it:
-about 9 s for French. Each session keeps its own voice in each language. The
-voice names are the same in every pack.
+about 9 s for French.
+
+A PocketTTS voice carries its speaker's accent, so each language has its own
+speakers. English uses `local_voices`, one per session. French has one
+speaker, `estelle`, so every French session sounds the same; German has
+`juergen`, Italian `giovanni`, Spanish `lola` and Portuguese `rafael`.
+`local_voices` does not change them. Those five names never say an English
+line, even when `local_voices` lists them.
 
 French has only a 24-layer pack. Measured on an M-series Mac, it starts
 speaking about 1.6 s into a line, against 0.35 s for English, and makes

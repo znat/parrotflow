@@ -1606,13 +1606,45 @@ voice_packs:
 
 # The session voices a pack can say, from local_voices.
 local_pools:
-  - name: the six default voices are in every pack
+  - name: French takes its one native speaker, not the English defaults
     language: fr
     voices: [alba, george, jane, michael, eve, paul]
-    want: [alba, george, jane, michael, eve, paul]
-  - name: daan is English only, so French drops it
+    want: [estelle]
+  - name: German takes juergen
+    language: de
+    voices: [alba, george]
+    want: [juergen]
+  - name: Italian takes giovanni
+    language: it
+    voices: [alba]
+    want: [giovanni]
+  - name: Spanish takes lola
+    language: es
+    voices: [alba]
+    want: [lola]
+  - name: Portuguese takes rafael
+    language: pt
+    voices: [alba]
+    want: [rafael]
+  - name: French ignores another language's speaker in the list
     language: fr
-    voices: [daan, alba]
+    voices: [lola, alba]
+    want: [estelle]
+  - name: an empty list still gives French its speaker
+    language: fr
+    voices: []
+    want: [estelle]
+  - name: English keeps the six defaults
+    language: en
+    voices: [alba, george, jane, michael, eve, paul]
+    want: [alba, george, jane, michael, eve, paul]
+  - name: English drops estelle, a French speaker
+    language: en
+    voices: [estelle, alba, george]
+    want: [alba, george]
+  - name: English with only other languages' speakers falls back to alba
+    language: en
+    voices: [estelle, lola]
     want: [alba]
   - name: English keeps daan
     language: en
@@ -1622,17 +1654,13 @@ local_pools:
     language: en
     voices: [myvoice]
     want: [myvoice]
-  - name: a French pool with no shipped name falls back to alba
-    language: fr
-    voices: [myvoice, daan]
-    want: [alba]
-  - name: an empty list stays empty, so local_voice speaks
-    language: fr
+  - name: an empty English list stays empty, so local_voice speaks
+    language: en
     voices: []
     want: []
-  - name: a language with no pack uses the English list
+  - name: a language with no pack uses the English list, without other speakers
     language: nl
-    voices: [daan, alba]
+    voices: [juergen, daan, alba]
     want: [daan, alba]
 
 # Who says a line: the remote voice, or a local pack and why it is not the line's own.

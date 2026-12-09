@@ -188,7 +188,10 @@ voice:
   Do not mark it `default: true`: the default model must write text.
 - Each session gets its own voice: six PocketTTS voices by default. A
   `local_voice` goes first in that list; `local_voices: []` gives every
-  session `local_voice`.
+  session `local_voice`. These are English voices. Other languages have one
+  native speaker each, whatever the list says: French `estelle`, German
+  `juergen`, Italian `giovanni`, Spanish `lola`, Portuguese `rafael`. Those
+  five never say an English line.
 - `--check-config` prints the agents on its `agents` line. A `voice explain`
   line, and one per other prompt, says `built-in` or the path of the user's
   file. It prints no line for `model`, `local_voices` or `speech`. For those,

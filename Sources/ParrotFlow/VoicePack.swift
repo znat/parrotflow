@@ -12,24 +12,30 @@ enum VoicePack {
 
     static func pack(for language: String) -> PocketTtsLanguage? { packs[language] }
 
-    /// The voices in v2.1's `constants_bin/`: the same 26 names in every pack, and `daan` in English.
-    static let shipped = [
-        "alba", "anna", "azelma", "bill_boerst", "caro_davy", "charles", "cosette", "eponine", "estelle", "eve",
-        "fantine", "george", "giovanni", "jane", "javert", "jean", "juergen", "lola", "marius", "mary", "michael",
-        "paul", "peter_yearsley", "rafael", "stuart_bell", "vera",
+    /// The one native speaker each other pack ships. Every pack has the same 26 voices, but a voice
+    /// carries its speaker's accent: alba in the French pack speaks French with an English accent.
+    /// From kyutai-labs/pocket-tts's README; the other 21 voices are English.
+    static let native: [PocketTtsLanguage: String] = [
+        .french24L: "estelle", .german: "juergen", .italian: "giovanni", .spanish: "lola", .portuguese: "rafael",
     ]
 
-    /// English keeps any name, as before: a voice cloned into its folder loads.
-    /// Another pack would fetch a name it lacks and fail, so the line would be lost.
-    static func ships(_ voice: String, _ pack: PocketTtsLanguage) -> Bool {
-        pack == .english || shipped.contains(voice)
+    /// The voice a pack falls back to.
+    static func voice(of pack: PocketTtsLanguage) -> String { native[pack] ?? "alba" }
+
+    /// English keeps any name but another language's speaker: a voice cloned into its folder loads.
+    /// Another pack takes only its own speaker.
+    static func speaks(_ voice: String, _ pack: PocketTtsLanguage) -> Bool {
+        pack == .english ? !native.values.contains(voice) : native[pack] == voice
     }
 
-    /// The configured voices this language's pack has. Empty when `local_voices` is.
+    /// The voices that say a line in `language`. English and a language with no pack take
+    /// `local_voices` without the other languages' speakers; empty stays empty, so `local_voice` speaks.
+    /// Another language has its one speaker, whatever the list says.
     static func pool(_ voices: [String], language: String) -> [String] {
         let pack = pack(for: language) ?? .english
-        let kept = voices.filter { ships($0, pack) }
-        return kept.isEmpty && !voices.isEmpty ? [shipped[0]] : kept
+        guard pack == .english else { return [voice(of: pack)] }
+        let kept = voices.filter { speaks($0, pack) }
+        return kept.isEmpty && !voices.isEmpty ? [voice(of: pack)] : kept
     }
 
     /// `local_placement` is English's. `pocket_state`, which `ane-state` loads, ships in the English pack only,
