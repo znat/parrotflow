@@ -157,7 +157,8 @@ if let index = arguments.firstIndex(of: "--claude-say"), arguments.indices.conta
     }
     ClaudeHooksCommand.say(
         arguments[index + 1], config: (try? ConfigStore.load()) ?? Config(),
-        tone: value("--tone"), voice: value("--voice"), output: value("--output"), language: value("--language")
+        tone: value("--tone"), voice: value("--voice"), output: value("--output"), language: value("--language"),
+        cache: value("--tts-cache")
     )
 }
 

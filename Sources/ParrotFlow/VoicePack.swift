@@ -1,3 +1,4 @@
+import CoreML
 import FluidAudio
 import Foundation
 
@@ -55,14 +56,93 @@ enum VoicePack {
         return "\(pack.rawValue) \(precision) \(placement.rawValue)"
     }
 
-    /// The files FluidAudio loads are already in its cache, so loading downloads nothing.
-    static func onDisk(_ pack: PocketTtsLanguage, configured: PocketTtsModelPlacement) -> Bool {
-        guard let cache = try? TtsCacheDirectory.ensure() else { return false }
-        let root = cache.appendingPathComponent(PocketTtsConstants.defaultModelsSubdirectory)
+    /// The pack's folder in FluidAudio's cache, or under `cache` when given.
+    static func folder(_ pack: PocketTtsLanguage, cache: URL? = nil) -> URL? {
+        guard let base = cache ?? (try? TtsCacheDirectory.ensure()) else { return nil }
+        return base.appendingPathComponent(PocketTtsConstants.defaultModelsSubdirectory)
             .appendingPathComponent(Repo.pocketTts.folderName)
             .appendingPathComponent(pack.repoSubdirectory)
+    }
+
+    /// The files FluidAudio loads are already in its cache, so loading downloads nothing.
+    static func onDisk(_ pack: PocketTtsLanguage, configured: PocketTtsModelPlacement, cache: URL? = nil) -> Bool {
+        guard let root = folder(pack, cache: cache) else { return false }
         let placement = placement(configured, for: pack)
         return ModelNames.PocketTTS.requiredModels(precision: precision(pack), placement: placement)
             .allSatisfy { FileManager.default.fileExists(atPath: root.appendingPathComponent($0).path) }
+    }
+
+    enum Failure: String { case files, network, cancelled, other }
+
+    /// What a failed load says about the pack's files. Only `.files` means they are bad.
+    static func failure(of error: Error) -> Failure {
+        if error is CancellationError { return .cancelled }
+        if error is URLError { return .network }
+        if error is PocketTtsConstantsLoader.LoadError { return .files }
+        if let error = error as? PocketTTSError {
+            switch error {
+            case .downloadFailed: return .network
+            case .corruptedModel, .modelNotFound: return .files
+            case .processingFailed: return .other
+            }
+        }
+        let ns = error as NSError
+        if ns.domain == NSURLErrorDomain { return .network }
+        if ns.domain == NSCocoaErrorDomain,
+           [NSFileNoSuchFileError, NSFileReadNoSuchFileError, NSFileReadCorruptFileError].contains(ns.code) {
+            return .files
+        }
+        if ns.domain == MLModelErrorDomain, ns.code == MLModelError.io.rawValue { return .files }
+        return .other
+    }
+
+    /// A required file that is missing, or shorter than its model reads; nil when all look whole.
+    /// Core ML reports a truncated weight file as a generic error (com.apple.CoreML 0, "error code: -14").
+    static func damaged(_ pack: PocketTtsLanguage, configured: PocketTtsModelPlacement, cache: URL? = nil) -> String? {
+        guard let root = folder(pack, cache: cache) else { return nil }
+        let files = FileManager.default
+        let blob = try? NSRegularExpression(
+            pattern: #"BLOBFILE\(path = tensor<string, \[\]>\("@model_path/([^"]+)"\), offset = tensor<uint64, \[\]>\((\d+)\)"#)
+        let required = ModelNames.PocketTTS.requiredModels(precision: precision(pack),
+                                                           placement: placement(configured, for: pack))
+        for name in required.sorted() {
+            let model = root.appendingPathComponent(name)
+            guard files.fileExists(atPath: model.path) else { return "\(name) is missing" }
+            guard name.hasSuffix(".mlmodelc") else { continue }
+            guard files.fileExists(atPath: model.appendingPathComponent("coremldata.bin").path),
+                  let mil = try? String(contentsOf: model.appendingPathComponent("model.mil"), encoding: .utf8)
+            else { return "\(name) is incomplete" }
+            var reach: [String: UInt64] = [:]
+            for match in blob?.matches(in: mil, range: NSRange(mil.startIndex..., in: mil)) ?? [] {
+                guard let path = Range(match.range(at: 1), in: mil).map({ String(mil[$0]) }),
+                      let offset = Range(match.range(at: 2), in: mil).flatMap({ UInt64(mil[$0]) }) else { continue }
+                reach[path] = max(reach[path] ?? 0, offset)
+            }
+            for (path, offset) in reach.sorted(by: { $0.key < $1.key }) {
+                let size = (try? files.attributesOfItem(atPath: model.appendingPathComponent(path).path))?[.size]
+                    as? UInt64 ?? 0
+                if size <= offset { return "\(name)/\(path) is \(size) bytes, its model reads past \(offset)" }
+            }
+        }
+        return nil
+    }
+
+    /// Whether a pack that failed to load is deleted so the next line downloads it again, and why not.
+    /// English is out: the installed release loads the same folder. Below 5 GB free, a load can fail
+    /// because macOS purged Core ML's cache mid-load, so the files may be fine.
+    static func refetch(
+        _ pack: PocketTtsLanguage, failure: Failure, damaged: String?, freeGB: Double, before: Bool
+    ) -> String? {
+        if pack == .english { return "English is shared with the installed app" }
+        switch failure {
+        case .files: break
+        case .network: return "a network error, not bad files"
+        case .cancelled: return "the load was cancelled"
+        case .other where damaged == nil: return "the files look whole"
+        case .other: break
+        }
+        if freeGB < 5 { return String(format: "only %.1f GB free", freeGB) }
+        if before { return "it was fetched again once already" }
+        return nil
     }
 }

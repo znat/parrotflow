@@ -59,6 +59,10 @@ final class Speaker {
     private var downloading: Set<PocketTtsLanguage> = []
     /// Sentences that were not made whole.
     private(set) var unmade = 0
+    /// Packs deleted after a failed load: once per run, so a pack that never loads cannot loop on 1.6 GB.
+    private var refetched: Set<PocketTtsLanguage> = []
+    /// FluidAudio's cache root; nil is `~/.cache/fluidaudio`.
+    var cache: URL?
     /// French 24L adds about 800 MB to English's 400, so a pack other than English goes after this long unused.
     private let packIdle: TimeInterval = 600
 
@@ -212,16 +216,13 @@ final class Speaker {
     func prepare(_ language: String, download: Bool) {
         guard let pack = VoicePack.pack(for: language), pack != .english, packs[pack] == nil, loading[pack] == nil,
               !failedLately(pack) else { return }
-        let present = VoicePack.onDisk(pack, configured: localPlacement)
+        let present = VoicePack.onDisk(pack, configured: localPlacement, cache: cache)
         guard download || present else { return }
         if !present { downloading.insert(pack) }
         Log.write("claude voice: loading the \(ClaudeSpeakable.languageName(language)) voice ("
             + VoicePack.describe(pack, configured: localPlacement) + ")")
         Task { @MainActor in
-            do { _ = try await loaded(pack) } catch {
-                Log.write("claude voice: the \(ClaudeSpeakable.languageName(language)) voice did not load — "
-                    + error.localizedDescription)
-            }
+            _ = try? await loaded(pack)
             downloading.remove(pack)
         }
     }
@@ -253,10 +254,11 @@ final class Speaker {
             let placement = VoicePack.placement(configured, for: pack)
             let precision = VoicePack.precision(pack)
             let described = VoicePack.describe(pack, configured: configured)
+            let cache = cache
             task = Task { () throws -> PocketTtsManager in
                 let started = Date()
-                let made = PocketTtsManager(defaultVoice: voice, language: pack, precision: precision,
-                                            placement: placement)
+                let made = PocketTtsManager(defaultVoice: voice, language: pack, directory: cache,
+                                            precision: precision, placement: placement)
                 try await made.initialize()
                 Log.write(String(format: "claude voice: PocketTTS ready in %.1fs (voice %@, %@)",
                                  Date().timeIntervalSince(started), voice, described))
@@ -271,9 +273,45 @@ final class Speaker {
             loading[pack] = nil
             packs[pack] = try? result.get()
             failedAt[pack] = packs[pack] == nil ? Date() : nil
+            if case .failure(let error) = result { refetchIfBroken(pack, error) }
             used(pack)
         }
         return try result.get()
+    }
+
+    /// Deletes a pack whose files failed to load, so the next line in its language downloads it again.
+    private func refetchIfBroken(_ pack: PocketTtsLanguage, _ error: Error) {
+        guard pack != .english, let folder = VoicePack.folder(pack, cache: cache) else { return }
+        let failure = VoicePack.failure(of: error)
+        let free = (try? folder.deletingLastPathComponent()
+            .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
+            .volumeAvailableCapacityForImportantUsage.map { Double($0) / 1e9 } ?? 0
+        let name = Self.languageName(of: pack)
+        let damaged = VoicePack.damaged(pack, configured: localPlacement, cache: cache)
+        if let why = VoicePack.refetch(pack, failure: failure, damaged: damaged, freeGB: free,
+                                       before: refetched.contains(pack)) {
+            Log.write("claude voice: the \(name) voice did not load, its files are kept: \(why) — "
+                + Self.describe(error))
+            return
+        }
+        refetched.insert(pack)
+        do {
+            try FileManager.default.removeItem(at: folder)
+            failedAt[pack] = nil
+            Log.write("claude voice: the \(name) voice did not load, its files are removed and fetched again — "
+                + (damaged.map { "\($0); " } ?? "") + Self.describe(error))
+        } catch {
+            Log.write("claude voice: the \(name) voice's files could not be removed — \(error.localizedDescription)")
+        }
+    }
+
+    private static func describe(_ error: Error) -> String {
+        let ns = error as NSError
+        return "\(error.localizedDescription) (\(ns.domain) \(ns.code))"
+    }
+
+    private static func languageName(of pack: PocketTtsLanguage) -> String {
+        VoicePack.packs.first { $0.value == pack }.map { ClaudeSpeakable.languageName($0.key) } ?? pack.rawValue
     }
 
     private func used(_ pack: PocketTtsLanguage) {
@@ -363,7 +401,8 @@ final class Speaker {
         }
         let own = VoicePack.pack(for: language)
         let onDisk = Set([own].compactMap { $0 }.filter {
-            $0 != .english && packs[$0] == nil && !downloading.contains($0) && !failedLately($0) && VoicePack.onDisk($0, configured: localPlacement)
+            $0 != .english && packs[$0] == nil && !downloading.contains($0) && !failedLately($0)
+                && VoicePack.onDisk($0, configured: localPlacement, cache: cache)
         })
         var (pack, why) = Self.localPack(for: language, loaded: Set(packs.keys), loading: Set(loading.keys),
                                          onDisk: onDisk)

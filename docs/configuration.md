@@ -2110,6 +2110,11 @@ other than English downloads the first time a line written in its language
 needs it, about 1.6 GB for French. Until it is downloaded, that line goes to
 the remote voice when `speech` names one, else to the English voice, and the
 log says why: `claude voice: the French voice is still loading, English says "…"`.
+A pack whose files are bad, such as after an interrupted download, is
+deleted once per run and fetched again by the next line in its language. It
+is kept when the error is a network one, or when less than 5 GB is free:
+there, macOS can purge Core ML's cache mid-load and the files may be fine.
+The English pack is never deleted, because the installed release shares it.
 A language with no pack, such as Dutch, goes the same way. A pack already on
 this Mac loads when a prompt in its language arrives, and a line waits for it:
 about 9 s for French.

@@ -1,3 +1,4 @@
+import CoreML
 import FluidAudio
 import Foundation
 import Yams
@@ -402,6 +403,13 @@ enum ClaudeHooksCommand {
             }
         }
         var lineRoutes: [LineRoute] = []
+        /// `error`: a sample error, named in `refetchError`. `want`: "refetch", or "keep: <why>".
+        struct PackRefetch: Decodable {
+            var name: String; var language: String; var error: String; var damaged: Bool?; var freeGB: Double
+            var before: Bool; var want: String
+            enum CodingKeys: String, CodingKey { case name, language, error, damaged, before, want, freeGB = "free_gb" }
+        }
+        var packRefetch: [PackRefetch] = []
 
         enum CodingKeys: String, CodingKey {
             case clean, progress, turns, parse, capped, ceiling, tables, plain, redacted, naming, grounded, speakable
@@ -419,6 +427,7 @@ enum ClaudeHooksCommand {
             case voicePacks = "voice_packs"
             case localPools = "local_pools"
             case lineRoutes = "line_routes"
+            case packRefetch = "pack_refetch"
         }
 
         init(from decoder: Decoder) throws {
@@ -453,6 +462,7 @@ enum ClaudeHooksCommand {
             voicePacks = try c.decodeIfPresent([VoicePackCase].self, forKey: .voicePacks) ?? []
             localPools = try c.decodeIfPresent([LocalPool].self, forKey: .localPools) ?? []
             lineRoutes = try c.decodeIfPresent([LineRoute].self, forKey: .lineRoutes) ?? []
+            packRefetch = try c.decodeIfPresent([PackRefetch].self, forKey: .packRefetch) ?? []
         }
     }
 
@@ -488,6 +498,28 @@ enum ClaudeHooksCommand {
                 }
                 .joined(separator: " | ")
         }
+    }
+
+    static func refetch(_ item: Cases.PackRefetch) -> String {
+        let errors: [String: Error] = [
+            "cancelled": CancellationError(),
+            "offline": URLError(.notConnectedToInternet),
+            "download": PocketTTSError.downloadFailed("timed out"),
+            "corrupted": PocketTTSError.corruptedModel("flowlm_stepv2"),
+            "not-found": PocketTTSError.modelNotFound("mimi_decoder"),
+            "processing": PocketTTSError.processingFailed("aborted"),
+            "constants": PocketTtsConstantsLoader.LoadError.fileNotFound("tokenizer.model"),
+            "coreml-io": NSError(domain: MLModelErrorDomain, code: MLModelError.io.rawValue),
+            "coreml-generic": NSError(domain: MLModelErrorDomain, code: MLModelError.generic.rawValue),
+            "no-such-file": NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoSuchFileError),
+        ]
+        guard let error = errors[item.error], let pack = VoicePack.pack(for: item.language) else {
+            return "unknown error or language"
+        }
+        let why = VoicePack.refetch(pack, failure: VoicePack.failure(of: error),
+                                    damaged: item.damaged == true ? "a short file" : nil, freeGB: item.freeGB,
+                                    before: item.before)
+        return why.map { "keep: \($0)" } ?? "refetch"
     }
 
     static func route(_ item: Cases.LineRoute) -> String {
@@ -677,6 +709,7 @@ enum ClaudeHooksCommand {
                   want: item.want.joined(separator: ","))
         }
         for item in cases.lineRoutes { check(item.name, got: route(item), want: item.want) }
+        for item in cases.packRefetch { check(item.name, got: refetch(item), want: item.want) }
         for item in cases.ceiling {
             check(item.name, got: ClaudeSpeakable.ceiling(item.input), want: item.want)
         }
@@ -1302,7 +1335,7 @@ enum ClaudeHooksCommand {
     /// in the text's language, or `language`, and waits for that pack to load.
     static func say(
         _ text: String, config: Config, tone: String? = nil, voice: String? = nil, output: String? = nil,
-        language forced: String? = nil
+        language forced: String? = nil, cache: String? = nil
     ) -> Never {
         let text = ClaudeSpeakable.spokenRedacted(text)
         let remote = ClaudeVoice.remote(config.voice, config)
@@ -1316,6 +1349,7 @@ enum ClaudeHooksCommand {
             speaker.localVoice = config.voice.localVoice
             speaker.localPlacement = PocketTtsModelPlacement(rawValue: config.voice.localPlacement) ?? .gpu
             speaker.speed = config.voice.speed
+            speaker.cache = cache.map { URL(fileURLWithPath: $0) }
             speaker.remote = remote
             let started = Date()
             let style = (voice ?? remote.flatMap { config.voice.remoteVoices(model: $0.model).first }).map {

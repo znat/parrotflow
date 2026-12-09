@@ -1356,6 +1356,7 @@ $PF --claude-explain '<PreToolUse json>' [--context "<text>"]  # one progress li
 $PF --claude-say "<text>" [--tone "<instructions>"] [--voice <name>]  # say it
 $PF --claude-say "<text>" --output <clip.wav>     # into a 24 kHz WAV instead of the speakers
 $PF --claude-say "<text>" --language en           # the English voice, whatever the text reads as
+$PF --claude-say "<text>" --tts-cache <dir>       # PocketTTS models from <dir>, not ~/.cache/fluidaudio
 scripts/tone-lab.py                              # a page to try tones on recent lines
 ```
 

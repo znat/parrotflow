@@ -1771,3 +1771,105 @@ line_routes:
     loaded: []
     loading: []
     want: "remote"
+
+# A pack that failed to load: deleted so the next line downloads it again, or kept and why.
+pack_refetch:
+  - name: a corrupted French model is fetched again
+    language: fr
+    error: corrupted
+    free_gb: 50
+    before: false
+    want: refetch
+  - name: a missing French model is fetched again
+    language: fr
+    error: not-found
+    free_gb: 50
+    before: false
+    want: refetch
+  - name: a missing constants file is fetched again
+    language: de
+    error: constants
+    free_gb: 50
+    before: false
+    want: refetch
+  - name: a Core ML read error is fetched again
+    language: fr
+    error: coreml-io
+    free_gb: 50
+    before: false
+    want: refetch
+  - name: a missing file is fetched again
+    language: es
+    error: no-such-file
+    free_gb: 50
+    before: false
+    want: refetch
+  - name: a generic Core ML error with whole files keeps them, it may be a purge
+    language: fr
+    error: coreml-generic
+    free_gb: 50
+    before: false
+    want: "keep: the files look whole"
+  - name: a generic Core ML error with a short weight file is fetched again
+    language: fr
+    error: coreml-generic
+    damaged: true
+    free_gb: 50
+    before: false
+    want: refetch
+  - name: a short weight file but low disk keeps the files
+    language: fr
+    error: coreml-generic
+    damaged: true
+    free_gb: 4.9
+    before: false
+    want: "keep: only 4.9 GB free"
+  - name: offline with a short weight file keeps the files, the download may still be running
+    language: fr
+    error: offline
+    damaged: true
+    free_gb: 50
+    before: false
+    want: "keep: a network error, not bad files"
+  - name: offline keeps the files
+    language: fr
+    error: offline
+    free_gb: 50
+    before: false
+    want: "keep: a network error, not bad files"
+  - name: a failed download keeps the files
+    language: fr
+    error: download
+    free_gb: 50
+    before: false
+    want: "keep: a network error, not bad files"
+  - name: a cancelled load keeps the files
+    language: fr
+    error: cancelled
+    free_gb: 50
+    before: false
+    want: "keep: the load was cancelled"
+  - name: a processing error keeps the files
+    language: fr
+    error: processing
+    free_gb: 50
+    before: false
+    want: "keep: the files look whole"
+  - name: low disk keeps the files, a purge may have caused the failure
+    language: fr
+    error: corrupted
+    free_gb: 3.2
+    before: false
+    want: "keep: only 3.2 GB free"
+  - name: once per run
+    language: fr
+    error: corrupted
+    free_gb: 50
+    before: true
+    want: "keep: it was fetched again once already"
+  - name: English is never deleted
+    language: en
+    error: corrupted
+    free_gb: 50
+    before: false
+    want: "keep: English is shared with the installed app"
