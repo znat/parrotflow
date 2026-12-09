@@ -106,8 +106,8 @@ It also names, every time and whether or not anything is wrong:
   and `voice.skip_key`, or `none`. A key it cannot read is a `✗`, and the
   shortcut is off
 - whether the voice pauses while another app uses the mic, `voice.pause_during_calls`
-- what a session's missed answers become after a pause, `voice.catch_up`: one
-  summary per session, or every answer
+- what happens to missed answers after a pause, `voice.catch_up`: one session
+  at a time, or every answer
 - which prompt the voice uses for `rewrite`, `explain`, `reminder` and `catch-up`: `built-in`,
   or the path of your file in `voice/`. An empty or unreadable file there is a `✗`. See
   [Prompts](configuration.md#prompts)

@@ -352,13 +352,15 @@ enum ClaudeHooksCommand {
         }
         /// `ago`: an add's age in seconds. `samples`: a finish made each sentence whole, this long.
         /// `answer`: an agent's answer, not a notification; `draft` too: kept raw. `catch_up` turns it on.
+        /// `raise`: a release by Resume. `raised`: the step's window came to the front.
         struct QueueStep: Decodable {
             enum Operation: String, Decodable {
-                case add, next, hold, release, finish, skip, drop, progress, ask, fill
-                case catchUp = "catch_up"
+                case add, next, hold, release, finish, skip, drop, progress, ask, fill, raised
+                case catchUp = "catch_up", catchUpOff = "catch_up_off", nextUpdate = "next_update"
+                case endSteps = "end_steps"
             }
             var op: Operation; var session: String?; var text: String?; var hold: VoiceQueue.Hold?; var at: Int?
-            var id: Int?; var ago: Double?; var samples: Int?; var answer: Bool?; var draft: Bool?
+            var id: Int?; var ago: Double?; var samples: Int?; var answer: Bool?; var draft: Bool?; var raise: Bool?
         }
         var queue: [Queue] = []
         /// The Answers submenu after `steps`. `known`: the sessions with a window to go to.
@@ -371,6 +373,9 @@ enum ClaudeHooksCommand {
             enum CodingKeys: String, CodingKey { case name, steps, call, want, outOfSight = "out_of_sight" }
         }
         var pill: [Pill] = []
+        /// Rects are [x, y, width, height] in screen points, y up. `want`: the capsule's origin, "x,y".
+        struct Dock: Decodable { var name: String; var window: [Double]; var capsule: [Double]; var screen: [Double]; var want: String }
+        var pillDock: [Dock] = []
         /// Times are "yyyy-MM-dd HH:mm" in `Pause.zone`. `paused` and `saved` take a time or "until resumed";
         /// left out, not paused.
         struct Pause: Decodable {
@@ -421,6 +426,7 @@ enum ClaudeHooksCommand {
             case spoken, summary, waiting, titles
             case headAndTail = "head_and_tail"
             case queue, pill
+            case pillDock = "pill_dock"
             case answers = "answers_menu"
             case pauseUntil = "pause_until"
             case pauseRestored = "pause_restored"
@@ -458,6 +464,7 @@ enum ClaudeHooksCommand {
             sessionNames = try c.decodeIfPresent([SessionName].self, forKey: .sessionNames) ?? []
             queue = try c.decodeIfPresent([Queue].self, forKey: .queue) ?? []
             pill = try c.decodeIfPresent([Pill].self, forKey: .pill) ?? []
+            pillDock = try c.decodeIfPresent([Dock].self, forKey: .pillDock) ?? []
             answers = try c.decodeIfPresent([Answers].self, forKey: .answers) ?? []
             pauseUntil = try c.decodeIfPresent([Pause].self, forKey: .pauseUntil) ?? []
             pauseRestored = try c.decodeIfPresent([Pause].self, forKey: .pauseRestored) ?? []
@@ -574,6 +581,17 @@ enum ClaudeHooksCommand {
         }
         if !queue.waiting.isEmpty { parts.append("waiting " + queue.waiting.map(entry).joined(separator: ", ")) }
         if !queue.holds.isEmpty { parts.append("held " + queue.holds.map(\.rawValue).sorted().joined(separator: ", ")) }
+        if let step = queue.step {
+            let front = [VoiceQueue.Step.Front.owed: " · raise", .none: " · no raise", .raised: ""][step.front] ?? ""
+            switch step.phase {
+            case .playing:
+                parts.append("step \(step.session) \(step.position) of \(step.position + queue.stepsLeft.count)" + front)
+            case .waitingForNext:
+                parts.append("step \(step.session) over, next " + queue.stepsLeft.joined(separator: ", "))
+            case .caughtUp:
+                parts.append("step \(step.session) all caught up")
+            }
+        }
         if !queue.heard.isEmpty { parts.append("heard " + queue.heard.map(entry).joined(separator: ", ")) }
         parts += progress
         return parts.isEmpty ? "empty" : parts.joined(separator: " | ")
@@ -584,9 +602,15 @@ enum ClaudeHooksCommand {
         let (queue, _, problem) = play(item.steps)
         if let problem { return problem }
         let call: VoiceCall? = item.call.map { ["over": .over, "dismissed": .dismissed][$0] ?? .on($0) }
-        let name = queue.playing?.session ?? queue.waiting.first?.session
-        let pill = VoicePill.of(queue, name: name, goToSession: item.outOfSight ?? false, call: call)
+        let pill = VoicePill.of(queue, name: { $0 }, goToSession: item.outOfSight ?? false, call: call, key: "⌃⌥S")
         return pill?.summary ?? "nothing"
+    }
+
+    static func dock(_ item: Cases.Dock) -> String {
+        func rect(_ v: [Double]) -> NSRect { v.count == 4 ? NSRect(x: v[0], y: v[1], width: v[2], height: v[3]) : .zero }
+        let size = rect([0, 0] + item.capsule).size
+        let origin = PillMetrics.under(rect(item.window), capsule: size, on: rect(item.screen))
+        return "\(Int(origin.x)),\(Int(origin.y))"
     }
 
     /// "Answers · 1 waiting > b · just now · Two. [Play now] | --- | a · 2 min ago · One. [Play again]".
@@ -617,13 +641,21 @@ enum ClaudeHooksCommand {
                 queue.add(session: step.session ?? "", text: text, at: stepsNow - (step.ago ?? 0), reply: reply,
                           draft: step.draft == true)
             case .catchUp: queue.catchUp = true
+            case .catchUpOff: queue.catchUp = false
             case .fill:
                 guard let id = step.id else { return (queue, progress, "a fill step needs id:") }
                 queue.fill(id, text: step.text, style: nil)
             case .next: _ = queue.startNext()
             case .hold, .release:
                 guard let cause = step.hold else { return (queue, progress, "a \(step.op.rawValue) step needs hold:") }
-                if step.op == .hold { queue.hold(cause, stoppedAt: step.at) } else { queue.release(cause) }
+                if step.op == .hold {
+                    queue.hold(cause, stoppedAt: step.at)
+                } else {
+                    queue.release(cause, raise: step.raise == true)
+                }
+            case .raised: queue.raised()
+            case .nextUpdate: queue.nextStep()
+            case .endSteps: queue.endSteps()
             case .finish:
                 let audio = step.samples.flatMap { count in
                     queue.playing.map { Array(repeating: [Float](repeating: 0, count: count), count: $0.sentences.count) }
@@ -708,6 +740,7 @@ enum ClaudeHooksCommand {
         for item in cases.pill {
             check(item.name, got: pill(item), want: item.want)
         }
+        for item in cases.pillDock { check(item.name, got: dock(item), want: item.want) }
         for item in cases.pauseUntil { check(item.name, got: pause(item, .until), want: item.want) }
         for item in cases.pauseRestored { check(item.name, got: pause(item, .restored), want: item.want) }
         for item in cases.pauseMenu { check(item.name, got: pause(item, .menu), want: item.want) }

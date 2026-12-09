@@ -129,7 +129,7 @@ catch_up() {
 
 echo
 echo "voice.catch_up"
-check "on by default" "$(catch_up)" "· after a pause one summary per session"
+check "on by default" "$(catch_up)" "· after a pause one session at a time"
 check "false plays every answer" "$(catch_up false)" "· after a pause every answer"
 
 printf '\n%d/%d\n' "$pass" "$total"

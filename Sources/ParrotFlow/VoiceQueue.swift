@@ -72,16 +72,41 @@ struct VoiceQueue {
     private var played = 0
     /// The run playing now began when a hold let go of a list.
     private(set) var resumed = false
-    /// `voice.catch_up`: after a pause or a call, a session's answers are said as one.
-    var catchUp = false
-    /// The run playing now is a catch-up.
-    private(set) var catchingUp = false
+    /// `voice.catch_up`: after a pause or a call, a session's answers are said as one, one session at a time.
+    var catchUp = false { didSet { if !catchUp { step = nil } } }
 
-    /// The playing answer's place in the run, and the run's length so far. Before a draft at
-    /// the head plays, its place.
+    /// After a pause or a call, with `catchUp`: one session's update at a time, oldest first. Nil otherwise.
+    struct Step: Equatable {
+        enum Phase { case playing, waitingForNext, caughtUp }
+        enum Front {
+            /// Resume or Next: the session's window comes to the front before its update plays.
+            case owed
+            case raised
+            /// A pause that ran out: nobody asked, so no window moves.
+            case none
+        }
+        var session: String
+        /// From 1.
+        var position: Int
+        var phase = Phase.playing
+        var front: Front
+    }
+    private(set) var step: Step?
+
+    /// The playing answer's place in the run, and the run's length so far.
     var place: (position: Int, count: Int)? {
-        if playing != nil { return (played + 1, played + 1 + waiting.count) }
-        return waiting.first?.draft == true ? (played + 1, played + waiting.count) : nil
+        playing == nil ? nil : (played + 1, played + 1 + waiting.count)
+    }
+
+    /// The sessions whose updates wait, oldest first, past the one playing its update. Only answers
+    /// count: a notification or a question plays when it comes.
+    var stepsLeft: [String] {
+        var sessions: [String] = []
+        for entry in waiting where !entry.replies.isEmpty && !entry.asked && !sessions.contains(entry.session) {
+            if step?.phase == .playing && entry.session == step?.session { continue }
+            sessions.append(entry.session)
+        }
+        return sessions
     }
 
     /// Nil, and nothing queued, when the text has nothing to say. Every text that enters the
@@ -103,18 +128,58 @@ struct VoiceQueue {
         return lastID
     }
 
-    /// The answer due now, draft or not: nil while held, while one plays, or when none waits.
+    /// The answer due now, draft or not: nil while held, while one plays, or when none waits. During
+    /// the steps, only the step's session's answers, once its window is in front.
     var due: Entry? {
-        guard playing == nil, let next = waiting.first,
-              holds.isEmpty || next.asked && holds.isSubset(of: [.user, .call]) else { return nil }
-        return next
+        guard playing == nil else { return nil }
+        return waiting.first { entry in
+            if entry.asked { return holds.isSubset(of: [.user, .call]) }
+            guard holds.isEmpty else { return false }
+            guard let step, step.phase != .caughtUp, !entry.replies.isEmpty else { return true }
+            return step.phase == .playing && entry.session == step.session && step.front != .owed
+        }
     }
 
     /// The answer to say now. A draft waits for its text, and the rest wait behind it.
     mutating func startNext() -> Entry? {
         guard let next = due, !next.draft else { return nil }
-        playing = waiting.removeFirst()
+        waiting.removeAll { $0.id == next.id }
+        playing = next
         return playing
+    }
+
+    /// The step's window is in front: its update may play.
+    mutating func raised() {
+        if step?.front == .owed { step?.front = .raised }
+    }
+
+    /// Next update: the next session's turn. False when none waits.
+    @discardableResult
+    mutating func nextStep() -> Bool {
+        guard let current = step, current.phase == .waitingForNext, let session = stepsLeft.first else { return false }
+        step = Step(session: session, position: current.position + 1, front: .owed)
+        return true
+    }
+
+    /// "All caught up" has been shown.
+    mutating func endSteps() {
+        if step?.phase == .caughtUp { step = nil }
+    }
+
+    /// The step's update is over once none of its session's answers waits or plays.
+    private mutating func settle() {
+        guard let current = step else { return }
+        switch current.phase {
+        case .playing:
+            let update = { (entry: Entry) in entry.session == current.session && !entry.replies.isEmpty }
+            guard !waiting.contains(where: update), !(playing.map(update) ?? false) else { return }
+            let phase: Step.Phase = stepsLeft.isEmpty ? .caughtUp : .waitingForNext
+            step?.phase = phase
+        case .waitingForNext:
+            if stepsLeft.isEmpty { step?.phase = .caughtUp }
+        case .caughtUp:
+            break
+        }
     }
 
     /// A draft's text, written by a model. Nil keeps the plain fallback. False when `id` is gone.
@@ -162,10 +227,13 @@ struct VoiceQueue {
     /// `stoppedAt`: the sentence that was playing, counted in `remaining`, as Speaker
     /// counts the line it was given. Nil when no sound had started.
     /// A pause or a call takes back every ask: those answers wait like the others.
+    /// A pause or a call also ends the steps: the next resume starts them again from the oldest.
     mutating func hold(_ cause: Hold, stoppedAt sentence: Int? = nil) {
         holds.insert(cause)
         putBack(stoppedAt: sentence)
-        if cause != .dictation { waiting.indices.forEach { waiting[$0].asked = false } }
+        guard cause != .dictation else { return }
+        waiting.indices.forEach { waiting[$0].asked = false }
+        step = nil
     }
 
     private mutating func putBack(stoppedAt sentence: Int?) {
@@ -177,10 +245,14 @@ struct VoiceQueue {
         playing = nil
     }
 
-    mutating func release(_ cause: Hold) {
+    /// `raise`: you resumed, so each step brings its window to the front. A pause that ran out raises
+    /// no window for the first step.
+    mutating func release(_ cause: Hold, raise: Bool = false) {
         holds.remove(cause)
-        if catchUp, cause != .dictation, holds.isDisjoint(with: [.user, .call]) { gather() }
         if !waiting.isEmpty { resumed = true }
+        guard catchUp, cause != .dictation, holds.isDisjoint(with: [.user, .call]) else { return }
+        gather()
+        step = stepsLeft.first.map { Step(session: $0, position: 1, front: raise ? .owed : .none) }
     }
 
     /// Per session, two or more answers become one draft where the oldest was, and the
@@ -210,7 +282,6 @@ struct VoiceQueue {
             kept[at] = merged
         }
         waiting = kept
-        catchingUp = catchingUp || waiting.contains(where: \.draft)
     }
 
     /// Ignored unless `id` is the one playing: a late callback for a held answer. `audio`: every
@@ -233,15 +304,24 @@ struct VoiceQueue {
         }
         playing = nil
         played = waiting.isEmpty ? 0 : played + 1
-        if waiting.isEmpty {
-            resumed = false
-            catchingUp = false
-        }
+        if waiting.isEmpty { resumed = false }
+        settle()
     }
 
-    /// The one playing is heard, as if it had ended.
+    /// The one playing is heard, as if it had ended. During the steps, the rest of its session's
+    /// update goes to the heard ones too.
     mutating func skip(audio: [[Float]]? = nil) {
         if let id = playing?.id { finish(id, audio: audio) }
+        guard let current = step, current.phase == .playing else { return }
+        let rest = waiting.filter { $0.session == current.session && !$0.replies.isEmpty }
+        waiting.removeAll { entry in rest.contains { $0.id == entry.id } }
+        for var entry in rest.reversed() {
+            entry.draft = false
+            entry.resume = 0
+            heard.insert(entry, at: 0)
+        }
+        if heard.count > Self.heardLimit { heard.removeLast(heard.count - Self.heardLimit) }
+        settle()
     }
 
     /// A new prompt in `session`: its answers, waiting or playing, are stale. Returns how many.
@@ -257,8 +337,8 @@ struct VoiceQueue {
         if playing == nil, waiting.isEmpty {
             played = 0
             resumed = false
-            catchingUp = false
         }
+        settle()
         return dropped
     }
 }
@@ -280,15 +360,19 @@ enum VoicePill: Equatable {
     case paused(waiting: Int)
     case call(app: String)
     case callOver(waiting: Int)
-    /// Between Resume and the first word of a catch-up: "1 of 3" or nil.
+    /// A step's session is coming to the front, or its update is being written: "1 of 3" or nil.
     case catchingUp(name: String, status: String?)
+    /// A step's update is over and nothing plays until Next update. `key` is the Skip key's, or nil.
+    case nextUpdate(name: String, next: String, left: Int, key: String?)
+    case caughtUp
 
     /// A dictation hold alone shows nothing: the recording pill has the screen.
-    /// `name` is the playing session's, or the catch-up's being written; nil shows nothing. A call
-    /// shows only while answers wait. An answer asked for from the menu shows as speaking, even
-    /// through a pause.
-    static func of(_ queue: VoiceQueue, name: String?, goToSession: Bool, call: VoiceCall? = nil) -> VoicePill? {
-        if queue.playing?.asked == true, let name {
+    /// `name` gives a session's name, or nil to show nothing. A call shows only while answers wait.
+    /// An answer asked for from the menu shows as speaking, even through a pause.
+    static func of(
+        _ queue: VoiceQueue, name: (String) -> String?, goToSession: Bool, call: VoiceCall? = nil, key: String? = nil
+    ) -> VoicePill? {
+        if let playing = queue.playing, playing.asked, let name = name(playing.session) {
             return .speaking(name: name, status: nil, goToSession: goToSession)
         }
         if queue.holds.contains(.user) {
@@ -303,13 +387,33 @@ enum VoicePill: Equatable {
             guard case .on(let app)? = call, !queue.waiting.isEmpty else { return nil }
             return .call(app: app)
         }
-        guard queue.holds.isEmpty, let name else { return nil }
+        guard queue.holds.isEmpty else { return nil }
+        if let step = queue.step { return of(step, queue, name: name, key: key) }
+        guard let playing = queue.playing, let name = name(playing.session) else { return nil }
         let place = queue.place.flatMap { queue.resumed && $0.count > 1 ? "\($0.position) of \($0.count)" : nil }
-        if queue.playing == nil, queue.catchingUp, queue.waiting.first?.draft == true {
-            return .catchingUp(name: name, status: place)
-        }
-        guard queue.playing != nil else { return nil }
         return .speaking(name: name, status: place ?? waiting(queue.waiting.count), goToSession: goToSession)
+    }
+
+    /// A notification or a question that comes during the steps speaks with its own name and no place.
+    private static func of(
+        _ step: VoiceQueue.Step, _ queue: VoiceQueue, name: (String) -> String?, key: String?
+    ) -> VoicePill? {
+        let left = queue.stepsLeft
+        let total = step.position + (step.phase == .playing ? left.count : 0)
+        let place = total > 1 ? "\(step.position) of \(total)" : nil
+        if let playing = queue.playing {
+            return name(playing.session).map {
+                .speaking(name: $0, status: step.phase == .playing && playing.session == step.session ? place : nil,
+                          goToSession: false)
+            }
+        }
+        guard let current = name(step.session) else { return nil }
+        switch step.phase {
+        case .playing: return .catchingUp(name: current, status: place)
+        case .waitingForNext:
+            return left.first.flatMap(name).map { .nextUpdate(name: current, next: $0, left: left.count, key: key) }
+        case .caughtUp: return .caughtUp
+        }
     }
 
     /// None when nothing waits.
@@ -328,6 +432,10 @@ enum VoicePill: Equatable {
             return "call over · \(waiting) waiting"
         case .catchingUp(let name, let status):
             return ["catching up · " + name, status].compactMap { $0 }.joined(separator: " · ")
+        case .nextUpdate(let name, let next, let left, let key):
+            return ["\(name) · next update: \(next)", key, "\(left) left"].compactMap { $0 }.joined(separator: " · ")
+        case .caughtUp:
+            return "all caught up"
         }
     }
 }

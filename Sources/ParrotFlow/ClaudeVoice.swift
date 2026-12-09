@@ -86,13 +86,21 @@ final class ClaudeVoice {
 
     /// Set by the app: the voice is held from hotkey down until this is false.
     var isRecording: () -> Bool = { false }
-    /// Set by the app: what the pill says about the voice, or nil to take it away. Sent on
-    /// every change, and each second while there is something to say.
-    var onVoicePill: (VoicePill?) -> Void = { _ in }
+    /// Set by the app: recording, transcribing, pasting or offering. No window is raised meanwhile.
+    var isDictating: () -> Bool = { false }
+    /// Set by the app: what the pill says about the voice, or nil to take it away, and the window it
+    /// docks under, in screen points, or nil to float. Sent on every change, and each second while
+    /// there is something to say.
+    var onVoicePill: (VoicePill?, CGRect?) -> Void = { _, _ in }
 
     private let speaker = Speaker()
     /// Answers, notifications and questions. Progress lines are said or dropped, never queued.
-    private var queue = VoiceQueue() { didSet { pillSoon() } }
+    private var queue = VoiceQueue() {
+        didSet {
+            pillSoon()
+            if queue.step != oldValue.step { stepChanged(from: oldValue.step) }
+        }
+    }
     /// Your pause. Set and cleared together with the `.user` hold.
     private(set) var paused: VoicePause?
     private var pauseEnd: Timer?
@@ -105,8 +113,11 @@ final class ClaudeVoice {
     private var away: TimeInterval?
     /// Drafts being written.
     private var writing: Set<Int> = []
-    /// The silence between two sessions' catch-ups.
-    private var gap: DispatchWorkItem?
+    /// The last time a dictation was seen under way. Its paste can land a moment after it ends.
+    private var dictatedAt = Date.distantPast
+    private var caughtUpEnd: DispatchWorkItem?
+    /// The pill's window, logged when it changes.
+    private var dockedUnder: String?
     /// While `voice.pause_during_calls` is on.
     private var callWatch: CallWatch?
     private var call: VoiceCall? { didSet { pillSoon() } }
@@ -369,17 +380,17 @@ final class ClaudeVoice {
         Log.write("claude voice: resumed (\(cause)), \(queue.waiting.count) waiting")
         let held = callApp != nil
         call = nil
-        if held { release(.call) }
-        if paused != nil { endPause() }
+        if held { release(.call, raise: true) }
+        if paused != nil { endPause(raise: true) }
     }
 
-    private func endPause() {
+    private func endPause(raise: Bool = false) {
         paused = nil
         if callApp == nil { call = nil }
         pauseEnd?.invalidate()
         pauseEnd = nil
         UserDefaults.standard.removeObject(forKey: Self.pausedKey)
-        release(.user)
+        release(.user, raise: raise)
     }
 
     /// One timer to the deadline, and a look on wake: a timer does not count the time asleep.
@@ -417,9 +428,11 @@ final class ClaudeVoice {
         }
     }
 
-    private func release(_ cause: VoiceQueue.Hold) {
+    /// `raise`: you resumed, so the catch-up's first session comes to the front.
+    private func release(_ cause: VoiceQueue.Hold, raise: Bool = false) {
         guard queue.holds.contains(cause) else { return }
-        queue.release(cause)
+        if cause == .dictation { dictatedAt = Date() }
+        queue.release(cause, raise: raise)
         if cause != .dictation, queue.holds.isDisjoint(with: [.user, .call]) {
             away = heldSince.map { Date().timeIntervalSince($0) }
             heldSince = nil
@@ -453,7 +466,8 @@ final class ClaudeVoice {
     private func playNext() {
         let free = queue.holds.isDisjoint(with: [.user, .call])
         for entry in queue.waiting where entry.draft && (free || entry.id == queue.due?.id) { write(entry) }
-        guard gap == nil, let entry = queue.startNext() else { return }
+        raiseStep()
+        guard let entry = queue.startNext() else { return }
         // Progress lines give way; another session's answer keeps its place.
         speaker.dropProgress()
         let intro = entry.asked ? "" : opening(for: entry.session)
@@ -480,33 +494,80 @@ final class ClaudeVoice {
         answerLine = nil
         let audio = wholeTake
         take = nil
-        let finished = queue.playing
-        if let finished { queue.finish(finished.id, audio: audio) }
-        if queue.catchingUp, let next = queue.waiting.first, next.session != finished?.session {
-            let work = DispatchWorkItem { [weak self] in
-                self?.gap = nil
-                self?.playNext()
-            }
-            gap = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
-            return
-        }
+        if let finished = queue.playing { queue.finish(finished.id, audio: audio) }
         playNext()
     }
 
     /// Every sentence of the answer playing, once all are made.
     private var wholeTake: [[Float]]? { take?.allSatisfy { $0 != nil } == true ? take?.compactMap { $0 } : nil }
 
-    /// The answer playing stops and goes to the heard ones; the next one waiting plays.
+    /// The answer playing stops and goes to the heard ones; the next one waiting plays. During the
+    /// steps it ends the step's update, and once that is over it is Next update.
     func skip(by cause: String = "pill") {
-        guard settings.enabled, let playing = queue.playing else { return }
+        guard settings.enabled else { return }
+        if queue.playing == nil, queue.step?.phase == .waitingForNext { return nextUpdate(by: cause) }
+        let stepping = queue.step.flatMap { $0.phase == .playing ? $0.session : nil }
+        guard let session = queue.playing?.session ?? stepping else { return }
         let audio = wholeTake
-        speaker.stop()
+        if queue.playing != nil { speaker.stop() }
         answerLine = nil
         take = nil
         queue.skip(audio: audio)
-        Log.write("claude voice: skipped \(project(of: playing.session)) (\(cause)), \(queue.waiting.count) waiting")
+        Log.write("claude voice: skipped \(project(of: session)) (\(cause)), \(queue.waiting.count) waiting")
         playNext()
+    }
+
+    /// The next session's update: its window comes to the front, then it plays.
+    func nextUpdate(by cause: String = "pill") {
+        guard settings.enabled, queue.nextStep() else { return }
+        Log.write("claude voice: next update (\(cause))")
+        playNext()
+    }
+
+    /// ✕ on the pill: the rest wait, paused.
+    func stopSteps(by cause: String = "pill") {
+        guard queue.step != nil else { return }
+        pause(.untilResumed, by: "catch-up stopped, \(cause)")
+    }
+
+    /// Owed after Resume or Next update. Waits a second past any dictation: its paste goes to the front app.
+    private func raiseStep() {
+        guard let step = queue.step, step.front == .owed, queue.holds.isEmpty else { return }
+        if isDictating() { dictatedAt = Date() }
+        guard Date().timeIntervalSince(dictatedAt) >= 1 else { return }
+        queue.raised()
+        findByTitle(step.session, prompted: false)
+        goTo(step.session)
+    }
+
+    private func stepChanged(from old: VoiceQueue.Step?) {
+        guard let step = queue.step else {
+            caughtUpEnd?.cancel()
+            caughtUpEnd = nil
+            if let old, old.phase != .caughtUp { Log.write("claude voice: catch-up stopped, \(queue.waiting.count) waiting") }
+            return
+        }
+        let name = project(of: step.session)
+        switch step.phase {
+        case .playing where old?.position != step.position || old?.session != step.session:
+            let total = step.position + queue.stepsLeft.count
+            Log.write("claude voice: update \(step.position) of \(total), \(name)"
+                + (step.front == .none ? ", its window not raised: nobody resumed" : ""))
+        case .waitingForNext where old?.phase != .waitingForNext:
+            let left = queue.stepsLeft
+            Log.write("claude voice: \(name) is over, waiting for Next update: "
+                + left.map(project(of:)).joined(separator: ", "))
+        case .caughtUp where old?.phase != .caughtUp:
+            Log.write("claude voice: all caught up, staying on \(name)")
+            let work = DispatchWorkItem { [weak self] in
+                self?.caughtUpEnd = nil
+                self?.queue.endSteps()
+            }
+            caughtUpEnd = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
+        default:
+            break
+        }
     }
 
     /// The menu's Play again and Play now: says `id` at once, then what was playing goes on.
@@ -1048,18 +1109,22 @@ final class ClaudeVoice {
             let at = rect.map(SpeakingFrame.describe) ?? "-"
             Log.write("claude voice: glow for \(session.project) (\(session.agent.rawValue) pid \(session.pid ?? 0)) on \(app), \(how) at \(at)")
         }
-        if let window = session.window ?? restorePin(id, host: host) {
-            note("pinned", sessions[id]?.rect)
-            return frame.show(window: window, host: host, rect: sessions[id]?.rect)
-        }
-        guard let guess = SpeakingFrame.guessWindow(host: host, project: session.project) else {
+        guard let place = place(of: id, host: host) else {
             note("no pin and no safe guess, hidden", nil)
             return frame.hide(now: true)
         }
+        note(place.guessed ? "guessed" : "pinned", sessions[id]?.rect)
+        frame.show(window: place.element, host: host, rect: sessions[id]?.rect)
+    }
+
+    /// The session's pane or window: pinned, restored from a saved pin, or a safe guess, which is kept.
+    private func place(of id: String, host: pid_t) -> (element: AXUIElement, guessed: Bool)? {
+        guard let session = sessions[id] else { return nil }
+        if let window = session.window ?? restorePin(id, host: host) { return (window, false) }
+        guard let guess = SpeakingFrame.guessWindow(host: host, project: session.project) else { return nil }
         sessions[id]?.window = guess
         sessions[id]?.rect = SpeakingFrame.frame(of: guess)
-        note("guessed", sessions[id]?.rect)
-        frame.show(window: guess, host: host, rect: sessions[id]?.rect)
+        return (guess, true)
     }
 
     private func keepPin(_ id: String, rect: CGRect) {
@@ -1103,13 +1168,15 @@ final class ClaudeVoice {
     /// Also each second, so "Go to session" follows the window, and the pill comes back
     /// after a dictation took it.
     private func updatePill() {
-        let id = queue.playing?.session ?? (queue.catchingUp ? queue.waiting.first?.session : nil)
+        if queue.step?.front == .owed { playNext() }
+        let id = queue.playing?.session
         if id == nil || id != pillSession { pillDismissed = nil }
         if let id { pillSession = id }
+        let stepping = queue.step != nil
         let state = VoicePill.of(
-            queue, name: id.flatMap(pillName),
+            queue, name: { stepping ? self.project(of: $0) : self.pillName($0) },
             goToSession: id.map { $0 != pillDismissed && host(of: $0) != nil && !watching($0) } ?? false,
-            call: call
+            call: call, key: settings.skipKey?.display
         )
         if state == nil, case .speaking = pill {
             // Between two answers it stays.
@@ -1124,7 +1191,28 @@ final class ClaudeVoice {
         }
         pillLinger?.cancel()
         pillLinger = nil
-        showPill(state)
+        showPill(state, under: state == nil ? nil : dock())
+    }
+
+    /// Under the step's window once it was raised, while nothing from another session plays.
+    private func dock() -> CGRect? {
+        guard let step = queue.step, step.front == .raised,
+              queue.playing.map({ $0.session == step.session }) ?? true else {
+            dockedUnder = nil
+            return nil
+        }
+        var rect: CGRect?
+        // Found when it was raised.
+        if host(of: step.session) != nil, let element = sessions[step.session]?.window {
+            rect = SpeakingFrame.window(of: element).flatMap(SpeakingFrame.frame(of:)) ?? sessions[step.session]?.rect
+        }
+        let under = project(of: step.session) + (rect.map { " at " + SpeakingFrame.describe($0) } ?? "")
+        if under != dockedUnder {
+            dockedUnder = under
+            Log.write(rect == nil ? "claude voice: no window for \(project(of: step.session)), the pill floats"
+                                  : "claude voice: pill docked under \(under)")
+        }
+        return rect
     }
 
     private func pillName(_ id: String) -> String? {
@@ -1134,10 +1222,10 @@ final class ClaudeVoice {
             task: session.label ?? ClaudeSpeakable.taskWords(session.task, skipping: session.project))
     }
 
-    private func showPill(_ state: VoicePill?) {
+    private func showPill(_ state: VoicePill?, under window: CGRect? = nil) {
         if state != pill { Log.write("claude voice: pill \(state?.summary ?? "gone")") }
         pill = state
-        onVoicePill(state)
+        onVoicePill(state, window)
         if state == nil {
             pillCheck?.invalidate()
             pillCheck = nil
@@ -1156,8 +1244,10 @@ final class ClaudeVoice {
     }
 
     func goTo(_ id: String) {
-        guard let host = host(of: id), let app = NSRunningApplication(processIdentifier: host) else { return }
-        if let element = sessions[id]?.window, let window = SpeakingFrame.window(of: element) {
+        guard let host = host(of: id), let app = NSRunningApplication(processIdentifier: host) else {
+            return Log.write("claude voice: no window known for \(project(of: id)), nothing to go to")
+        }
+        if let element = place(of: id, host: host)?.element, let window = SpeakingFrame.window(of: element) {
             AXUIElementPerformAction(window, kAXRaiseAction as CFString)
         }
         let activated = app.activate()

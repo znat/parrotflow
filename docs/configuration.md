@@ -1912,7 +1912,7 @@ voice:
   pause_key: { key: p, modifiers: [control, option] }  # pause and resume; none turns it off
   skip_key: { key: s, modifiers: [control, option] }   # skip the answer playing; none turns it off
   pause_during_calls: true  # hold the voice while another app uses the mic
-  catch_up: true            # after a pause, one summary per session with 2+ missed answers
+  catch_up: true            # after a pause, one session's update at a time, its window in front
 ```
 
 Each session takes the first voice no active session holds, and keeps it.
@@ -2082,13 +2082,28 @@ between calls; set `pause_during_calls: false` if one does. The log says
 ### Catching up after a pause
 
 With `catch_up: true`, the default, the voice does not read every answer you
-missed. When a pause or a call ends, each session with two or more answers
-gets one summary: where the work ended up, then what comes next if the agent
-said so. It starts with the time away, like "While you were away, about an
-hour, in parrotflow:". A session with one answer says it as usual. Sessions
-play one after another, in the order of their oldest missed answer, with a
-second of silence between them. Until the first one is written, the pill says
-"Catching up · parrotflow · 1 of 3".
+missed. When you resume after a pause or a call, it takes one session at a
+time, oldest first:
+
+1. The session's window or pane comes to the front, as with **Go to session**.
+   During a dictation it waits until the words are pasted.
+2. The pill docks under that window, centred. With no room below, it sits
+   inside the window's bottom edge. A session with no known window plays with
+   the pill where it usually floats.
+3. Its update plays: its one answer, or one summary of two or more. The
+   summary says where the work ended up, then what comes next if the agent said
+   so. It starts with the time away, like "While you were away, about an hour,
+   in parrotflow:". The pill says "parrotflow · 1 of 3". **Skip** ends the
+   update early.
+4. Then nothing plays. The pill shows **Next update: redrock** with the Skip
+   key, how many are left, and ✕. Next update, or the Skip key, goes to the next
+   session. ✕ stops: the rest wait, and the pill says "Voice paused · 2 waiting".
+5. After the last one, the pill says "All caught up" for two seconds. You stay
+   in that session's window.
+
+An answer that comes during the steps joins the end. A pause that ran out on
+its own brings no window forward: the first update plays where you are, and
+Next update moves on as above.
 
 Only an agent's answer at the end of its turn counts. Notifications and
 permission requests play as before. An answer that comes during the pause is
@@ -2099,11 +2114,11 @@ joins its session's summary. A dictation alone does not catch up: the answer
 it held picks up at its sentence.
 
 The summary is one entry under **Answers**, with **Play again**; the answers
-it covers leave the list. **Skip** skips that session's summary. When the
-model fails, each answer is said plain, as with no model. The log says
+it covers leave the list. When the model fails, each answer is said plain, as
+with no model. The log says `claude voice: update 1 of 3, parrotflow`,
 `claude voice: catch-up parrotflow, 3 answers over about an hour`, and the
 reason when it falls back. The time away survives a relaunch. `catch_up:
-false` plays every answer in order, as before.
+false` plays every answer in order, with no steps.
 
 ### Answers
 
