@@ -1070,11 +1070,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.voice(VoiceMenu.toggle(self.claudeVoice.paused, call: self.claudeVoice.callApp), by: "shortcut")
         }
         skipKey.onPress = { [weak self] _ in self?.claudeVoice.skip(by: "shortcut") }
+        // Carbon refuses a combo this process still holds (-9878), so a swap of the two keys needs both free first.
+        pauseKey.unregister()
+        skipKey.unregister()
         for (manager, key, name) in [(pauseKey, config.voice.pauseKey, "pause"), (skipKey, config.voice.skipKey, "skip")] {
-            guard config.voice.enabled, let key else {
-                manager.unregister()
-                continue
-            }
+            guard config.voice.enabled, let key else { continue }
             do {
                 try manager.register(key: key.key, modifiers: key.modifiers)
             } catch {
