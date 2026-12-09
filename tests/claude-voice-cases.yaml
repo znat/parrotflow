@@ -1661,6 +1661,24 @@ line_routes:
     loaded: []
     loading: []
     want: "local english (the French voice is not loaded)"
+  - name: no remote, French on this Mac but unloaded, the line waits for it
+    language: fr
+    remote: false
+    progress: false
+    progress_local: false
+    loaded: []
+    loading: []
+    on_disk: [fr]
+    want: "local french_24l (waits for it to load)"
+  - name: no remote, French loading from disk, the line waits for it
+    language: fr
+    remote: false
+    progress: false
+    progress_local: false
+    loaded: []
+    loading: [fr]
+    on_disk: [fr]
+    want: "local french_24l (waits for it to load)"
   - name: no remote, a language with no pack goes to English
     language: nl
     remote: false

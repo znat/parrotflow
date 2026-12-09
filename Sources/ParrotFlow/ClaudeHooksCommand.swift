@@ -395,10 +395,10 @@ enum ClaudeHooksCommand {
         /// `loaded`, `loading`: languages whose pack is. `want`: "remote", or "local <pack>" with the log's reason.
         struct LineRoute: Decodable {
             var name: String; var language: String; var remote: Bool; var progress: Bool; var progressLocal: Bool
-            var loaded: [String]; var loading: [String]; var want: String
+            var loaded: [String]; var loading: [String]; var onDisk: [String]?; var want: String
             enum CodingKeys: String, CodingKey {
                 case name, language, remote, progress, loaded, loading, want
-                case progressLocal = "progress_local"
+                case progressLocal = "progress_local", onDisk = "on_disk"
             }
         }
         var lineRoutes: [LineRoute] = []
@@ -495,8 +495,10 @@ enum ClaudeHooksCommand {
         guard ClaudeVoice.speaksLocally(remote: item.remote, progress: item.progress, progressLocal: item.progressLocal,
                                         ready: Speaker.ready(item.language, loaded: loaded)) else { return "remote" }
         let (pack, why) = Speaker.localPack(for: item.language, loaded: loaded,
-                                            loading: Set(item.loading.compactMap(VoicePack.pack(for:))))
-        return "local \(pack.rawValue)" + (why.map { " (\($0))" } ?? "")
+                                            loading: Set(item.loading.compactMap(VoicePack.pack(for:))),
+                                            onDisk: Set((item.onDisk ?? []).compactMap(VoicePack.pack(for:))))
+        let waits = why == nil && !loaded.contains(pack) && pack != .english
+        return "local \(pack.rawValue)" + (why.map { " (\($0))" } ?? "") + (waits ? " (waits for it to load)" : "")
     }
 
     /// The events, "2s call started (Zoom) | 9s call over (Zoom)", or "nothing".

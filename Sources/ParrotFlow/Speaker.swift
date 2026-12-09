@@ -53,6 +53,8 @@ final class Speaker {
     private var packs: [PocketTtsLanguage: PocketTtsManager] = [:]
     private var loading: [PocketTtsLanguage: Task<PocketTtsManager, Error>] = [:]
     private var lastUsed: [PocketTtsLanguage: Date] = [:]
+    /// Offline, each line would start the download again.
+    private var failedAt: [PocketTtsLanguage: Date] = [:]
     /// French 24L adds about 800 MB to English's 400, so a pack other than English goes after this long unused.
     private let packIdle: TimeInterval = 600
 
@@ -205,7 +207,7 @@ final class Speaker {
     /// Starts loading `language`'s pack when it is on this Mac, or when `download` allows fetching it.
     func prepare(_ language: String, download: Bool) {
         guard let pack = VoicePack.pack(for: language), pack != .english, packs[pack] == nil, loading[pack] == nil,
-              download || VoicePack.onDisk(pack, configured: localPlacement) else { return }
+              !failedLately(pack), download || VoicePack.onDisk(pack, configured: localPlacement) else { return }
         Log.write("claude voice: loading the \(ClaudeSpeakable.languageName(language)) voice ("
             + VoicePack.describe(pack, configured: localPlacement) + ")")
         Task { @MainActor in
@@ -216,13 +218,19 @@ final class Speaker {
         }
     }
 
+    private func failedLately(_ pack: PocketTtsLanguage) -> Bool {
+        failedAt[pack].map { Date().timeIntervalSince($0) < 300 } ?? false
+    }
+
     /// The pack that says a line in `language`, and why it is not that language's own.
+    /// A pack on disk is waited for: English would mispronounce the line.
     static func localPack(
-        for language: String, loaded: Set<PocketTtsLanguage>, loading: Set<PocketTtsLanguage>
+        for language: String, loaded: Set<PocketTtsLanguage>, loading: Set<PocketTtsLanguage>,
+        onDisk: Set<PocketTtsLanguage>
     ) -> (pack: PocketTtsLanguage, why: String?) {
         let name = ClaudeSpeakable.languageName(language)
         guard let pack = VoicePack.pack(for: language) else { return (.english, "no local voice speaks \(name)") }
-        if pack == .english || loaded.contains(pack) { return (pack, nil) }
+        if pack == .english || loaded.contains(pack) || onDisk.contains(pack) { return (pack, nil) }
         return (.english, "the \(name) voice is " + (loading.contains(pack) ? "still loading" : "not loaded"))
     }
 
@@ -254,6 +262,7 @@ final class Speaker {
         if loading[pack] == task {
             loading[pack] = nil
             packs[pack] = try? result.get()
+            failedAt[pack] = packs[pack] == nil ? Date() : nil
             used(pack)
         }
         return try result.get()
@@ -343,11 +352,20 @@ final class Speaker {
                     + error.localizedDescription)
             }
         }
-        let (pack, why) = Self.localPack(for: language, loaded: Set(packs.keys), loading: Set(loading.keys))
-        if let why {
-            Log.write("claude voice: \(why), English says \"\(sentence.prefix(60))\"")
-            // Unloaded while the line waited: a pack on disk comes back for the lines after it.
-            prepare(language, download: false)
+        let own = VoicePack.pack(for: language)
+        let onDisk = Set([own].compactMap { $0 }.filter {
+            $0 != .english && packs[$0] == nil && !failedLately($0) && VoicePack.onDisk($0, configured: localPlacement)
+        })
+        var (pack, why) = Self.localPack(for: language, loaded: Set(packs.keys), loading: Set(loading.keys),
+                                         onDisk: onDisk)
+        if let why { Log.write("claude voice: \(why), English says \"\(sentence.prefix(60))\"") }
+        if !onDisk.isEmpty {
+            Log.write("claude voice: waiting for the \(ClaudeSpeakable.languageName(language)) voice to load")
+            if (try? await loaded(pack)) == nil {
+                Log.write("claude voice: the \(ClaudeSpeakable.languageName(language)) voice did not load, "
+                    + "English says \"\(sentence.prefix(60))\"")
+                pack = .english
+            }
         }
         let described = VoicePack.describe(pack, configured: localPlacement)
         do {

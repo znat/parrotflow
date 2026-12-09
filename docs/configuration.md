@@ -2107,12 +2107,13 @@ Each line is said in the language its text reads as. A line too short to
 tell keeps the language it was written in. PocketTTS has one pack per
 language: English, French, German, Italian, Portuguese and Spanish. A pack
 other than English downloads the first time a line written in its language
-needs it, about 1.6 GB for French. Until it is loaded, that line goes to the
-remote voice when `speech` names one, else to the English voice, and the log
-says why: `claude voice: the French voice is still loading, English says "…"`.
+needs it, about 1.6 GB for French. Until it is downloaded, that line goes to
+the remote voice when `speech` names one, else to the English voice, and the
+log says why: `claude voice: the French voice is still loading, English says "…"`.
 A language with no pack, such as Dutch, goes the same way. A pack already on
-this Mac loads when a prompt in its language arrives. Each session keeps its
-own voice in each language. The voice names are the same in every pack.
+this Mac loads when a prompt in its language arrives, and a line waits for it:
+about 9 s for French. Each session keeps its own voice in each language. The
+voice names are the same in every pack.
 
 French has only a 24-layer pack. Measured on an M-series Mac, it starts
 speaking about 1.6 s into a line, against 0.35 s for English, and makes
