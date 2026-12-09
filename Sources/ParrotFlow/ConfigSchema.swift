@@ -589,7 +589,8 @@ enum ConfigSchema {
                 "PocketTTS voices, one per session, in order. Empty means local_voice for all.",
                 default: defaults.localVoices),
             key("local_placement", .text,
-                "Where PocketTTS runs: gpu, ane or ane-state (the Neural Engine).",
+                "Where PocketTTS runs: gpu, ane or ane-state (the Neural Engine)."
+                    + " Other languages run on the GPU.",
                 default: defaults.localPlacement),
             key("progress_local", .bool,
                 "Progress lines on the local voice even when speech names a remote one.",

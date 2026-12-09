@@ -175,7 +175,10 @@ voice:
   reminder, written from its title and latest request. A hosted model gets the user's
   requests and what the agent did and said. A `speech` voice gets the text of
   each spoken sentence, one request each, and its provider may charge for each.
-- PocketTTS speaks English only and downloads on first use. For a remote
+- PocketTTS downloads on first use. It says each line in the language its
+  text reads as: English, French, German, Italian, Portuguese or Spanish,
+  each a pack that downloads the first time a line needs it (about 1.6 GB for
+  French). Another language goes to the remote voice, else English. For a remote
   voice, add a `models:` entry that speaks OpenAI's `/audio/speech` (OpenRouter
   does), with the voice model in its `model:`. The shipped config has
   `remote-voice` commented out, with `google/gemini-3.8-flash-lite-tts`. Name
@@ -185,7 +188,10 @@ voice:
   Do not mark it `default: true`: the default model must write text.
 - Each session gets its own voice: six PocketTTS voices by default. A
   `local_voice` goes first in that list; `local_voices: []` gives every
-  session `local_voice`.
+  session `local_voice`. These are English voices. Other languages have one
+  native speaker each, whatever the list says: French `estelle`, German
+  `juergen`, Italian `giovanni`, Spanish `lola`, Portuguese `rafael`. Those
+  five never say an English line.
 - `--check-config` prints the agents on its `agents` line. A `voice explain`
   line, and one per other prompt, says `built-in` or the path of the user's
   file. It prints no line for `model`, `local_voices` or `speech`. For those,

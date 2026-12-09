@@ -1354,9 +1354,16 @@ $PF --claude-voice-test [cases.yaml]             # text rules; no config, no aud
 $PF --claude-spoken <session.jsonl>              # what the last turn would say
 $PF --claude-explain '<PreToolUse json>' [--context "<text>"]  # one progress line, explained
 $PF --claude-say "<text>" [--tone "<instructions>"] [--voice <name>]  # say it
-$PF --claude-say "<text>" --output <clip.wav>     # the remote voice into a 24 kHz WAV
+$PF --claude-say "<text>" --output <clip.wav>     # into a 24 kHz WAV instead of the speakers
+$PF --claude-say "<text>" --language en           # the English voice, whatever the text reads as
+$PF --claude-say "<text>" --tts-cache <dir>       # PocketTTS models from <dir>, not ~/.cache/fluidaudio
 scripts/tone-lab.py                              # a page to try tones on recent lines
 ```
+
+`--claude-say` speaks in the text's language. With no remote voice, it waits
+for that language's PocketTTS pack, downloading it if needed. With `--output`
+it prints the load times, the first sound, the real-time factor and the
+memory footprint, so a pack can be measured without the speakers.
 
 The app installs and removes the hooks by itself when `voice.enabled` or
 `voice.agents` changes, so set those too, or the app undoes a hand install at

@@ -1525,3 +1525,351 @@ calls:
       - {at: 0, mic: [{bundle: com.apple.CoreSpeech, pid: 200}, {name: Zoom}]}
       - {at: 2, mic: [{bundle: com.apple.CoreSpeech, pid: 200}, {name: Zoom}]}
     want: "2s call started (Zoom)"
+
+# The language a line is said in: what the text reads as, else the one it was written for.
+spoken_language:
+  - name: a French answer in an English session is French
+    text: "J'ai corrigé le build et poussé la branche sur GitHub."
+    written_for: en
+    want: fr
+  - name: an English answer in a French session is English
+    text: "I fixed the build and pushed the branch to GitHub."
+    written_for: fr
+    want: en
+  - name: a short French introduction keeps the language it was written for
+    text: "Ici parrotflow : "
+    written_for: fr
+    want: fr
+  - name: two words are too short to tell
+    text: "Tests passent."
+    written_for: en
+    want: en
+  - name: a German line reads as German
+    text: "Ich habe den Fehler gefunden und die Tests laufen jetzt wieder."
+    written_for: en
+    want: de
+  - name: a Dutch line has no pack, and still reads as Dutch
+    text: "Ik heb de fout gevonden en de tests werken nu weer goed."
+    written_for: en
+    want: nl
+  - name: an empty line keeps the language it was written for
+    text: ""
+    written_for: es
+    want: es
+
+# The pack a language loads, as "<pack> <precision> <placement>".
+voice_packs:
+  - name: English on the GPU stays fp16, as the installed release loads it
+    language: en
+    placement: gpu
+    want: "english fp16 gpu"
+  - name: English keeps ane-state
+    language: en
+    placement: ane-state
+    want: "english fp16 ane-state"
+  - name: French has only the 24-layer pack, int8 on the GPU
+    language: fr
+    placement: gpu
+    want: "french_24l int8 gpu"
+  - name: French has no ane-state model, so it runs on the GPU
+    language: fr
+    placement: ane-state
+    want: "french_24l int8 gpu"
+  - name: French on the ANE stops early, so it runs on the GPU
+    language: fr
+    placement: ane
+    want: "french_24l int8 gpu"
+  - name: English keeps ane
+    language: en
+    placement: ane
+    want: "english fp16 ane"
+  - name: German takes its 6-layer pack
+    language: de
+    placement: gpu
+    want: "german int8 gpu"
+  - name: Spanish takes its 6-layer pack
+    language: es
+    placement: gpu
+    want: "spanish int8 gpu"
+  - name: Italian takes its 6-layer pack
+    language: it
+    placement: gpu
+    want: "italian int8 gpu"
+  - name: Portuguese takes its 6-layer pack
+    language: pt
+    placement: gpu
+    want: "portuguese int8 gpu"
+  - name: Dutch has no pack
+    language: nl
+    placement: gpu
+    want: "none"
+
+# The session voices a pack can say, from local_voices.
+local_pools:
+  - name: French takes its one native speaker, not the English defaults
+    language: fr
+    voices: [alba, george, jane, michael, eve, paul]
+    want: [estelle]
+  - name: German takes juergen
+    language: de
+    voices: [alba, george]
+    want: [juergen]
+  - name: Italian takes giovanni
+    language: it
+    voices: [alba]
+    want: [giovanni]
+  - name: Spanish takes lola
+    language: es
+    voices: [alba]
+    want: [lola]
+  - name: Portuguese takes rafael
+    language: pt
+    voices: [alba]
+    want: [rafael]
+  - name: French ignores another language's speaker in the list
+    language: fr
+    voices: [lola, alba]
+    want: [estelle]
+  - name: an empty list still gives French its speaker
+    language: fr
+    voices: []
+    want: [estelle]
+  - name: English keeps the six defaults
+    language: en
+    voices: [alba, george, jane, michael, eve, paul]
+    want: [alba, george, jane, michael, eve, paul]
+  - name: English drops estelle, a French speaker
+    language: en
+    voices: [estelle, alba, george]
+    want: [alba, george]
+  - name: English with only other languages' speakers falls back to alba
+    language: en
+    voices: [estelle, lola]
+    want: [alba]
+  - name: English keeps daan
+    language: en
+    voices: [daan, alba]
+    want: [daan, alba]
+  - name: English keeps a name it does not ship, such as a cloned voice
+    language: en
+    voices: [myvoice]
+    want: [myvoice]
+  - name: an empty English list stays empty, so local_voice speaks
+    language: en
+    voices: []
+    want: []
+  - name: a language with no pack uses the English list, without other speakers
+    language: nl
+    voices: [juergen, daan, alba]
+    want: [daan, alba]
+
+# Who says a line: the remote voice, or a local pack and why it is not the line's own.
+line_routes:
+  - name: no remote, French loaded, French says it
+    language: fr
+    remote: false
+    progress: false
+    progress_local: false
+    loaded: [fr]
+    loading: []
+    want: "local french_24l"
+  - name: no remote, French still loading, English says it
+    language: fr
+    remote: false
+    progress: false
+    progress_local: false
+    loaded: []
+    loading: [fr]
+    want: "local english (the French voice is still loading)"
+  - name: no remote, French not on this Mac, English says it
+    language: fr
+    remote: false
+    progress: false
+    progress_local: false
+    loaded: []
+    loading: []
+    want: "local english (the French voice is not loaded)"
+  - name: no remote, French on this Mac but unloaded, the line waits for it
+    language: fr
+    remote: false
+    progress: false
+    progress_local: false
+    loaded: []
+    loading: []
+    on_disk: [fr]
+    want: "local french_24l (waits for it to load)"
+  - name: no remote, French loading from disk, the line waits for it
+    language: fr
+    remote: false
+    progress: false
+    progress_local: false
+    loaded: []
+    loading: [fr]
+    on_disk: [fr]
+    want: "local french_24l (waits for it to load)"
+  - name: no remote, a language with no pack goes to English
+    language: nl
+    remote: false
+    progress: false
+    progress_local: false
+    loaded: []
+    loading: []
+    want: "local english (no local voice speaks Dutch)"
+  - name: no remote, English says English
+    language: en
+    remote: false
+    progress: false
+    progress_local: false
+    loaded: []
+    loading: []
+    want: "local english"
+  - name: a remote voice says an answer in any language
+    language: fr
+    remote: true
+    progress: false
+    progress_local: true
+    loaded: [fr]
+    loading: []
+    want: "remote"
+  - name: progress_local keeps a French progress line local once French is loaded
+    language: fr
+    remote: true
+    progress: true
+    progress_local: true
+    loaded: [fr]
+    loading: []
+    want: "local french_24l"
+  - name: progress_local sends a French progress line remote while French loads
+    language: fr
+    remote: true
+    progress: true
+    progress_local: true
+    loaded: []
+    loading: [fr]
+    want: "remote"
+  - name: progress_local keeps an English progress line local before English loads, as before
+    language: en
+    remote: true
+    progress: true
+    progress_local: true
+    loaded: []
+    loading: []
+    want: "local english"
+  - name: progress_local sends a line with no pack to the remote voice
+    language: nl
+    remote: true
+    progress: true
+    progress_local: true
+    loaded: []
+    loading: []
+    want: "remote"
+  - name: without progress_local a progress line is remote
+    language: en
+    remote: true
+    progress: true
+    progress_local: false
+    loaded: []
+    loading: []
+    want: "remote"
+
+# A pack that failed to load: deleted so the next line downloads it again, or kept and why.
+pack_refetch:
+  - name: a corrupted French model is fetched again
+    language: fr
+    error: corrupted
+    free_gb: 50
+    before: false
+    want: refetch
+  - name: a missing French model is fetched again
+    language: fr
+    error: not-found
+    free_gb: 50
+    before: false
+    want: refetch
+  - name: a missing constants file is fetched again
+    language: de
+    error: constants
+    free_gb: 50
+    before: false
+    want: refetch
+  - name: a Core ML read error is fetched again
+    language: fr
+    error: coreml-io
+    free_gb: 50
+    before: false
+    want: refetch
+  - name: a missing file is fetched again
+    language: es
+    error: no-such-file
+    free_gb: 50
+    before: false
+    want: refetch
+  - name: a generic Core ML error with whole files keeps them, it may be a purge
+    language: fr
+    error: coreml-generic
+    free_gb: 50
+    before: false
+    want: "keep: the files look whole"
+  - name: a generic Core ML error with a short weight file is fetched again
+    language: fr
+    error: coreml-generic
+    damaged: true
+    free_gb: 50
+    before: false
+    want: refetch
+  - name: a short weight file but low disk keeps the files
+    language: fr
+    error: coreml-generic
+    damaged: true
+    free_gb: 4.9
+    before: false
+    want: "keep: only 4.9 GB free"
+  - name: offline with a short weight file keeps the files, the download may still be running
+    language: fr
+    error: offline
+    damaged: true
+    free_gb: 50
+    before: false
+    want: "keep: a network error, not bad files"
+  - name: offline keeps the files
+    language: fr
+    error: offline
+    free_gb: 50
+    before: false
+    want: "keep: a network error, not bad files"
+  - name: a failed download keeps the files
+    language: fr
+    error: download
+    free_gb: 50
+    before: false
+    want: "keep: a network error, not bad files"
+  - name: a cancelled load keeps the files
+    language: fr
+    error: cancelled
+    free_gb: 50
+    before: false
+    want: "keep: the load was cancelled"
+  - name: a processing error keeps the files
+    language: fr
+    error: processing
+    free_gb: 50
+    before: false
+    want: "keep: the files look whole"
+  - name: low disk keeps the files, a purge may have caused the failure
+    language: fr
+    error: corrupted
+    free_gb: 3.2
+    before: false
+    want: "keep: only 3.2 GB free"
+  - name: once per run
+    language: fr
+    error: corrupted
+    free_gb: 50
+    before: true
+    want: "keep: it was fetched again once already"
+  - name: English is never deleted
+    language: en
+    error: corrupted
+    free_gb: 50
+    before: false
+    want: "keep: English is shared with the installed app"

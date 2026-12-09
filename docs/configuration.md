@@ -1900,7 +1900,7 @@ voice:
   speed: 1.0             # the remote voice's speed, above 0; PocketTTS has none
   local_voice: alba      # the first session's PocketTTS voice
   local_voices: [alba, george, jane, michael, eve, paul]  # one per session; PocketTTS has 27
-  local_placement: gpu   # where PocketTTS runs: gpu, ane or ane-state (Neural Engine)
+  local_placement: gpu   # where English PocketTTS runs: gpu, ane or ane-state (Neural Engine)
   progress_local: false  # progress lines on the local voice, answers on `speech`
   speech: ""             # a name under models: for a remote voice; empty = PocketTTS
   speech_voices: []      # the provider's voice names; empty: six for a Gemini model
@@ -2097,11 +2097,41 @@ end. When the dictation is over, the list plays in order, and the held answer
 picks up at the sentence it stopped on. Progress lines that come during a
 dictation are dropped. A new prompt in a session drops that session's
 answers and stops its voice; other sessions keep their place. The voice on
-this Mac is PocketTTS, through FluidAudio. It downloads on first use, streams
-each sentence, and speaks English only. `voice` and `local` chose Kokoro,
-which is gone; `--check-config` names them so you can delete the lines.
+this Mac is PocketTTS, through FluidAudio. It downloads on first use and
+streams each sentence. `voice` and `local` chose Kokoro, which is gone;
+`--check-config` names them so you can delete the lines.
 A local model adds its load time to the answer: 14.5 s was measured cold
 on `gemma`. A fast hosted model suits this job better.
+
+Each line is said in the language its text reads as. A line too short to
+tell keeps the language it was written in. PocketTTS has one pack per
+language: English, French, German, Italian, Portuguese and Spanish. A pack
+other than English downloads the first time a line written in its language
+needs it, about 1.6 GB for French. Until it is downloaded, that line goes to
+the remote voice when `speech` names one, else to the English voice, and the
+log says why: `claude voice: the French voice is still loading, English says "…"`.
+A pack whose files are bad, such as after an interrupted download, is
+deleted once per run and fetched again by the next line in its language. It
+is kept when the error is a network one, or when less than 5 GB is free:
+there, macOS can purge Core ML's cache mid-load and the files may be fine.
+The English pack is never deleted, because the installed release shares it.
+A language with no pack, such as Dutch, goes the same way. A pack already on
+this Mac loads when a prompt in its language arrives, and a line waits for it:
+about 9 s for French.
+
+A PocketTTS voice carries its speaker's accent, so each language has its own
+speakers. English uses `local_voices`, one per session. French has one
+speaker, `estelle`, so every French session sounds the same; German has
+`juergen`, Italian `giovanni`, Spanish `lola` and Portuguese `rafael`.
+`local_voices` does not change them. Those five names never say an English
+line, even when `local_voices` lists them.
+
+French has only a 24-layer pack. Measured on an M-series Mac, it starts
+speaking about 1.6 s into a line, against 0.35 s for English, and makes
+speech at about real time. It holds about 850 MB on top of English, so a
+pack other than English unloads after 10 minutes unused. `local_placement`
+applies to English. The other packs run on the GPU, with the int8 model:
+French on the Neural Engine stopped lines early.
 
 ### Prompts
 

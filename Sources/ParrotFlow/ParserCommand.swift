@@ -151,7 +151,8 @@ enum ParserCommand {
         print(line)
     }
 
-    private static func memory() -> (footprint: Double, peak: Double) {
+    /// The process's footprint and its peak, in MB.
+    static func memory() -> (footprint: Double, peak: Double) {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
         _ = withUnsafeMutablePointer(to: &info) {
