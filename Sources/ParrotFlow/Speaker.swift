@@ -55,6 +55,10 @@ final class Speaker {
     private var lastUsed: [PocketTtsLanguage: Date] = [:]
     /// Offline, each line would start the download again.
     private var failedAt: [PocketTtsLanguage: Date] = [:]
+    /// Its files appear before the download ends, so `VoicePack.onDisk` cannot tell.
+    private var downloading: Set<PocketTtsLanguage> = []
+    /// Sentences that were not made whole.
+    private(set) var unmade = 0
     /// French 24L adds about 800 MB to English's 400, so a pack other than English goes after this long unused.
     private let packIdle: TimeInterval = 600
 
@@ -193,8 +197,8 @@ final class Speaker {
     }
 
     /// Loads a pack now, so the first line in its language is not the one that pays for it. English by default.
-    @MainActor func warm(_ language: String = "en") async {
-        _ = try? await loaded(VoicePack.pack(for: language) ?? .english)
+    @discardableResult @MainActor func warm(_ language: String = "en") async -> Bool {
+        (try? await loaded(VoicePack.pack(for: language) ?? .english)) != nil
     }
 
     /// Its pack is loaded: a line in it is said in its own language.
@@ -207,7 +211,10 @@ final class Speaker {
     /// Starts loading `language`'s pack when it is on this Mac, or when `download` allows fetching it.
     func prepare(_ language: String, download: Bool) {
         guard let pack = VoicePack.pack(for: language), pack != .english, packs[pack] == nil, loading[pack] == nil,
-              !failedLately(pack), download || VoicePack.onDisk(pack, configured: localPlacement) else { return }
+              !failedLately(pack) else { return }
+        let present = VoicePack.onDisk(pack, configured: localPlacement)
+        guard download || present else { return }
+        if !present { downloading.insert(pack) }
         Log.write("claude voice: loading the \(ClaudeSpeakable.languageName(language)) voice ("
             + VoicePack.describe(pack, configured: localPlacement) + ")")
         Task { @MainActor in
@@ -215,6 +222,7 @@ final class Speaker {
                 Log.write("claude voice: the \(ClaudeSpeakable.languageName(language)) voice did not load — "
                     + error.localizedDescription)
             }
+            downloading.remove(pack)
         }
     }
 
@@ -307,9 +315,10 @@ final class Speaker {
                 if let audio = line.audio {
                     _ = emit(audio[index])
                 } else if await make(sentence, style: line.style, localVoice: line.localVoice, language: line.language,
-                                     emit: emit),
-                          started == generation, !inFlightDropped, !made.isEmpty {
-                    onSentence?(line.id, index, made)
+                                     emit: emit) {
+                    if started == generation, !inFlightDropped, !made.isEmpty { onSentence?(line.id, index, made) }
+                } else {
+                    unmade += 1
                 }
                 guard started == generation else { return }
                 inFlight = nil
@@ -354,7 +363,7 @@ final class Speaker {
         }
         let own = VoicePack.pack(for: language)
         let onDisk = Set([own].compactMap { $0 }.filter {
-            $0 != .english && packs[$0] == nil && !failedLately($0) && VoicePack.onDisk($0, configured: localPlacement)
+            $0 != .english && packs[$0] == nil && !downloading.contains($0) && !failedLately($0) && VoicePack.onDisk($0, configured: localPlacement)
         })
         var (pack, why) = Self.localPack(for: language, loaded: Set(packs.keys), loading: Set(loading.keys),
                                          onDisk: onDisk)

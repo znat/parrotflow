@@ -1325,12 +1325,18 @@ enum ClaudeHooksCommand {
             if let remote {
                 print("voice: \(remote.name) (\(remote.model)), \(style?.voice ?? "-")")
             } else {
-                await speaker.warm()
+                guard await speaker.warm() else {
+                    print("✗ the English voice did not load")
+                    exit(1)
+                }
                 print(String(format: "English loaded in %.1fs, footprint %.0f MB",
                              Date().timeIntervalSince(started), ParserCommand.memory().footprint))
                 if let pack = VoicePack.pack(for: language), pack != .english {
                     let loading = Date()
-                    await speaker.warm(language)
+                    guard await speaker.warm(language) else {
+                        print("✗ \(VoicePack.describe(pack, configured: speaker.localPlacement)) did not load")
+                        exit(1)
+                    }
                     print(String(format: "%@ loaded in %.1fs, footprint %.0f MB",
                                  VoicePack.describe(pack, configured: speaker.localPlacement),
                                  Date().timeIntervalSince(loading), ParserCommand.memory().footprint))
@@ -1351,6 +1357,10 @@ enum ClaudeHooksCommand {
             await speaker.waitUntilIdle()
             let took = Date().timeIntervalSince(begun)
             if let output {
+                guard speaker.unmade == 0, !samples.isEmpty else {
+                    print("✗ \(speaker.unmade) sentence(s) not made, nothing saved")
+                    exit(1)
+                }
                 let seconds = Double(samples.count) / 24_000
                 do {
                     try wav(samples, rate: 24_000).write(to: URL(fileURLWithPath: output))
@@ -1371,7 +1381,7 @@ enum ClaudeHooksCommand {
             } else {
                 print(String(format: "done in %.1fs", Date().timeIntervalSince(started)))
             }
-            exit(samples.isEmpty && output != nil ? 1 : 0)
+            exit(0)
         }
         RunLoop.main.run()
         exit(0)
