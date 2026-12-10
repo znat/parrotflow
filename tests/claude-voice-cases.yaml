@@ -1660,6 +1660,200 @@ queue:
       - {op: next}
     want: "playing b:B one. 2 of 2 | heard a:A one."
 
+  - name: "a paused session's answers wait; another session's answer plays"
+    steps:
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: pause_session, session: a}
+      - {op: next}
+    want: "playing b:B one. 1 of 1 | waiting a:A one. | paused a"
+  - name: pausing the session speaking puts its answer back at its sentence; another plays
+    steps:
+      - {op: add, session: a, text: "One. Two.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: next}
+      - {op: pause_session, session: a, at: 1}
+      - {op: next}
+    want: "playing b:B one. 1 of 1 | waiting a:Two. | paused a"
+  - name: a paused session's question still plays
+    steps:
+      - {op: pause_session, session: a}
+      - {op: add, session: a, text: "A asks for an OK."}
+      - {op: next}
+    want: "playing a:A asks for an OK. 1 of 1 | paused a"
+  - name: a paused session's progress is dropped; another session's is said
+    steps:
+      - {op: pause_session, session: a}
+      - {op: progress, session: a}
+      - {op: progress, session: b}
+    want: "paused a | progress dropped | progress said"
+  - name: Play now on a paused session's answer plays it
+    steps:
+      - {op: pause_session, session: a}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: ask, id: 1}
+      - {op: next}
+    want: "playing a:A one. asked 1 of 1 | paused a"
+  - name: resuming a session with one answer plays it as is, with no step
+    steps:
+      - {op: catch_up}
+      - {op: pause_session, session: a}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: resume_session, session: a}
+      - {op: next}
+    want: "playing a:A one. 1 of 1"
+  - name: "a paused session's drafts do not hold up the others; resumed, two answers become one catch-up"
+    steps:
+      - {op: catch_up}
+      - {op: pause_session, session: a}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: next}
+      - {op: finish}
+      - {op: resume_session, session: a}
+    want: "waiting a:A one. draft ×2 | heard b:B one."
+  - name: the resumed session's catch-up plays once written
+    steps:
+      - {op: catch_up}
+      - {op: pause_session, session: a}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: resume_session, session: a}
+      - {op: fill, id: 3, text: "Both done."}
+      - {op: next}
+    want: "playing a:Both done. ×2 opened 1 of 1"
+  - name: a global resume makes no step of a paused session, and leaves its answers apart
+    steps:
+      - {op: catch_up}
+      - {op: pause_session, session: a}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: add, session: b, text: "B one.", draft: true}
+      - {op: release, hold: user, raise: true}
+    want: "waiting a:A one. draft, a:A two. draft, b:B one. draft | paused a | step b 1 of 1 · raise"
+  - name: pausing the step's session mid-update ends its update
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: pause_session, session: a}
+    want: "waiting a:A one., b:B one. | paused a | step a over, next b"
+  - name: "a session resumed during the steps takes its turn in the steps, oldest first"
+    steps:
+      - {op: catch_up}
+      - {op: pause_session, session: c}
+      - {op: hold, hold: user}
+      - {op: add, session: c, text: "C one.", answer: true}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: resume_session, session: c}
+    want: "waiting c:C one., a:A one., b:B one. | step a 1 of 3 · raise"
+  - name: "focus: only that session's answers play; a question from another still plays"
+    steps:
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: add, session: c, text: "C asks for an OK."}
+      - {op: focus, session: b}
+      - {op: next}
+      - {op: finish}
+      - {op: next}
+    want: "playing c:C asks for an OK. 2 of 2 | waiting a:A one. | focus b | heard b:B one."
+  - name: a focus elsewhere stops the answer playing at its sentence
+    steps:
+      - {op: add, session: a, text: "One. Two.", answer: true}
+      - {op: next}
+      - {op: focus, session: b, at: 1}
+    want: "waiting a:Two. | focus b"
+  - name: during a focus, only the focused session's progress is said
+    steps:
+      - {op: focus, session: a}
+      - {op: progress, session: a}
+      - {op: progress, session: b}
+    want: "focus a | progress said | progress dropped"
+  - name: focus on a paused session ends its pause
+    steps:
+      - {op: pause_session, session: a}
+      - {op: focus, session: a}
+    want: "focus a"
+  - name: "Focus here moves the focus: its held answers become one catch-up, the old focus is held"
+    steps:
+      - {op: catch_up}
+      - {op: focus, session: a}
+      - {op: add, session: b, text: "B one.", draft: true}
+      - {op: add, session: b, text: "B two.", draft: true}
+      - {op: focus, session: b}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: next}
+    want: "waiting b:B one. draft ×2, a:A one. | focus b"
+  - name: resuming a session held by another's focus keeps it held
+    steps:
+      - {op: focus, session: b}
+      - {op: pause_session, session: a}
+      - {op: resume_session, session: a}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: next}
+    want: "waiting a:A one. | focus b"
+  - name: "end of focus: the held sessions catch up one at a time, oldest first, raised"
+    steps:
+      - {op: catch_up}
+      - {op: focus, session: a}
+      - {op: add, session: b, text: "B one.", draft: true}
+      - {op: add, session: c, text: "C one.", draft: true}
+      - {op: add, session: c, text: "C two.", draft: true}
+      - {op: end_focus}
+    want: "waiting b:B one. draft, c:C one. draft ×2 | step b 1 of 2 · raise"
+  - name: "end of focus: the focused session's answer plays on, and the first step waits for it"
+    steps:
+      - {op: catch_up}
+      - {op: focus, session: a}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: next}
+      - {op: add, session: b, text: "B one.", draft: true}
+      - {op: end_focus}
+      - {op: next}
+    want: "playing a:A one. 1 of 2 | waiting b:B one. draft | step b 1 of 1 · raise"
+  - name: "end of focus keeps a paused session paused, and out of the steps"
+    steps:
+      - {op: catch_up}
+      - {op: focus, session: a}
+      - {op: pause_session, session: c}
+      - {op: add, session: c, text: "C one.", draft: true}
+      - {op: add, session: b, text: "B one.", draft: true}
+      - {op: end_focus}
+    want: "waiting c:C one. draft, b:B one. draft | paused c | step b 1 of 1 · raise"
+  - name: "end of focus under a global pause: no steps until the resume"
+    steps:
+      - {op: catch_up}
+      - {op: focus, session: a}
+      - {op: add, session: b, text: "B one.", draft: true}
+      - {op: hold, hold: user}
+      - {op: end_focus}
+    want: "waiting b:B one. draft | held user"
+  - name: "a global resume keeps the focus: only the focused session is a step"
+    steps:
+      - {op: catch_up}
+      - {op: focus, session: a}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: b, text: "B one.", draft: true}
+      - {op: release, hold: user, raise: true}
+    want: "waiting a:A one. draft, b:B one. draft | focus a | step a 1 of 1 · raise"
+  - name: "end of focus with catch_up off: the held answers play in order"
+    steps:
+      - {op: focus, session: a}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: add, session: c, text: "C one.", answer: true}
+      - {op: end_focus}
+      - {op: next}
+    want: "playing b:B one. 1 of 2 | waiting c:C one."
+
 # What the pill says after the steps. The playing session's key stands for its name.
 pill:
   - name: a step's update speaks with its place, and no Go to session
@@ -2507,3 +2701,58 @@ pack_refetch:
     free_gb: 50
     before: false
     want: "keep: English is shared with the installed app"
+
+# Each session's own pill after the steps, as SessionVoice.summary. A session's key stands for its name.
+session_voice:
+  - name: the session speaking, and one that is not
+    steps:
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: next}
+    sessions: [a, b]
+    want: "a: speaking · 1 waiting | b: idle"
+  - name: a paused session counts its answers
+    steps:
+      - {op: pause_session, session: a}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: a, text: "A two.", answer: true}
+      - {op: add, session: a, text: "A asks for an OK."}
+    sessions: [a]
+    want: "a: paused · 2 waiting"
+  - name: a catch-up counts each answer it covers
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: release, hold: user}
+      - {op: pause_session, session: a}
+    sessions: [a]
+    want: "a: paused · 2 waiting"
+  - name: in focus and held by it
+    steps:
+      - {op: focus, session: a}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: add, session: c, text: "C one.", answer: true}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: next}
+    sessions: [a, b, c]
+    want: "a: in focus · 2 held elsewhere · speaking | b: held by a · 1 waiting | c: held by a · 1 waiting"
+  - name: "held by another's focus wins over its own pause: Focus here is what lets it speak"
+    steps:
+      - {op: pause_session, session: b}
+      - {op: focus, session: a}
+    sessions: [a, b]
+    want: "a: in focus · 0 held elsewhere | b: held by a · 0 waiting"
+  - name: the focused session paused shows as paused
+    steps:
+      - {op: focus, session: a}
+      - {op: pause_session, session: a}
+    sessions: [a, b]
+    want: "a: paused · 0 waiting | b: held by a · 0 waiting"
+  - name: after the focus ends, nobody is held
+    steps:
+      - {op: focus, session: a}
+      - {op: end_focus}
+    sessions: [a, b]
+    want: "a: idle | b: idle"

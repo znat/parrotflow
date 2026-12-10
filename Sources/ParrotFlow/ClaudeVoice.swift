@@ -92,6 +92,8 @@ final class ClaudeVoice {
     /// docks under, in screen points, or nil to float. Sent on every change, and each second while
     /// there is something to say.
     var onVoicePill: (VoicePill?, CGRect?) -> Void = { _, _ in }
+    /// Set by the app: a session's `state(of:)` may have changed.
+    var onSessionVoice: () -> Void = {}
 
     private let speaker = Speaker()
     /// Answers, notifications and questions. Progress lines are said or dropped, never queued.
@@ -109,6 +111,11 @@ final class ClaudeVoice {
     /// When the pause or the call began, kept across a relaunch for the catch-up's time away.
     static let pausedSinceKey = "voice.pausedSince"
     private var heldSince: Date?
+    /// The sessions you paused, kept across a relaunch.
+    static let pausedSessionsKey = "voice.pausedSessions"
+    /// For the catch-up's time away. Not kept across a relaunch.
+    private var sessionPausedAt: [String: Date] = [:]
+    private var focusSince: Date?
     /// The last pause or call, as long as it lasted. Nil when its start is not known.
     private var away: TimeInterval?
     /// Drafts being written.
@@ -242,14 +249,17 @@ final class ClaudeVoice {
                 UserDefaults.standard.removeObject(forKey: Self.pausedKey)
                 UserDefaults.standard.removeObject(forKey: Self.pausedSinceKey)
             }
+            restoreSessionPauses()
         } else if !settings.enabled, listener != nil {
             listener = nil
-            // The saved pause stays: turning the voice back on restores it.
+            // The saved pauses stay: turning the voice back on restores them.
             paused = nil
             pauseEnd?.invalidate()
             pauseEnd = nil
             queue = VoiceQueue()
             heldSince = nil
+            sessionPausedAt = [:]
+            focusSince = nil
             call = nil
             answerLine = nil
             dictationWatch?.invalidate()
@@ -465,7 +475,9 @@ final class ClaudeVoice {
     /// and a catch-up names its session itself. Drafts are written once no pause holds them.
     private func playNext() {
         let free = queue.holds.isDisjoint(with: [.user, .call])
-        for entry in queue.waiting where entry.draft && (free || entry.id == queue.due?.id) { write(entry) }
+        for entry in queue.waiting where entry.draft && (free && !queue.isHeld(entry) || entry.id == queue.due?.id) {
+            write(entry)
+        }
         raiseStep()
         guard let entry = queue.startNext() else { return }
         // Progress lines give way; another session's answer keeps its place.
@@ -530,9 +542,96 @@ final class ClaudeVoice {
         pause(.untilResumed, by: "catch-up stopped, \(cause)")
     }
 
+    // MARK: - One session
+
+    /// Its answers wait; the other sessions keep talking. Its notifications and questions still play.
+    func pause(session: String, by cause: String = "session pill") {
+        guard settings.enabled, !queue.pausedSessions.contains(session) else { return }
+        sessionPausedAt[session] = Date()
+        queue.pause(session: session)
+        stopHeldAnswer()
+        savePausedSessions()
+        Log.write("claude voice: paused \(project(of: session)) (\(cause)), \(answers(of: session)) waiting")
+        playNext()
+    }
+
+    /// Its answers play where you are: one as is, two or more as one catch-up.
+    func resume(session: String, by cause: String = "session pill") {
+        guard settings.enabled, queue.pausedSessions.contains(session) else { return }
+        away = sessionPausedAt.removeValue(forKey: session).map { Date().timeIntervalSince($0) }
+        Log.write("claude voice: resumed \(project(of: session)) (\(cause)), \(answers(of: session)) waiting")
+        queue.resume(session: session)
+        savePausedSessions()
+        playNext()
+    }
+
+    /// Only this session speaks; the others' answers wait for the end of the focus. Moves a focus held elsewhere.
+    func focus(on session: String, by cause: String = "session pill") {
+        guard settings.enabled, queue.focus != session else { return }
+        let since = queue.focus == nil ? sessionPausedAt[session] : focusSince
+        away = since.map { Date().timeIntervalSince($0) }
+        if queue.focus == nil { focusSince = Date() }
+        sessionPausedAt[session] = nil
+        queue.focus(on: session)
+        stopHeldAnswer()
+        savePausedSessions()
+        let held = queue.waiting.filter { $0.session != session }.reduce(0) { $0 + $1.replies.count }
+        Log.write("claude voice: focus on \(project(of: session)) (\(cause)), \(held) held elsewhere")
+        playNext()
+    }
+
+    /// The sessions it held catch up one at a time, as after a pause.
+    func endFocus(by cause: String = "session pill") {
+        guard settings.enabled, let focused = queue.focus else { return }
+        away = focusSince.map { Date().timeIntervalSince($0) }
+        focusSince = nil
+        queue.endFocus()
+        Log.write("claude voice: focus on \(project(of: focused)) ended (\(cause)), \(queue.waiting.count) waiting")
+        playNext()
+    }
+
+    func state(of session: String) -> SessionVoice {
+        SessionVoice.of(queue, session: session, name: project(of:))
+    }
+
+    private func answers(of session: String) -> Int {
+        queue.waiting.filter { $0.session == session }.reduce(0) { $0 + $1.replies.count }
+    }
+
+    /// A session hold that now keeps the answer playing stops it at its sentence, as `hold` does.
+    private func stopHeldAnswer() {
+        guard queue.playingIsHeld else { return }
+        let stopped = speaker.pause()
+        queue.takeBack(stoppedAt: stopped?.line == answerLine ? stopped?.sentence : nil)
+        answerLine = nil
+        take = nil
+    }
+
+    private func savePausedSessions() {
+        let paused = queue.pausedSessions.sorted()
+        if paused.isEmpty {
+            UserDefaults.standard.removeObject(forKey: Self.pausedSessionsKey)
+        } else {
+            UserDefaults.standard.set(paused, forKey: Self.pausedSessionsKey)
+        }
+    }
+
+    /// A session is still known when its saved pin's agent still runs. The others are dropped.
+    private func restoreSessionPauses() {
+        let stored = UserDefaults.standard.stringArray(forKey: Self.pausedSessionsKey) ?? []
+        guard !stored.isEmpty else { return }
+        let known = stored.filter { savedPins[$0] != nil || sessions[$0] != nil }
+        known.forEach { queue.pause(session: $0) }
+        savePausedSessions()
+        Log.write("claude voice: restored the pause of \(known.count) session(s)"
+            + (known.count < stored.count ? ", dropped \(stored.count - known.count) no longer known" : ""))
+    }
+
     /// Owed after Resume or Next update. Waits a second past any dictation: its paste goes to the front app.
     private func raiseStep() {
-        guard let step = queue.step, step.front == .owed, queue.holds.isEmpty else { return }
+        // After a focus ends, the focused session's answer plays out first.
+        guard let step = queue.step, step.front == .owed, step.phase == .playing, queue.holds.isEmpty,
+              queue.playing == nil else { return }
         if isDictating() { dictatedAt = Date() }
         guard Date().timeIntervalSince(dictatedAt) >= 1 else { return }
         queue.raised()
@@ -731,7 +830,7 @@ final class ClaudeVoice {
         if !line.urgent {
             // Progress is for someone watching; away, only answers and asks are said.
             if !watching(session) { return }
-            if !queue.takesProgress || speaker.isSpeaking { return }
+            if !queue.takesProgress(from: session) || speaker.isSpeaking { return }
             if now.timeIntervalSince(lastProgressAt) < progressInterval { return }
             if line.kind == .read, lastKind == .read,
                now.timeIntervalSince(lastProgressAt) < readingInterval { return }
@@ -768,7 +867,8 @@ final class ClaudeVoice {
             let elapsed = Date().timeIntervalSince(started)
             let said = raw.map { ClaudeSpeakable.clean(LLM.stripThinking($0), language: language) } ?? ""
             await MainActor.run { [weak self] in
-                guard let self, mine == self.progressSeq, self.queue.takesProgress, !self.speaker.isSpeaking
+                guard let self, mine == self.progressSeq, self.queue.takesProgress(from: session),
+                      !self.speaker.isSpeaking
                 else { return }
                 guard elapsed < limit else {
                     Log.write(String(format: "claude voice: explanation took %.1fs, dropped", elapsed))
@@ -795,7 +895,8 @@ final class ClaudeVoice {
         let settings = settings
         let config = config
         let toned = speaker.remote != nil
-        let held = settings.catchUp && !queue.holds.isDisjoint(with: [.user, .call])
+        let held = settings.catchUp
+            && (!queue.holds.isDisjoint(with: [.user, .call]) || queue.sessionHold(session) != nil)
         let request = sessions[session]?.task
         let language = sessions[session]?.language
         let agent = sessions[session]?.agent
@@ -1162,6 +1263,7 @@ final class ClaudeVoice {
         DispatchQueue.main.async { [weak self] in
             self?.pillQueued = false
             self?.updatePill()
+            self?.onSessionVoice()
         }
     }
 
