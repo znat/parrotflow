@@ -129,7 +129,7 @@ final class Speaker {
         _ text: String, style: Style? = nil, session: String = "", progress: Bool = false, localVoice: String? = nil,
         language: String
     ) -> Int? {
-        say(sentences: ClaudeSpeakable.sentences(ClaudeSpeakable.speakable(text)), style: style, session: session,
+        say(sentences: ClaudeSpeakable.voiceSentences(text), style: style, session: session,
             progress: progress, localVoice: localVoice, language: language)
     }
 

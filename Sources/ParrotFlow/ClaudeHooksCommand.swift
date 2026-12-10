@@ -338,6 +338,8 @@ enum ClaudeHooksCommand {
         struct Grounding: Decodable { var name: String; var said: String; var source: String; var kept: Bool }
         var grounded: [Grounding] = []
         var speakable: [Clean] = []
+        /// `want`: the voice calls, joined by " | ".
+        var voiceSentences: [Clean] = []
         var spoken: [Clean] = []
         struct Summary: Decodable { var name: String; var lines: [String]; var want: String?; var agent: String? }
         var summary: [Summary] = []
@@ -424,6 +426,7 @@ enum ClaudeHooksCommand {
         enum CodingKeys: String, CodingKey {
             case clean, progress, turns, parse, capped, ceiling, tables, plain, redacted, naming, grounded, speakable
             case spoken, summary, waiting, titles
+            case voiceSentences = "voice_sentences"
             case headAndTail = "head_and_tail"
             case queue, pill
             case pillDock = "pill_dock"
@@ -456,6 +459,7 @@ enum ClaudeHooksCommand {
             naming = try c.decodeIfPresent([Naming].self, forKey: .naming) ?? []
             grounded = try c.decodeIfPresent([Grounding].self, forKey: .grounded) ?? []
             speakable = try c.decodeIfPresent([Clean].self, forKey: .speakable) ?? []
+            voiceSentences = try c.decodeIfPresent([Clean].self, forKey: .voiceSentences) ?? []
             spoken = try c.decodeIfPresent([Clean].self, forKey: .spoken) ?? []
             summary = try c.decodeIfPresent([Summary].self, forKey: .summary) ?? []
             titles = try c.decodeIfPresent([Summary].self, forKey: .titles) ?? []
@@ -824,6 +828,9 @@ enum ClaudeHooksCommand {
         }
         for item in cases.speakable {
             check(item.name, got: ClaudeSpeakable.speakable(item.input), want: item.want)
+        }
+        for item in cases.voiceSentences {
+            check(item.name, got: ClaudeSpeakable.voiceSentences(item.input).joined(separator: " | "), want: item.want)
         }
         for item in cases.grounded {
             let keeps = ClaudeSpeakable.grounded(item.said, in: item.source) >= ClaudeSpeakable.groundedFloor
