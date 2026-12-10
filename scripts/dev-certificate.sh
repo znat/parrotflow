@@ -15,7 +15,7 @@ set -euo pipefail
 NAME="${1:-ParrotFlow Dev}"
 KEYCHAIN="$HOME/Library/Keychains/login.keychain-db"
 
-if security find-identity -v -p codesigning | grep -q "$NAME"; then
+if grep -q "$NAME" < <(security find-identity -v -p codesigning); then
     echo "==> '$NAME' already exists. Build with:"
     echo "    CODESIGN_IDENTITY=\"$NAME\" make install"
     exit 0
@@ -64,7 +64,7 @@ security set-key-partition-list -S apple-tool:,apple:,codesign: \
     -s -k "" "$KEYCHAIN" >/dev/null 2>&1 || true
 
 echo
-if security find-identity -v -p codesigning | grep -q "$NAME"; then
+if grep -q "$NAME" < <(security find-identity -v -p codesigning); then
     echo "==> Done. From now on build with:"
     echo "    CODESIGN_IDENTITY=\"$NAME\" make install"
     echo

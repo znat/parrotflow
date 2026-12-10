@@ -55,7 +55,7 @@ complains() {
 # wants <name> <text> <substring> — the substring has to be in the text.
 wants() {
   total=$((total + 1))
-  if printf '%s' "$2" | grep -qF -- "$3"; then
+  if grep -qF -- "$3" <<<"$2"; then
     pass=$((pass + 1))
     printf '  ✓ %s\n' "$1"
   else
@@ -81,7 +81,7 @@ same() {
 # rejects <name> <text> <substring> — and the substring has to be absent.
 rejects() {
   total=$((total + 1))
-  if printf '%s' "$2" | grep -qF -- "$3"; then
+  if grep -qF -- "$3" <<<"$2"; then
     failed="$failed
       $1"
     printf '  ✗ %s\n      unwanted  %s\n      got       %s\n' "$1" "$3" "$2"

@@ -210,7 +210,7 @@ done
 check "every --flag the skill names is one the binary handles" "${unknown# }" ""
 check "and the skill names the flags it relies on" \
   "$(for f in --check-config --schema --replace --eval --pipeline; do
-       printf '%s\n' "$flags" | grep -qx -- "$f" || printf '%s ' "$f"; done)" ""
+       grep -qx -- "$f" <<<"$flags" || printf '%s ' "$f"; done)" ""
 
 # --- 4. pf.sh ----------------------------------------------------------------------
 
@@ -242,7 +242,7 @@ missing=""; for ref in $named; do [ -f "$SKILL/$ref" ] || missing="$missing $ref
 check "every reference SKILL.md names exists" "${missing# }" ""
 orphans=""
 for file in "$SKILL"/references/*.md; do
-  printf '%s\n' "$named" | grep -qx "references/$(basename "$file")" || orphans="$orphans $(basename "$file")"
+  grep -qx "references/$(basename "$file")" <<<"$named" || orphans="$orphans $(basename "$file")"
 done
 check "every reference is named in SKILL.md" "${orphans# }" ""
 

@@ -25,7 +25,7 @@ trap 'rm -rf "$WORK"' EXIT
 run() { PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" "$@" 2>/dev/null; }
 failed=0
 check() {
-  if printf '%s' "$3" | grep -q "$2"; then printf '  ✓ %s\n' "$1"
+  if grep -q "$2" <<<"$3"; then printf '  ✓ %s\n' "$1"
   else printf '  ✗ %s: %s\n' "$1" "${3:-no output}"; failed=1; fi
 }
 

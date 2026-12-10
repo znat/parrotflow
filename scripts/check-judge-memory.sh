@@ -27,7 +27,7 @@ printf '%s\n' "$out"
 [ "$code" = 0 ] || { echo "✗ a place did not get the verdict or the key its row wants"; exit 1; }
 n="$(grep -c . "$ROWS")"
 keys="$(grep -c '"want_key"' "$ROWS")"
-printf '%s\n' "$out" | grep -qx "$((n + keys))/$((n + keys)) as expected" \
+grep -qx "$((n + keys))/$((n + keys)) as expected" <<<"$out" \
   || { echo "✗ not every row was checked"; exit 1; }
 
 # The jump arm: v4 (leave, 3 yes in its history) jumps to a write, and p8
@@ -35,9 +35,9 @@ printf '%s\n' "$out" | grep -qx "$((n + keys))/$((n + keys)) as expected" \
 # invented rows: a file passed in has its own counts.
 [ $# -eq 0 ] || exit 0
 jumped="$("$BIN" --judge-memory-replay "$ROWS" --jump 3,4 2>/dev/null)"
-printf '%s\n' "$jumped" | grep -q '^jump 3: leave -> write 1 (0 wrong), write -> leave 1 (1 wrong); history 1 (0 wrong), key 1 (1 wrong)$' \
+grep -q '^jump 3: leave -> write 1 (0 wrong), write -> leave 1 (1 wrong); history 1 (0 wrong), key 1 (1 wrong)$' <<<"$jumped" \
   || { echo "✗ --jump 3 did not move v4 to a write and p8 to a leave"; exit 1; }
-printf '%s\n' "$jumped" | grep -q '^jump 4: leave -> write 0 (0 wrong), write -> leave 0 (0 wrong)' \
+grep -q '^jump 4: leave -> write 0 (0 wrong), write -> leave 0 (0 wrong)' <<<"$jumped" \
   || { echo "✗ --jump 4 jumped on three answers"; exit 1; }
 [ "$(printf '%s\n' "$out" | grep '^memory  [0-9]')" = "$(printf '%s\n' "$jumped" | grep '^memory  [0-9]')" ] \
   || { echo "✗ --jump changed the memory arm"; exit 1; }

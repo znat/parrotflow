@@ -132,7 +132,7 @@ fi
 
 # An x86_64 slice cannot run MLX or Parakeet, and paying for one is the sign
 # the arch pin above stopped working.
-if lipo -info "$BIN" | grep -q x86_64; then
+if grep -q x86_64 < <(lipo -info "$BIN"); then
     echo "error: $EXECUTABLE_NAME has an x86_64 slice — the arch pin did not hold"
     exit 1
 fi

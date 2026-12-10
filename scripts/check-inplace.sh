@@ -65,7 +65,7 @@ clear_input() {
 # without this the whole set scores 0/8 and blames the app. caffeinate keeps a
 # screen awake; it cannot wake one that has already locked.
 screen_is_locked() {
-  ioreg -n Root -d1 -a 2>/dev/null | grep -q CGSSessionScreenIsLocked
+  grep -q CGSSessionScreenIsLocked < <(ioreg -n Root -d1 -a 2>/dev/null)
 }
 
 # Whether pid $1 is the one this run's own launch started: $SESSION as the
@@ -115,7 +115,7 @@ start_fixture() {
   # to a TUI to fool the checks below.
   "$TMUX" new-session -d -s "$SESSION" -x 100 -y 30 "$CLAUDE"
   for _ in $(seq 1 60); do
-    "$TMUX" capture-pane -pt "$SESSION" | grep -q 'auto mode\|for shortcuts' && break
+    grep -q 'auto mode\|for shortcuts' < <("$TMUX" capture-pane -pt "$SESSION") && break
     sleep 0.5
   done
   # A freshly opened window is frontmost without anyone having to click, which
@@ -282,7 +282,7 @@ print(i, len(heard))
   # a reason nobody intended, or crashed before trying — so the branch it took
   # is asserted too, from the lines this run appended to the log.
   branch="$(tail -n "+$((mark + 1))" "$LOG" 2>/dev/null)"
-  if [ -n "$want_log" ] && ! printf '%s' "$branch" | grep -qF "$want_log"; then
+  if [ -n "$want_log" ] && ! grep -qF "$want_log" <<<"$branch"; then
     wrongpath=$((wrongpath + 1))
     if [ "$got" = "$want" ]; then state="the text is right"; else state="the text is wrong too"; fi
     printf '  ✗ %s\n      wrong path (%s): expected the log to say %s\n' "$name" "$state" "$want_log"
