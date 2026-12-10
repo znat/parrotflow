@@ -2130,8 +2130,16 @@ or window. It shows while the pointer is near that corner and the window is
 not covered there. It has icons only, and each says what it does on hover. ✕
 hides it until the pointer leaves the corner and comes back. A session gets a
 pill once its window is known: you typed a prompt in it, a relaunch restored
-it, or its glow found it. Sessions in the Claude or Codex app get none. Tabs in one window get
-none either, since their sessions share one place.
+it, or its glow found it. Tabs in one window get none, since their sessions
+share one place.
+
+The Claude app's window gets the pill of the session selected in its sidebar.
+Switch sessions there, and the pill follows within about a second. A terminal
+session under remote control, shown in the app as "Connected", gets this pill
+too, besides the one on its own pane. A cloud session, or a page that is not a
+session (New, Scheduled), gets none. The Codex app gets none. The log says
+`session pills: Claude shows local_261f…: redcrawl at 0,0 1400x900`, or
+`Claude shows epitaxy, no session here`.
 
 - **Pause** pauses this session only. Its answers wait, and the other
   sessions keep talking. A paused session survives a relaunch.

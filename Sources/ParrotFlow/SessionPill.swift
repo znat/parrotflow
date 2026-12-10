@@ -136,9 +136,10 @@ enum SessionPill {
     /// The session whose corner holds the pointer, on a window nothing covers there. `mouse` and the
     /// places are y up; `windows` are on screen, front to back, y down from `top`, with ParrotFlow's own
     /// left out. `pill`: the pill shown now, whose own frame also keeps it. Nil when two sessions share
-    /// the place, as tabs in one window do.
+    /// the place, as tabs in one window do. A session can have two places: its terminal pane and the
+    /// Claude app window that shows it.
     static func hit(_ mouse: CGPoint, places: [SessionPlace], pill: (session: String, frame: CGRect)?,
-                    windows: [SpeakingFrame.Shown], top: CGFloat) -> String? {
+                    windows: [SpeakingFrame.Shown], top: CGFloat) -> SessionPlace? {
         let pointer = CGPoint(x: mouse.x, y: top - mouse.y)
         guard let front = windows.first(where: { $0.bounds.contains(pointer) }) else { return nil }
         let inFront = places.filter { place in
@@ -147,10 +148,10 @@ enum SessionPill {
         }
         if let pill, pill.frame.contains(mouse), let place = inFront.first(where: { $0.session == pill.session }),
            !inFront.contains(where: { $0.session != pill.session && SpeakingFrame.close($0.rect, place.rect) }) {
-            return pill.session
+            return place
         }
         let found = inFront.filter { CGRect(origin: $0.rect.origin, size: corner).intersection($0.rect).contains(mouse) }
-        return found.count == 1 ? found[0].session : nil
+        return found.count == 1 ? found[0] : nil
     }
 }
 
@@ -295,19 +296,22 @@ private struct TopAndRight: Shape {
 final class SessionPills {
     /// Set by the app.
     var candidates: () -> [SessionPlace.Candidate] = { [] }
+    var claudeApp: () -> ClaudeAppPage.Known? = { nil }
     /// The session's state, and whether it holds the focus.
     var state: (String) -> (SessionVoice, holdsFocus: Bool) = { _ in (.idle, false) }
     var act: (String, SessionPill.Action) -> Void = { _, _ in }
     let model = SessionPillModel()
 
     private var known: [SessionPlace] = []
-    private var shown: String?
+    private var shown: SessionPlace?
     /// Closed with ✕: kept away until the pointer leaves its corner.
     private var dismissed: String?
     private var ticks = 0
     private var resolving = false
     private var lastNote: String?
     private let reads = DispatchQueue(label: "session pill places", qos: .userInitiated)
+    /// Used on `reads` only.
+    private let appWindows = ClaudeAppWindows()
     private var timer: Timer?
     private var panel: NSPanel?
     private var size = NSSize.zero
@@ -315,11 +319,11 @@ final class SessionPills {
     func start() {
         guard timer == nil else { return }
         model.onAction = { [weak self] action in
-            guard let self, let session = self.shown else { return }
-            self.act(session, action)
+            guard let self, let place = self.shown else { return }
+            self.act(place.session, action)
         }
         model.onClose = { [weak self] in
-            self?.dismissed = self?.shown
+            self?.dismissed = self?.shown?.session
             self?.show(nil)
         }
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.tick() }
@@ -334,60 +338,74 @@ final class SessionPills {
         if ticks % 10 == 0 { resolvePlaces() }
         ticks += 1
         let mouse = NSEvent.mouseLocation
-        let pill = shown.flatMap { session in panel.map { (session, $0.frame) } }
+        let pill = shown.flatMap { place in panel.map { (place.session, $0.frame) } }
         let near = known.contains { place in
             CGRect(origin: place.rect.origin, size: SessionPill.corner).contains(mouse)
                 || (pill?.0 == place.session && pill?.1.contains(mouse) == true)
         }
-        var hit: String?
+        var hit: SessionPlace?
         if near, let windows = SpeakingFrame.shown(), let top = NSScreen.screens.first?.frame.maxY {
             let clickThrough = Set(NSApp.windows.filter(\.ignoresMouseEvents).map(\.windowNumber))
             hit = SessionPill.hit(mouse, places: known, pill: pill,
                                   windows: SessionPill.blocking(windows, own: ProcessInfo.processInfo.processIdentifier,
                                                                 clickThrough: clickThrough), top: top)
         }
-        if hit != dismissed { dismissed = nil }
-        show(hit == dismissed ? nil : hit)
+        if hit?.session != dismissed { dismissed = nil }
+        show(hit?.session == dismissed ? nil : hit)
     }
 
     /// Once a second, one at a time.
     private func resolvePlaces() {
         guard !resolving, let top = NSScreen.screens.first?.frame.maxY else { return }
         let candidates = self.candidates()
-        guard !candidates.isEmpty else {
+        let app = claudeApp()
+        guard !candidates.isEmpty || app != nil else {
             note([], of: [])
             known = []
             return
         }
         resolving = true
+        let appWindows = self.appWindows
         reads.async { [weak self] in
-            let found = candidates.compactMap { SessionPlace.resolve($0, top: top) }
+            var found = candidates.compactMap { SessionPlace.resolve($0, top: top) }
+            var shows: [String] = []
+            if let app {
+                let entries = ClaudeVoice.sessionFiles(in: app.folders).map(\.entry)
+                    .filter { $0.app != nil && app.live[$0.pid] != nil }
+                if !entries.isEmpty {
+                    let windows = appWindows.read(app.hosts, top: top)
+                    let places = ClaudeAppPage.places(windows, entries: entries, live: app.live)
+                    shows = ClaudeAppPage.describe(windows, places: places, names: app.names)
+                    found += places
+                }
+            }
             DispatchQueue.main.async {
-                self?.note(found, of: candidates)
+                self?.note(found, of: candidates, shows: shows)
                 self?.known = found
                 self?.resolving = false
             }
         }
     }
 
-    private func note(_ found: [SessionPlace], of candidates: [SessionPlace.Candidate]) {
-        let line = candidates.map { candidate in
-            let place = found.first { $0.session == candidate.session }
+    /// `shows`: what each Claude app window shows.
+    private func note(_ found: [SessionPlace], of candidates: [SessionPlace.Candidate], shows: [String] = []) {
+        let line = (candidates.map { candidate in
+            let place = found.first { $0.session == candidate.session && $0.host == candidate.host }
             return candidate.name + (place.map { " at " + SpeakingFrame.describe($0.rect) } ?? " not found")
-        }.joined(separator: "; ")
+        } + shows).joined(separator: "; ")
         guard line != lastNote else { return }
         lastNote = line
         Log.write("session pills: " + (line.isEmpty ? "no session has a place" : line))
     }
 
-    private func show(_ session: String?) {
-        guard let session, let place = known.first(where: { $0.session == session }) else {
+    private func show(_ place: SessionPlace?) {
+        guard let place else {
             shown = nil
             panel?.orderOut(nil)
             return
         }
-        shown = session
-        let (voice, holdsFocus) = state(session)
+        shown = place
+        let (voice, holdsFocus) = state(place.session)
         let items = SessionPill.items(voice, holdsFocus: holdsFocus)
         let panel = self.panel ?? makePanel()
         if items != model.items || size == .zero {

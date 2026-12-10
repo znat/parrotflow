@@ -3030,3 +3030,109 @@ session_file:
   - name: a file with no session id is not found
     json: '{"pid": 5000, "cwd": "/Users/me/x", "kind": "interactive"}'
     want: none
+  - name: a session the Claude app started names its id in the app
+    json: '{"pid": 64182, "sessionId": "142048fb-b9d7-4a06-8d76-9d6387e1eff9", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}'
+    want: 142048fb-b9d7-4a06-8d76-9d6387e1eff9 64182 -Users-me-redcrawl app local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae
+  - name: a terminal session under remote control names its bridge id
+    json: '{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}'
+    want: bfcc3b5c-f725-419a-9c96-680d2ff954c0 45123 -Users-me-redcrawl app session_0155nXCRn7mzGkECWfNWwsmv
+claude_app_url:
+  - name: a session the app started ends in its local id
+    url: https://claude.ai/epitaxy/local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae
+    want: local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae
+  - name: an open artifact adds a query that is dropped
+    url: https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv?artifact=ef6bdfe9-d5d6-4374-b4eb-c8dace59f144
+    want: session_0155nXCRn7mzGkECWfNWwsmv
+  - name: a trailing slash keeps the same id
+    url: https://claude.ai/epitaxy/local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae/
+    want: local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae
+  - name: the route name is not matched, only the last segment
+    url: https://claude.ai/code/local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae
+    want: local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae
+  - name: the bare site has no id at all
+    url: https://claude.ai/
+    want: none
+  - name: an empty URL has no id at all
+    url: ""
+    want: none
+claude_app_pill:
+  - name: the window shows the first desktop session only
+    files: ['{"pid": 64182, "sessionId": "142048fb-b9d7-4a06-8d76-9d6387e1eff9", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}', '{"pid": 64190, "sessionId": "64b27813-08f7-4ce6-b0d0-9ae856ad6487", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_9b0e2c55-1f3a-4d7e-8c21-5a6b7c8d9e0f"}', '{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["64182 desk-one", "64190 desk-two", "45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae', rect: [0, 0, 1400, 900]}]
+    want: desk-one at 0,0 1400x900
+  - name: switching sessions in the sidebar moves the place
+    files: ['{"pid": 64182, "sessionId": "142048fb-b9d7-4a06-8d76-9d6387e1eff9", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}', '{"pid": 64190, "sessionId": "64b27813-08f7-4ce6-b0d0-9ae856ad6487", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_9b0e2c55-1f3a-4d7e-8c21-5a6b7c8d9e0f"}', '{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["64182 desk-one", "64190 desk-two", "45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/local_9b0e2c55-1f3a-4d7e-8c21-5a6b7c8d9e0f', rect: [0, 0, 1400, 900]}]
+    want: desk-two at 0,0 1400x900
+  - name: a bridged terminal session shown in the app gets the window
+    files: ['{"pid": 64182, "sessionId": "142048fb-b9d7-4a06-8d76-9d6387e1eff9", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}', '{"pid": 64190, "sessionId": "64b27813-08f7-4ce6-b0d0-9ae856ad6487", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_9b0e2c55-1f3a-4d7e-8c21-5a6b7c8d9e0f"}', '{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["64182 desk-one", "64190 desk-two", "45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv?artifact=ef6bdfe9-d5d6-4374-b4eb-c8dace59f144', rect: [0, 0, 1400, 900]}]
+    want: bridged at 0,0 1400x900
+  - name: a cloud session with no local process gets no place
+    files: ['{"pid": 64182, "sessionId": "142048fb-b9d7-4a06-8d76-9d6387e1eff9", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}', '{"pid": 64190, "sessionId": "64b27813-08f7-4ce6-b0d0-9ae856ad6487", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_9b0e2c55-1f3a-4d7e-8c21-5a6b7c8d9e0f"}']
+    live: ["64182 desk-one", "64190 desk-two"]
+    windows: [{url: "https://claude.ai/epitaxy/session_01ABCdefGHIjklMNOpqrSTUv", rect: [0, 0, 1400, 900]}]
+    want: none
+  - name: the new session page gets no place
+    files: ['{"pid": 64182, "sessionId": "142048fb-b9d7-4a06-8d76-9d6387e1eff9", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}', '{"pid": 64190, "sessionId": "64b27813-08f7-4ce6-b0d0-9ae856ad6487", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_9b0e2c55-1f3a-4d7e-8c21-5a6b7c8d9e0f"}']
+    live: ["64182 desk-one", "64190 desk-two"]
+    windows: [{url: "https://claude.ai/epitaxy", rect: [0, 0, 1400, 900]}]
+    want: none
+  - name: a window still loading its page gets no place
+    files: ['{"pid": 64182, "sessionId": "142048fb-b9d7-4a06-8d76-9d6387e1eff9", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}']
+    live: ["64182 desk-one"]
+    windows: [{rect: [0, 0, 1400, 900]}]
+    want: none
+  - name: a session file whose process is gone gets no place
+    files: ['{"pid": 64182, "sessionId": "142048fb-b9d7-4a06-8d76-9d6387e1eff9", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}']
+    live: ["64190 desk-two"]
+    windows: [{url: 'https://claude.ai/epitaxy/local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae', rect: [0, 0, 1400, 900]}]
+    want: none
+  - name: a stale file loses to the live one with the same bridge id
+    files: ['{"pid": 51000, "sessionId": "43675095-ee96-4dfe-8260-237ae67f7828", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}', '{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv?artifact=ef6bdfe9-d5d6-4374-b4eb-c8dace59f144', rect: [0, 0, 1400, 900]}]
+    want: bridged at 0,0 1400x900
+  - name: the session is found by its process after a clear
+    files: ['{"pid": 64182, "sessionId": "142048fb-b9d7-4a06-8d76-9d6387e1eff9", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}']
+    live: ["64182 after-clear"]
+    windows: [{url: 'https://claude.ai/epitaxy/local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae', rect: [0, 0, 1400, 900]}]
+    want: after-clear at 0,0 1400x900
+  - name: two app windows each show their own session
+    files: ['{"pid": 64182, "sessionId": "142048fb-b9d7-4a06-8d76-9d6387e1eff9", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}', '{"pid": 64190, "sessionId": "64b27813-08f7-4ce6-b0d0-9ae856ad6487", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_9b0e2c55-1f3a-4d7e-8c21-5a6b7c8d9e0f"}']
+    live: ["64182 desk-one", "64190 desk-two"]
+    windows: [{url: 'https://claude.ai/epitaxy/local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae', rect: [0, 0, 1400, 900]}, {url: 'https://claude.ai/epitaxy/local_9b0e2c55-1f3a-4d7e-8c21-5a6b7c8d9e0f', rect: [1500, 0, 900, 700]}]
+    want: desk-one at 0,0 1400x900; desk-two at 1500,0 900x700
+  - name: the pointer in the app's corner shows the selected session's pill
+    files: ['{"pid": 64182, "sessionId": "142048fb-b9d7-4a06-8d76-9d6387e1eff9", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}', '{"pid": 64190, "sessionId": "64b27813-08f7-4ce6-b0d0-9ae856ad6487", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_9b0e2c55-1f3a-4d7e-8c21-5a6b7c8d9e0f"}', '{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["64182 desk-one", "64190 desk-two", "45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/local_9b0e2c55-1f3a-4d7e-8c21-5a6b7c8d9e0f', rect: [0, 0, 1400, 900]}]
+    mouse: [50, 30]
+    screen: [{pid: 9, bounds: [0, 100, 1400, 900]}]
+    want: desk-two at 0,0 1400x900
+  - name: the pointer in the app's corner shows the bridged pill there
+    files: ['{"pid": 64182, "sessionId": "142048fb-b9d7-4a06-8d76-9d6387e1eff9", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}', '{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["64182 desk-one", "45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv?artifact=ef6bdfe9-d5d6-4374-b4eb-c8dace59f144', rect: [0, 0, 1400, 900]}]
+    places: [{session: bridged, host: 1, rect: [1500, 0, 800, 600]}]
+    mouse: [50, 30]
+    screen: [{pid: 9, bounds: [0, 100, 1400, 900]}, {pid: 1, bounds: [1500, 400, 800, 600]}]
+    want: bridged at 0,0 1400x900
+  - name: the bridged session's terminal corner keeps its own pill
+    files: ['{"pid": 64182, "sessionId": "142048fb-b9d7-4a06-8d76-9d6387e1eff9", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}', '{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["64182 desk-one", "45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv?artifact=ef6bdfe9-d5d6-4374-b4eb-c8dace59f144', rect: [0, 0, 1400, 900]}]
+    places: [{session: bridged, host: 1, rect: [1500, 0, 800, 600]}]
+    mouse: [1550, 30]
+    screen: [{pid: 9, bounds: [0, 100, 1400, 900]}, {pid: 1, bounds: [1500, 400, 800, 600]}]
+    want: bridged at 1500,0 800x600
+  - name: a new session page in front shows no pill at all
+    files: ['{"pid": 64182, "sessionId": "142048fb-b9d7-4a06-8d76-9d6387e1eff9", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}', '{"pid": 64190, "sessionId": "64b27813-08f7-4ce6-b0d0-9ae856ad6487", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_9b0e2c55-1f3a-4d7e-8c21-5a6b7c8d9e0f"}']
+    live: ["64182 desk-one", "64190 desk-two"]
+    windows: [{url: "https://claude.ai/epitaxy", rect: [0, 0, 1400, 900]}]
+    mouse: [50, 30]
+    screen: [{pid: 9, bounds: [0, 100, 1400, 900]}]
+    want: none

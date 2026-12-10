@@ -429,7 +429,7 @@ final class SpeakingFrame {
 
     /// These calls run on the main thread. A timeout set on an element covers
     /// only that element, and the default lets a hung host hold the thread for seconds.
-    private static func value(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
+    static func value(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
         AXUIElementSetMessagingTimeout(element, 0.5)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }

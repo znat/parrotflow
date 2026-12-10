@@ -612,6 +612,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pill.model.onResumeVoice = { [weak self] in self?.claudeVoice.resume() }
         pill.model.onNotNowVoice = { [weak self] in self?.claudeVoice.notNow() }
         sessionPills.candidates = { [weak self] in self?.claudeVoice.sessionPlaces() ?? [] }
+        sessionPills.claudeApp = { [weak self] in self?.claudeVoice.claudeApp() }
         sessionPills.state = { [weak self] session in
             guard let voice = self?.claudeVoice else { return (.idle, false) }
             return (voice.state(of: session), voice.focusedSession == session)

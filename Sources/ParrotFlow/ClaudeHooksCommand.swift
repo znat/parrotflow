@@ -411,9 +411,23 @@ enum ClaudeHooksCommand {
         /// Which session a focused pane's title names. `want`: a session, or "none".
         struct SessionTitle: Decodable { var name: String; var shown: String?; var titles: [String: String]; var want: String }
         var sessionTitle: [SessionTitle] = []
-        /// A Claude Code `sessions/<pid>.json`. `want`: "<id> <pid> <transcript folder>", or "none".
+        /// A Claude Code `sessions/<pid>.json`. `want`: "<id> <pid> <transcript folder>", then "app <id>"
+        /// when the Claude app shows it, or "none".
         struct SessionFile: Decodable { var name: String; var json: String; var want: String }
         var sessionFile: [SessionFile] = []
+        /// The id a Claude app window's URL ends in. `want`: an id, or "none".
+        struct AppURL: Decodable { var name: String; var url: String; var want: String }
+        var claudeAppURL: [AppURL] = []
+        /// The Claude app's windows, at pid 9. `files`: session files. `live`: "<pid> <session>" for each
+        /// session that runs. With `mouse`, the place whose pill shows among these and the terminal
+        /// `places`, on `screen`, front to back. `want`: "<session> at <rect>; …", or "none".
+        struct AppPill: Decodable {
+            struct Window: Decodable { var url: String?; var rect: [Double] }
+            var name: String; var files: [String]; var live: [String]; var windows: [Window]
+            var places: [PillHit.Place]?; var mouse: [Double]?; var screen: [PillHit.Window]?; var top: Double?
+            var want: String
+        }
+        var claudeAppPill: [AppPill] = []
         /// Rects are [x, y, width, height] in screen points, y up. `want`: the capsule's origin, "x,y".
         struct Dock: Decodable { var name: String; var window: [Double]; var capsule: [Double]; var screen: [Double]; var want: String }
         var pillDock: [Dock] = []
@@ -472,6 +486,7 @@ enum ClaudeHooksCommand {
             case sessionVoice = "session_voice"
             case sessionPillItems = "session_pill", sessionPillHit = "session_pill_hit"
             case paneStep = "pane_step", sessionTitle = "session_title", sessionFile = "session_file"
+            case claudeAppURL = "claude_app_url", claudeAppPill = "claude_app_pill"
             case answers = "answers_menu"
             case pauseUntil = "pause_until"
             case pauseRestored = "pause_restored"
@@ -516,6 +531,8 @@ enum ClaudeHooksCommand {
             paneStep = try c.decodeIfPresent([PaneStep].self, forKey: .paneStep) ?? []
             sessionTitle = try c.decodeIfPresent([SessionTitle].self, forKey: .sessionTitle) ?? []
             sessionFile = try c.decodeIfPresent([SessionFile].self, forKey: .sessionFile) ?? []
+            claudeAppURL = try c.decodeIfPresent([AppURL].self, forKey: .claudeAppURL) ?? []
+            claudeAppPill = try c.decodeIfPresent([AppPill].self, forKey: .claudeAppPill) ?? []
             pillDock = try c.decodeIfPresent([Dock].self, forKey: .pillDock) ?? []
             answers = try c.decodeIfPresent([Answers].self, forKey: .answers) ?? []
             pauseUntil = try c.decodeIfPresent([Pause].self, forKey: .pauseUntil) ?? []
@@ -667,21 +684,46 @@ enum ClaudeHooksCommand {
         return "\(Int(origin.x)),\(Int(origin.y))"
     }
 
+    private static func rect(_ v: [Double]) -> CGRect {
+        v.count == 4 ? CGRect(x: v[0], y: v[1], width: v[2], height: v[3]) : .zero
+    }
+
+    private static func shown(_ windows: [Cases.PillHit.Window], own: Int32?) -> [SpeakingFrame.Shown] {
+        SessionPill.blocking(
+            windows.enumerated().map { SpeakingFrame.Shown(id: $0.offset, pid: $0.element.pid, bounds: rect($0.element.bounds)) },
+            own: own ?? -1, clickThrough: Set(windows.indices.filter { windows[$0].clickThrough == true }))
+    }
+
+    private static func hit(_ mouse: [Double], places: [SessionPlace], pill: Cases.PillHit.Shown?,
+                            windows: [Cases.PillHit.Window], own: Int32? = nil, top: Double) -> SessionPlace? {
+        SessionPill.hit(
+            CGPoint(x: mouse.first ?? 0, y: mouse.last ?? 0), places: places,
+            pill: pill.map { ($0.session, rect($0.frame)) }, windows: shown(windows, own: own), top: top)
+    }
+
+    private static func places(_ places: [Cases.PillHit.Place]) -> [SessionPlace] {
+        places.map { SessionPlace(session: $0.session, host: $0.host, rect: rect($0.rect), window: rect($0.window ?? $0.rect)) }
+    }
+
     static func pillHit(_ item: Cases.PillHit) -> String {
-        func rect(_ v: [Double]) -> CGRect { v.count == 4 ? CGRect(x: v[0], y: v[1], width: v[2], height: v[3]) : .zero }
-        let hit = SessionPill.hit(
-            CGPoint(x: item.mouse.first ?? 0, y: item.mouse.last ?? 0),
-            places: item.places.map {
-                SessionPlace(session: $0.session, host: $0.host, rect: rect($0.rect), window: rect($0.window ?? $0.rect))
-            },
-            pill: item.pill.map { ($0.session, rect($0.frame)) },
-            windows: SessionPill.blocking(
-                item.windows.enumerated().map { SpeakingFrame.Shown(id: $0.offset, pid: $0.element.pid,
-                                                                    bounds: rect($0.element.bounds)) },
-                own: item.own ?? -1,
-                clickThrough: Set(item.windows.indices.filter { item.windows[$0].clickThrough == true })),
-            top: item.top)
-        return hit ?? "none"
+        hit(item.mouse, places: places(item.places), pill: item.pill, windows: item.windows, own: item.own,
+            top: item.top)?.session
+            ?? "none"
+    }
+
+    static func appPill(_ item: Cases.AppPill) -> String {
+        let live = Dictionary(item.live.compactMap { line -> (pid_t, String)? in
+            let parts = line.split(separator: " ")
+            guard parts.count == 2, let pid = pid_t(parts[0]) else { return nil }
+            return (pid, String(parts[1]))
+        }) { $1 }
+        let found = ClaudeAppPage.places(
+            item.windows.map { ClaudeAppPage.Window(host: 9, rect: rect($0.rect), url: $0.url) },
+            entries: item.files.compactMap { ClaudeVoice.idleSession(Data($0.utf8)) }, live: live)
+        func line(_ place: SessionPlace) -> String { place.session + " at " + SpeakingFrame.describe(place.rect) }
+        guard let mouse = item.mouse else { return found.isEmpty ? "none" : found.map(line).joined(separator: "; ") }
+        return hit(mouse, places: places(item.places ?? []) + found, pill: nil, windows: item.screen ?? [],
+                   top: item.top ?? 1000).map(line) ?? "none"
     }
 
     static func paneStep(_ item: Cases.PaneStep) -> String {
@@ -701,7 +743,7 @@ enum ClaudeHooksCommand {
 
     static func sessionFile(_ item: Cases.SessionFile) -> String {
         guard let idle = ClaudeVoice.idleSession(Data(item.json.utf8)) else { return "none" }
-        return "\(idle.id) \(idle.pid) \(ClaudeVoice.projectFolder(idle.cwd))"
+        return "\(idle.id) \(idle.pid) \(ClaudeVoice.projectFolder(idle.cwd))" + (idle.app.map { " app " + $0 } ?? "")
     }
 
     /// "Answers · 1 waiting > b · just now · Two. [Play now] | --- | a · 2 min ago · One. [Play again]".
@@ -856,6 +898,10 @@ enum ClaudeHooksCommand {
             check(item.name, got: ClaudeVoice.titled(item.shown, titles: item.titles) ?? "none", want: item.want)
         }
         for item in cases.sessionFile { check(item.name, got: sessionFile(item), want: item.want) }
+        for item in cases.claudeAppURL {
+            check(item.name, got: ClaudeAppPage.id(url: item.url) ?? "none", want: item.want)
+        }
+        for item in cases.claudeAppPill { check(item.name, got: appPill(item), want: item.want) }
         for item in cases.pillDock { check(item.name, got: dock(item), want: item.want) }
         for item in cases.pauseUntil { check(item.name, got: pause(item, .until), want: item.want) }
         for item in cases.pauseRestored { check(item.name, got: pause(item, .restored), want: item.want) }

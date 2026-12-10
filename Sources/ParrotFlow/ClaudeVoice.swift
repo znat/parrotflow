@@ -626,7 +626,7 @@ final class ClaudeVoice {
 
     /// Terminal sessions whose agent still runs, with a pane or window known: pinned by a prompt or by
     /// its title, restored after a relaunch, or found for the glow. Never guessed here: a kept guess
-    /// changes `watching`.
+    /// changes `watching`. The Claude app's windows are read apart, by what each one shows.
     func sessionPlaces() -> [SessionPlace.Candidate] {
         guard settings.enabled else { return [] }
         findIdleSessions()
@@ -658,37 +658,46 @@ final class ClaudeVoice {
         guard Date().timeIntervalSince(lookedForIdle) >= 5, let folders = settings.folders(of: .claude) else { return }
         lookedForIdle = Date()
         let known = Set(sessions.values.compactMap(\.pid))
-        for folder in folders {
-            let files = (try? FileManager.default.contentsOfDirectory(
-                at: folder.appendingPathComponent("sessions"), includingPropertiesForKeys: nil)) ?? []
-            for file in files where file.pathExtension == "json" {
-                guard let pid = pid_t(file.deletingPathExtension().lastPathComponent), !known.contains(pid),
-                      SavedPin.running(pid), let data = try? Data(contentsOf: file),
-                      let idle = Self.idleSession(data), idle.pid == pid else { continue }
-                let id = Self.key(.claude, idle.id)
-                guard sessions[id] == nil else { continue }
-                let name = folder.lastPathComponent
-                var session = Session(agent: .claude, project: (idle.cwd as NSString).lastPathComponent,
-                                      account: name.hasPrefix(".claude-") ? String(name.dropFirst(".claude-".count)) : nil,
-                                      seen: .distantPast)
-                session.pid = pid
-                let transcript = folder.appendingPathComponent("projects")
-                    .appendingPathComponent(Self.projectFolder(idle.cwd))
-                    .appendingPathComponent(idle.id + ".jsonl")
-                // Kept even before the file exists: no hook will name it.
-                session.transcript = transcript
-                session.idle = true
-                sessions[id] = session
-                Log.write("claude voice: found \(session.project) (claude pid \(pid)), idle since launch")
-                if pausesToRestore.remove(id) != nil {
-                    queue.pause(session: id)
-                    Log.write("claude voice: restored the pause of \(session.project)")
-                }
+        for (folder, idle) in Self.sessionFiles(in: folders, skip: known) {
+            let id = Self.key(.claude, idle.id)
+            guard sessions[id] == nil else { continue }
+            let name = folder.lastPathComponent
+            var session = Session(agent: .claude, project: (idle.cwd as NSString).lastPathComponent,
+                                  account: name.hasPrefix(".claude-") ? String(name.dropFirst(".claude-".count)) : nil,
+                                  seen: .distantPast)
+            session.pid = idle.pid
+            let transcript = folder.appendingPathComponent("projects")
+                .appendingPathComponent(Self.projectFolder(idle.cwd))
+                .appendingPathComponent(idle.id + ".jsonl")
+            // Kept even before the file exists: no hook will name it.
+            session.transcript = transcript
+            session.idle = true
+            sessions[id] = session
+            Log.write("claude voice: found \(session.project) (claude pid \(idle.pid)), idle since launch")
+            if pausesToRestore.remove(id) != nil {
+                queue.pause(session: id)
+                Log.write("claude voice: restored the pause of \(session.project)")
             }
         }
     }
 
-    struct IdleSession: Equatable { var id: String; var pid: pid_t; var cwd: String }
+    /// The session files of running Claude Code processes, but those in `skip`. Any thread.
+    static func sessionFiles(in folders: [URL], skip: Set<pid_t> = []) -> [(folder: URL, entry: IdleSession)] {
+        folders.flatMap { folder in
+            let files = (try? FileManager.default.contentsOfDirectory(
+                at: folder.appendingPathComponent("sessions"), includingPropertiesForKeys: nil)) ?? []
+            return files.compactMap { file -> (URL, IdleSession)? in
+                guard file.pathExtension == "json", let pid = pid_t(file.deletingPathExtension().lastPathComponent),
+                      !skip.contains(pid), SavedPin.running(pid), let data = try? Data(contentsOf: file),
+                      let entry = idleSession(data), entry.pid == pid else { return nil }
+                return (folder, entry)
+            }
+        }
+    }
+
+    /// `app`: the session's id in the Claude app's URL. `hostSessionId` when the app started it,
+    /// `bridgeSessionId` for a terminal session under remote control.
+    struct IdleSession: Equatable { var id: String; var pid: pid_t; var cwd: String; var app: String? }
 
     static func idleSession(_ data: Data) -> IdleSession? {
         guard let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -696,7 +705,26 @@ final class ClaudeVoice {
               let id = entry["sessionId"] as? String, UUID(uuidString: id) != nil,
               let pid = (entry["pid"] as? NSNumber)?.int32Value, pid > 0,
               let cwd = (entry["cwd"] as? String)?.nilIfEmpty else { return nil }
-        return IdleSession(id: id, pid: pid, cwd: cwd)
+        let app = (entry["hostSessionId"] as? String)?.nilIfEmpty ?? (entry["bridgeSessionId"] as? String)?.nilIfEmpty
+        return IdleSession(id: id, pid: pid, cwd: cwd, app: app)
+    }
+
+    /// For the pills on the Claude app's windows: its processes, and each running Claude session by its
+    /// agent's pid. The URL's id leads to a session file, and its pid to the session: a file can still
+    /// name the id its process had before a /clear. Nil while neither runs.
+    func claudeApp() -> ClaudeAppPage.Known? {
+        guard settings.enabled, let folders = settings.folders(of: .claude), let bundle = CodingAgent.claude.desktopApp
+        else { return nil }
+        let hosts = NSRunningApplication.runningApplications(withBundleIdentifier: bundle).map(\.processIdentifier)
+        var live: [pid_t: (session: String, seen: Date)] = [:]
+        for (id, session) in sessions where session.agent == .claude {
+            guard let pid = session.pid, SavedPin.running(pid), (live[pid]?.seen ?? .distantPast) <= session.seen
+            else { continue }
+            live[pid] = (id, session.seen)
+        }
+        guard !hosts.isEmpty, !live.isEmpty else { return nil }
+        return ClaudeAppPage.Known(hosts: hosts, folders: folders, live: live.mapValues(\.session),
+                                   names: Dictionary(uniqueKeysWithValues: live.values.map { ($0.session, project(of: $0.session)) }))
     }
 
     /// Claude Code's folder for a project's transcripts: the path with each other character as "-".
