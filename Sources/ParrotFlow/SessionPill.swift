@@ -16,19 +16,15 @@ struct SessionPlace: Equatable {
     }
 
     /// Off the main thread: these reads can wait 0.5 s each on a busy host. A window is where it is now.
-    /// A kept pane element can report the focused pane instead, so a pane is where it was pinned, while a
-    /// pane is still there.
+    /// A kept pane element can report the focused pane instead, so a pane stays where it was pinned while a
+    /// pane is still there. Else it moved, with its window or a split: where it is now, as the glow does.
     static func resolve(_ candidate: Candidate, top: CGFloat) -> SessionPlace? {
         let place = { (rect: CGRect) in SessionPlace(session: candidate.session, host: candidate.host, rect: rect) }
-        if SpeakingFrame.isWindow(candidate.element) {
-            return SpeakingFrame.frame(of: candidate.element, top: top).map(place)
-        }
-        guard let pinned = candidate.pinned else { return nil }
-        if let now = SpeakingFrame.frame(of: candidate.element, top: top), SpeakingFrame.close(now, pinned) {
-            return place(pinned)
-        }
+        let now = SpeakingFrame.frame(of: candidate.element, top: top)
+        guard !SpeakingFrame.isWindow(candidate.element), let pinned = candidate.pinned else { return now.map(place) }
+        if let now, SpeakingFrame.close(now, pinned) { return place(pinned) }
         let still = SpeakingFrame.element(at: pinned, host: candidate.host, top: top, deadline: Date() + 0.5)
-        return still == nil ? nil : place(pinned)
+        return still == nil ? now.map(place) : place(pinned)
     }
 }
 
