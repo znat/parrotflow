@@ -1669,12 +1669,12 @@ queue:
     want: "playing b:B one. 1 of 1 | waiting a:A one. | paused a"
   - name: pausing the session speaking puts its answer back at its sentence; another plays
     steps:
-      - {op: add, session: a, text: "One. Two.", answer: true}
+      - {op: add, session: a, text: "The first one. The second one.", answer: true}
       - {op: add, session: b, text: "B one.", answer: true}
       - {op: next}
       - {op: pause_session, session: a, at: 1}
       - {op: next}
-    want: "playing b:B one. 1 of 1 | waiting a:Two. | paused a"
+    want: "playing b:B one. 1 of 1 | waiting a:The second one. | paused a"
   - name: a paused session's question still plays
     steps:
       - {op: pause_session, session: a}
@@ -1706,13 +1706,13 @@ queue:
     steps:
       - {op: catch_up}
       - {op: pause_session, session: a}
-      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: a, text: "A one done.", draft: true}
       - {op: add, session: b, text: "B one.", answer: true}
-      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: add, session: a, text: "A two done.", draft: true}
       - {op: next}
       - {op: finish}
       - {op: resume_session, session: a}
-    want: "waiting a:A one. draft ×2 | heard b:B one."
+    want: "waiting a:A one done. draft ×2 | heard b:B one."
   - name: the resumed session's catch-up plays once written
     steps:
       - {op: catch_up}
@@ -1777,10 +1777,10 @@ queue:
     want: "playing c:C asks for an OK. 2 of 2 | waiting a:A one. | focus b | heard b:B one."
   - name: a focus elsewhere stops the answer playing at its sentence
     steps:
-      - {op: add, session: a, text: "One. Two.", answer: true}
+      - {op: add, session: a, text: "The first one. The second one.", answer: true}
       - {op: next}
       - {op: focus, session: b, at: 1}
-    want: "waiting a:Two. | focus b"
+    want: "waiting a:The second one. | focus b"
   - name: during a focus, only the focused session's progress is said
     steps:
       - {op: focus, session: a}
@@ -1796,12 +1796,12 @@ queue:
     steps:
       - {op: catch_up}
       - {op: focus, session: a}
-      - {op: add, session: b, text: "B one.", draft: true}
-      - {op: add, session: b, text: "B two.", draft: true}
+      - {op: add, session: b, text: "B one done.", draft: true}
+      - {op: add, session: b, text: "B two done.", draft: true}
       - {op: focus, session: b}
       - {op: add, session: a, text: "A one.", answer: true}
       - {op: next}
-    want: "waiting b:B one. draft ×2, a:A one. | focus b"
+    want: "waiting b:B one done. draft ×2, a:A one. | focus b"
   - name: resuming a session held by another's focus keeps it held
     steps:
       - {op: focus, session: b}
@@ -1833,20 +1833,20 @@ queue:
   - name: pausing a session held by a focus takes back its Play now
     steps:
       - {op: focus, session: b}
-      - {op: add, session: a, text: "One. Two.", answer: true}
+      - {op: add, session: a, text: "The first one. The second one.", answer: true}
       - {op: ask, id: 1}
       - {op: next}
       - {op: pause_session, session: a, at: 1}
-    want: "waiting a:Two. | paused a | focus b"
+    want: "waiting a:The second one. | paused a | focus b"
   - name: "end of focus: the held sessions catch up one at a time, oldest first, raised"
     steps:
       - {op: catch_up}
       - {op: focus, session: a}
       - {op: add, session: b, text: "B one.", draft: true}
-      - {op: add, session: c, text: "C one.", draft: true}
-      - {op: add, session: c, text: "C two.", draft: true}
+      - {op: add, session: c, text: "C one done.", draft: true}
+      - {op: add, session: c, text: "C two done.", draft: true}
       - {op: end_focus}
-    want: "waiting b:B one. draft, c:C one. draft ×2 | step b 1 of 2 · raise"
+    want: "waiting b:B one. draft, c:C one done. draft ×2 | step b 1 of 2 · raise"
   - name: "end of focus: the focused session's answer plays on, and the first step waits for it"
     steps:
       - {op: catch_up}
