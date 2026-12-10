@@ -568,7 +568,7 @@ final class SpeakingFrame {
         role(of: element) == kAXWindowRole ? element : Self.element(element, kAXWindowAttribute)
     }
 
-    private static func title(of window: AXUIElement) -> String? {
+    static func title(of window: AXUIElement) -> String? {
         value(window, kAXTitleAttribute) as? String
     }
 

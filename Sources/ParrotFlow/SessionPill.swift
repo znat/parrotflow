@@ -14,24 +14,38 @@ struct SessionPlace: Equatable {
         var host: pid_t
         var element: AXUIElement
         var pinned: CGRect?
+        var name = ""
     }
 
-    /// Off the main thread: these reads can wait 0.5 s each on a busy host. A window is where it is now.
-    /// A kept pane element can report the focused pane instead, so a pane stays where it was pinned while a
-    /// pane is still there. Else it moved, with its window or a split: where it is now, as the glow does.
+    /// What to do with a kept element: use a rect, or look for the pane still at the pin first.
+    enum Step: Equatable { case use(CGRect), look(at: CGRect, orElse: CGRect?), none }
+
+    /// A window is where it is now. A kept pane element can report the focused pane instead, or none
+    /// once Ghostty rebuilt it, so a pane stays where it was pinned while a pane is still there. Else it
+    /// moved, with its window or a split: where it is now, as the glow does.
+    static func step(isWindow: Bool, now: CGRect?, pinned: CGRect?) -> Step {
+        guard !isWindow, let pinned else { return now.map(Step.use) ?? .none }
+        if let now, SpeakingFrame.close(now, pinned) { return .use(pinned) }
+        return .look(at: pinned, orElse: now)
+    }
+
+    /// Off the main thread: these reads can wait 0.5 s each on a busy host.
     static func resolve(_ candidate: Candidate, top: CGFloat) -> SessionPlace? {
         func place(_ element: AXUIElement, _ rect: CGRect) -> SessionPlace? {
             SpeakingFrame.window(of: element).flatMap { SpeakingFrame.frame(of: $0, top: top) }.map {
                 SessionPlace(session: candidate.session, host: candidate.host, rect: rect, window: $0)
             }
         }
-        guard let now = SpeakingFrame.frame(of: candidate.element, top: top) else { return nil }
-        guard !SpeakingFrame.isWindow(candidate.element), let pinned = candidate.pinned,
-              !SpeakingFrame.close(now, pinned) else { return place(candidate.element, candidate.pinned ?? now) }
-        if let still = SpeakingFrame.element(at: pinned, host: candidate.host, top: top, deadline: Date() + 0.5) {
-            return place(still, pinned)
+        let now = SpeakingFrame.frame(of: candidate.element, top: top)
+        switch step(isWindow: SpeakingFrame.isWindow(candidate.element), now: now, pinned: candidate.pinned) {
+        case .none: return nil
+        case .use(let rect): return place(candidate.element, rect)
+        case .look(let pinned, let now):
+            if let still = SpeakingFrame.element(at: pinned, host: candidate.host, top: top, deadline: Date() + 0.5) {
+                return place(still, pinned)
+            }
+            return now.flatMap { place(candidate.element, $0) }
         }
-        return place(candidate.element, now)
     }
 }
 
@@ -277,6 +291,7 @@ final class SessionPills {
     private var dismissed: String?
     private var ticks = 0
     private var resolving = false
+    private var lastNote: String?
     private let reads = DispatchQueue(label: "session pill places", qos: .userInitiated)
     private var timer: Timer?
     private var panel: NSPanel?
@@ -323,15 +338,30 @@ final class SessionPills {
     private func resolvePlaces() {
         guard !resolving, let top = NSScreen.screens.first?.frame.maxY else { return }
         let candidates = self.candidates()
-        guard !candidates.isEmpty else { known = []; return }
+        guard !candidates.isEmpty else {
+            note([], of: [])
+            known = []
+            return
+        }
         resolving = true
         reads.async { [weak self] in
             let found = candidates.compactMap { SessionPlace.resolve($0, top: top) }
             DispatchQueue.main.async {
+                self?.note(found, of: candidates)
                 self?.known = found
                 self?.resolving = false
             }
         }
+    }
+
+    private func note(_ found: [SessionPlace], of candidates: [SessionPlace.Candidate]) {
+        let line = candidates.map { candidate in
+            let place = found.first { $0.session == candidate.session }
+            return candidate.name + (place.map { " at " + SpeakingFrame.describe($0.rect) } ?? " not found")
+        }.joined(separator: "; ")
+        guard line != lastNote else { return }
+        lastNote = line
+        Log.write("session pills: " + (line.isEmpty ? "no session has a place" : line))
     }
 
     private func show(_ session: String?) {

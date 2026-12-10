@@ -120,6 +120,12 @@ final class ClaudeVoice {
     private var focusSince: Date?
     /// The focused session whose window breathes.
     private var breathing: String?
+    private var lastUnplaced: String?
+    private var lookedForIdle = Date.distantPast
+    private var readingTitles = false
+    /// Per terminal: the focused title and the sessions to place, when the transcripts were last read.
+    private var titlesSeen: [pid_t: String] = [:]
+    private let titleReads = DispatchQueue(label: "parrotflow.session-titles", qos: .utility)
     /// The last pause or call, as long as it lasted. Nil when its start is not known.
     private var away: TimeInterval?
     /// Drafts being written.
@@ -206,6 +212,8 @@ final class ClaudeVoice {
         var rect: CGRect?
         /// The language of the latest request that was long enough to tell.
         var language: String?
+        /// Found in Claude Code's session files, no hook seen since launch.
+        var idle = false
         /// A few words about the task, from the latest rewrite.
         var label: String?
         /// Behind Codex's shared app server, the window is found by its title.
@@ -610,16 +618,134 @@ final class ClaudeVoice {
         SessionVoice.of(queue, session: session, name: project(of:))
     }
 
-    /// Terminal sessions whose agent still runs, with a pane or window known: pinned by a prompt,
-    /// restored after a relaunch, or found for the glow. Never guessed here: a kept guess changes `watching`.
+    /// Terminal sessions whose agent still runs, with a pane or window known: pinned by a prompt or by
+    /// its title, restored after a relaunch, or found for the glow. Never guessed here: a kept guess
+    /// changes `watching`.
     func sessionPlaces() -> [SessionPlace.Candidate] {
         guard settings.enabled else { return [] }
-        return sessions.keys.sorted().compactMap { id in
+        findIdleSessions()
+        var unplaced: [String] = []
+        let found: [SessionPlace.Candidate] = sessions.keys.sorted().compactMap { id in
             guard let pid = sessions[id]?.pid, SavedPin.running(pid), let host = host(of: id),
                   let bundle = NSRunningApplication(processIdentifier: host)?.bundleIdentifier,
-                  Self.terminalHosts.contains(bundle),
-                  let element = sessions[id]?.window ?? restorePin(id, host: host) else { return nil }
-            return SessionPlace.Candidate(session: id, host: host, element: element, pinned: sessions[id]?.rect)
+                  Self.terminalHosts.contains(bundle) else { return nil }
+            guard let element = sessions[id]?.window ?? restorePin(id, host: host) else {
+                unplaced.append(id)
+                return nil
+            }
+            return SessionPlace.Candidate(session: id, host: host, element: element, pinned: sessions[id]?.rect,
+                                          name: project(of: id))
+        }
+        let line = unplaced.map(project(of:)).joined(separator: ", ")
+        if line != lastUnplaced {
+            lastUnplaced = line
+            if !line.isEmpty { Log.write("claude voice: no pane or window known yet for \(line), no session pill") }
+        }
+        pinByTitle(unplaced)
+        return found
+    }
+
+    /// Claude Code keeps `sessions/<pid>.json` in its folder while a session runs. A session idle since
+    /// launch sent no hook, so it is found there. Its `seen` stays in the past: it is not active.
+    private func findIdleSessions() {
+        guard Date().timeIntervalSince(lookedForIdle) >= 5, let folders = settings.folders(of: .claude) else { return }
+        lookedForIdle = Date()
+        let known = Set(sessions.values.compactMap(\.pid))
+        for folder in folders {
+            let files = (try? FileManager.default.contentsOfDirectory(
+                at: folder.appendingPathComponent("sessions"), includingPropertiesForKeys: nil)) ?? []
+            for file in files where file.pathExtension == "json" {
+                guard let pid = pid_t(file.deletingPathExtension().lastPathComponent), !known.contains(pid),
+                      SavedPin.running(pid), let data = try? Data(contentsOf: file),
+                      let idle = Self.idleSession(data), idle.pid == pid else { continue }
+                let id = Self.key(.claude, idle.id)
+                guard sessions[id] == nil else { continue }
+                let name = folder.lastPathComponent
+                var session = Session(agent: .claude, project: (idle.cwd as NSString).lastPathComponent,
+                                      account: name.hasPrefix(".claude-") ? String(name.dropFirst(".claude-".count)) : nil,
+                                      seen: .distantPast)
+                session.pid = pid
+                let transcript = folder.appendingPathComponent("projects")
+                    .appendingPathComponent(Self.projectFolder(idle.cwd))
+                    .appendingPathComponent(idle.id + ".jsonl")
+                session.transcript = FileManager.default.fileExists(atPath: transcript.path) ? transcript : nil
+                session.idle = true
+                sessions[id] = session
+                Log.write("claude voice: found \(session.project) (claude pid \(pid)), idle since launch")
+            }
+        }
+    }
+
+    struct IdleSession: Equatable { var id: String; var pid: pid_t; var cwd: String }
+
+    static func idleSession(_ data: Data) -> IdleSession? {
+        guard let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              entry["kind"] as? String == "interactive",
+              let id = entry["sessionId"] as? String, UUID(uuidString: id) != nil,
+              let pid = (entry["pid"] as? NSNumber)?.int32Value, pid > 0,
+              let cwd = (entry["cwd"] as? String)?.nilIfEmpty else { return nil }
+        return IdleSession(id: id, pid: pid, cwd: cwd)
+    }
+
+    /// Claude Code's folder for a project's transcripts: the path with each other character as "-".
+    static func projectFolder(_ cwd: String) -> String {
+        String(cwd.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+    }
+
+    /// The session whose title the focused pane or window shows, when exactly one has it. Claude Code
+    /// titles its terminal "✳ <title>", with a spinner in place of ✳ while it works.
+    static func titled(_ shown: String?, titles: [String: String]) -> String? {
+        func bare(_ title: String) -> String {
+            String(title.drop { !$0.isLetter && !$0.isNumber }).trimmingCharacters(in: .whitespaces)
+        }
+        guard let shown = shown.map(bare), !shown.isEmpty else { return nil }
+        let owners = titles.filter { bare($0.value) == shown }.map(\.key)
+        return owners.count == 1 ? owners[0] : nil
+    }
+
+    /// No prompt pinned these: the focused pane or window of their terminal is theirs when its title is
+    /// their transcript's title. Not saved, and never a place another session holds. Transcripts are read
+    /// again only when a focused title or the sessions to place change.
+    private func pinByTitle(_ unplaced: [String]) {
+        let hosts = Set(unplaced.compactMap { id in sessions[id]?.byTitle == false ? sessions[id]?.hostPid : nil })
+        guard !readingTitles, !hosts.isEmpty, let top = NSScreen.screens.first?.frame.maxY else { return }
+        let transcripts = sessions.compactMap { id, session in session.transcript.map { (id, session.agent, $0) } }
+        let unplacedKey = unplaced.sorted().joined(separator: ",")
+        let seen = titlesSeen
+        readingTitles = true
+        titleReads.async { [weak self] in
+            var fresh: [pid_t: (key: String, title: String, window: AXUIElement)] = [:]
+            for host in hosts {
+                guard let window = SpeakingFrame.focusedWindow(host: host),
+                      let title = SpeakingFrame.title(of: window) else { continue }
+                let key = title + "\n" + unplacedKey
+                if seen[host] != key { fresh[host] = (key, title, window) }
+            }
+            var titles: [String: String] = [:]
+            if !fresh.isEmpty {
+                for (id, agent, url) in transcripts { titles[id] = agent.title(transcript: url) }
+            }
+            var found: [(id: String, host: pid_t, element: AXUIElement, rect: CGRect)] = []
+            for (host, shown) in fresh {
+                guard let id = Self.titled(shown.title, titles: titles) else { continue }
+                let target = SpeakingFrame.focusedPane(host: host) ?? shown.window
+                guard let rect = SpeakingFrame.frame(of: target, top: top) else { continue }
+                found.append((id, host, target, rect))
+            }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.readingTitles = false
+                for (host, shown) in fresh { self.titlesSeen[host] = shown.key }
+                for pin in found {
+                    guard let session = self.sessions[pin.id], session.window == nil, session.hostPid == pin.host,
+                          !self.sessions.values.contains(where: { $0.rect.map { SpeakingFrame.close($0, pin.rect) } == true })
+                    else { continue }
+                    self.sessions[pin.id]?.window = pin.element
+                    self.sessions[pin.id]?.rect = pin.rect
+                    let app = NSRunningApplication(processIdentifier: pin.host)?.localizedName ?? "?"
+                    Log.write("claude voice: pinned \(session.project) to \(app) at \(SpeakingFrame.describe(pin.rect)) by its title")
+                }
+            }
         }
     }
 
@@ -1413,7 +1539,14 @@ final class ClaudeVoice {
             .split(separator: "/")
             .first { $0.hasPrefix(".claude-") }
             .map { String($0.dropFirst(".claude-".count)) }
+        if let pid {
+            // The session file may still name the id this process had before a /clear.
+            for (other, session) in sessions where other != id && session.idle && session.pid == pid {
+                sessions[other] = nil
+            }
+        }
         var session = sessions[id] ?? Session(agent: agent, project: "", account: nil, seen: Date())
+        session.idle = false
         session.project = (cwd as NSString).lastPathComponent
         session.account = account
         session.seen = Date()

@@ -394,6 +394,16 @@ enum ClaudeHooksCommand {
             var pill: Shown?; var top: Double; var want: String
         }
         var sessionPillHit: [PillHit] = []
+        /// Where a kept element's pill goes. Rects are [x, y, width, height]; `now` left out: the element is gone.
+        /// `want`: "use <rect>", "look at <rect> else <rect or none>", or "none".
+        struct PaneStep: Decodable { var name: String; var window: Bool?; var now: [Double]?; var pinned: [Double]?; var want: String }
+        var paneStep: [PaneStep] = []
+        /// Which session a focused pane's title names. `want`: a session, or "none".
+        struct SessionTitle: Decodable { var name: String; var shown: String?; var titles: [String: String]; var want: String }
+        var sessionTitle: [SessionTitle] = []
+        /// A Claude Code `sessions/<pid>.json`. `want`: "<id> <pid> <transcript folder>", or "none".
+        struct SessionFile: Decodable { var name: String; var json: String; var want: String }
+        var sessionFile: [SessionFile] = []
         /// Rects are [x, y, width, height] in screen points, y up. `want`: the capsule's origin, "x,y".
         struct Dock: Decodable { var name: String; var window: [Double]; var capsule: [Double]; var screen: [Double]; var want: String }
         var pillDock: [Dock] = []
@@ -451,6 +461,7 @@ enum ClaudeHooksCommand {
             case pillDock = "pill_dock"
             case sessionVoice = "session_voice"
             case sessionPillItems = "session_pill", sessionPillHit = "session_pill_hit"
+            case paneStep = "pane_step", sessionTitle = "session_title", sessionFile = "session_file"
             case answers = "answers_menu"
             case pauseUntil = "pause_until"
             case pauseRestored = "pause_restored"
@@ -492,6 +503,9 @@ enum ClaudeHooksCommand {
             sessionVoice = try c.decodeIfPresent([SessionPill].self, forKey: .sessionVoice) ?? []
             sessionPillItems = try c.decodeIfPresent([PillItems].self, forKey: .sessionPillItems) ?? []
             sessionPillHit = try c.decodeIfPresent([PillHit].self, forKey: .sessionPillHit) ?? []
+            paneStep = try c.decodeIfPresent([PaneStep].self, forKey: .paneStep) ?? []
+            sessionTitle = try c.decodeIfPresent([SessionTitle].self, forKey: .sessionTitle) ?? []
+            sessionFile = try c.decodeIfPresent([SessionFile].self, forKey: .sessionFile) ?? []
             pillDock = try c.decodeIfPresent([Dock].self, forKey: .pillDock) ?? []
             answers = try c.decodeIfPresent([Answers].self, forKey: .answers) ?? []
             pauseUntil = try c.decodeIfPresent([Pause].self, forKey: .pauseUntil) ?? []
@@ -657,6 +671,23 @@ enum ClaudeHooksCommand {
         return hit ?? "none"
     }
 
+    static func paneStep(_ item: Cases.PaneStep) -> String {
+        func rect(_ v: [Double]?) -> CGRect? {
+            v.flatMap { $0.count == 4 ? CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) : nil }
+        }
+        switch SessionPlace.step(isWindow: item.window == true, now: rect(item.now), pinned: rect(item.pinned)) {
+        case .none: return "none"
+        case .use(let at): return "use " + SpeakingFrame.describe(at)
+        case .look(let at, let orElse):
+            return "look at \(SpeakingFrame.describe(at)) else \(orElse.map(SpeakingFrame.describe) ?? "none")"
+        }
+    }
+
+    static func sessionFile(_ item: Cases.SessionFile) -> String {
+        guard let idle = ClaudeVoice.idleSession(Data(item.json.utf8)) else { return "none" }
+        return "\(idle.id) \(idle.pid) \(ClaudeVoice.projectFolder(idle.cwd))"
+    }
+
     /// "Answers · 1 waiting > b · just now · Two. [Play now] | --- | a · 2 min ago · One. [Play again]".
     static func answers(_ item: Cases.Answers) -> String {
         let (queue, _, problem) = play(item.steps)
@@ -804,6 +835,11 @@ enum ClaudeHooksCommand {
                   want: item.want)
         }
         for item in cases.sessionPillHit { check(item.name, got: pillHit(item), want: item.want) }
+        for item in cases.paneStep { check(item.name, got: paneStep(item), want: item.want) }
+        for item in cases.sessionTitle {
+            check(item.name, got: ClaudeVoice.titled(item.shown, titles: item.titles) ?? "none", want: item.want)
+        }
+        for item in cases.sessionFile { check(item.name, got: sessionFile(item), want: item.want) }
         for item in cases.pillDock { check(item.name, got: dock(item), want: item.want) }
         for item in cases.pauseUntil { check(item.name, got: pause(item, .until), want: item.want) }
         for item in cases.pauseRestored { check(item.name, got: pause(item, .restored), want: item.want) }
