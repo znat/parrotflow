@@ -105,8 +105,11 @@ struct VoiceQueue {
 
     /// The playing answer's place in the run, and the run's length so far.
     var place: (position: Int, count: Int)? {
-        playing == nil ? nil : (played + 1, played + 1 + waiting.filter { !isHeld($0) }.count)
+        playing == nil ? nil : (played + 1, played + 1 + unheld.count)
     }
+
+    /// What waits to play: the waiting entries no session hold keeps.
+    var unheld: [Entry] { waiting.filter { !isHeld($0) } }
 
     /// Another session's focus first: resuming alone would not let it speak.
     func sessionHold(_ session: String) -> SessionHold? {
@@ -278,7 +281,7 @@ struct VoiceQueue {
     /// no window for the first step.
     mutating func release(_ cause: Hold, raise: Bool = false) {
         holds.remove(cause)
-        if !waiting.isEmpty { resumed = true }
+        if !unheld.isEmpty { resumed = true }
         guard catchUp, cause != .dictation, holds.isDisjoint(with: [.user, .call]) else { return }
         let queue = self
         gather { queue.sessionHold($0) == nil }
@@ -287,8 +290,9 @@ struct VoiceQueue {
 
     /// Its answers wait. The others keep playing.
     mutating func pause(session: String) {
+        let before = self
         pausedSessions.insert(session)
-        heldChanged()
+        heldChanged(since: before, and: session)
     }
 
     /// Its answers play where they wait, two or more as one catch-up. No step: you are at its window.
@@ -298,12 +302,15 @@ struct VoiceQueue {
         settle()
     }
 
-    /// Only `session` speaks. A focus elsewhere moves here; a pause of `session` ends.
+    /// Only `session` speaks. A focus elsewhere moves here; a pause of `session` ends. The steps under way
+    /// stop: `endFocus` starts them again for the sessions held.
     mutating func focus(on session: String) {
+        let before = self
         focus = session
         pausedSessions.remove(session)
+        step = nil
         gather(freed: session)
-        heldChanged()
+        heldChanged(since: before)
     }
 
     /// The sessions it held catch up one at a time, as after a pause. Not while a pause or a call holds the
@@ -330,10 +337,14 @@ struct VoiceQueue {
         if catchUp, sessionHold(session) == nil { gather { $0 == session } }
     }
 
-    /// A held answer is no longer asked for, as a pause takes back every ask.
-    private mutating func heldChanged() {
-        for index in waiting.indices where sessionHold(waiting[index].session) != nil { waiting[index].asked = false }
-        if let session = playing?.session, sessionHold(session) != nil { playing?.asked = false }
+    /// A session held now, and not `before`, loses its asks, as a pause takes back every ask. So does `paused`.
+    private mutating func heldChanged(since before: VoiceQueue, and paused: String? = nil) {
+        let queue = self
+        let newly = { (session: String) in
+            session == paused || queue.sessionHold(session) != nil && before.sessionHold(session) == nil
+        }
+        for index in waiting.indices where newly(waiting[index].session) { waiting[index].asked = false }
+        if let session = playing?.session, newly(session) { playing?.asked = false }
         settle()
     }
 
@@ -385,8 +396,8 @@ struct VoiceQueue {
             if kept + size > audioLimit { heard[index].audio = nil } else { kept += size }
         }
         playing = nil
-        played = waiting.isEmpty ? 0 : played + 1
-        if waiting.isEmpty { resumed = false }
+        played = unheld.isEmpty ? 0 : played + 1
+        if unheld.isEmpty { resumed = false }
         settle()
     }
 
@@ -418,7 +429,7 @@ struct VoiceQueue {
             playing = nil
             dropped += 1
         }
-        if playing == nil, waiting.isEmpty {
+        if playing == nil, unheld.isEmpty {
             played = 0
             resumed = false
         }

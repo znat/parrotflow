@@ -115,6 +115,8 @@ final class ClaudeVoice {
     static let pausedSessionsKey = "voice.pausedSessions"
     /// For the catch-up's time away. Not kept across a relaunch.
     private var sessionPausedAt: [String: Date] = [:]
+    /// Paused before a relaunch with no saved pin: restored when the session is heard again.
+    private var pausesToRestore: Set<String> = []
     private var focusSince: Date?
     /// The last pause or call, as long as it lasted. Nil when its start is not known.
     private var away: TimeInterval?
@@ -259,6 +261,7 @@ final class ClaudeVoice {
             queue = VoiceQueue()
             heldSince = nil
             sessionPausedAt = [:]
+            pausesToRestore = []
             focusSince = nil
             call = nil
             answerLine = nil
@@ -301,7 +304,7 @@ final class ClaudeVoice {
             guard callApp != nil else { return Log.write("claude voice: call over (\(app)), not held") }
             Log.write("claude voice: call over (\(app)), \(queue.waiting.count) waiting")
             call = nil
-            if paused == nil, !queue.waiting.isEmpty {
+            if paused == nil, !queue.unheld.isEmpty {
                 pause(.untilResumed, by: "call over")
                 call = .over
             }
@@ -608,7 +611,7 @@ final class ClaudeVoice {
     }
 
     private func savePausedSessions() {
-        let paused = queue.pausedSessions.sorted()
+        let paused = queue.pausedSessions.union(pausesToRestore).sorted()
         if paused.isEmpty {
             UserDefaults.standard.removeObject(forKey: Self.pausedSessionsKey)
         } else {
@@ -616,15 +619,17 @@ final class ClaudeVoice {
         }
     }
 
-    /// A session is still known when its saved pin's agent still runs. The others are dropped.
+    /// A session with a saved pin whose agent still runs is known now. The others, as many as pins are kept,
+    /// wait for their next hook event.
     private func restoreSessionPauses() {
         let stored = UserDefaults.standard.stringArray(forKey: Self.pausedSessionsKey) ?? []
         guard !stored.isEmpty else { return }
         let known = stored.filter { savedPins[$0] != nil || sessions[$0] != nil }
         known.forEach { queue.pause(session: $0) }
+        pausesToRestore = Set(stored.filter { !known.contains($0) }.prefix(SavedPin.limit))
         savePausedSessions()
         Log.write("claude voice: restored the pause of \(known.count) session(s)"
-            + (known.count < stored.count ? ", dropped \(stored.count - known.count) no longer known" : ""))
+            + (pausesToRestore.isEmpty ? "" : ", \(pausesToRestore.count) restored when heard again"))
     }
 
     /// Owed after Resume or Next update. Waits a second past any dictation: its paste goes to the front app.
@@ -741,6 +746,10 @@ final class ClaudeVoice {
         }
         let id = Self.key(agent, event["session_id"] as? String ?? "")
         note(session: id, agent: agent, event: event, pid: pid)
+        if pausesToRestore.remove(id) != nil {
+            queue.pause(session: id)
+            Log.write("claude voice: restored the pause of \(project(of: id))")
+        }
         warmIfNeeded()
         let transcript = Self.transcript(event)
 
@@ -768,7 +777,7 @@ final class ClaudeVoice {
             if speaker.speakingSession == id { Log.write("claude voice: stopped by a new prompt") }
             let dropped = queue.drop(session: id)
             if dropped > 0 { Log.write("claude voice: a new prompt dropped \(dropped) of \(project(of: id))'s lines") }
-            if call == .over, queue.waiting.isEmpty { resume(by: "call over, nothing left") }
+            if call == .over, queue.unheld.isEmpty { resume(by: "call over, nothing left") }
             speaker.stop(session: id)
             playNext()
         case "PreToolUse":

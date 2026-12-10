@@ -1800,6 +1800,34 @@ queue:
       - {op: add, session: a, text: "A one.", answer: true}
       - {op: next}
     want: "waiting a:A one. | focus b"
+  - name: "focus during the steps stops them: the focused session plays at once"
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: focus, session: b}
+      - {op: next}
+    want: "playing b:B one. 1 of 1 | waiting a:A one. | focus b"
+  - name: pausing a session keeps a Play now of another paused session playing
+    steps:
+      - {op: pause_session, session: a}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: ask, id: 1}
+      - {op: next}
+      - {op: pause_session, session: b}
+    want: "playing a:A one. asked 1 of 1 | paused a, b"
+  - name: pausing a session held by a focus takes back its Play now
+    steps:
+      - {op: focus, session: b}
+      - {op: add, session: a, text: "One. Two.", answer: true}
+      - {op: ask, id: 1}
+      - {op: next}
+      - {op: pause_session, session: a, at: 1}
+    want: "waiting a:Two. | paused a | focus b"
   - name: "end of focus: the held sessions catch up one at a time, oldest first, raised"
     steps:
       - {op: catch_up}
@@ -1856,6 +1884,18 @@ queue:
 
 # What the pill says after the steps. The playing session's key stands for its name.
 pill:
+  - name: "a paused session's answer is not part of the run: no place after a dictation"
+    steps:
+      - {op: pause_session, session: a}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: hold, hold: dictation}
+      - {op: release, hold: dictation}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: next}
+      - {op: finish}
+      - {op: add, session: b, text: "B two.", answer: true}
+      - {op: next}
+    want: "speaking b · 1 waiting"
   - name: a step's update speaks with its place, and no Go to session
     steps: [{op: catch_up}, {op: hold, hold: user}, {op: add, session: a, text: "A one.", answer: true},
             {op: add, session: b, text: "B one.", answer: true}, {op: release, hold: user, raise: true},
