@@ -99,9 +99,11 @@ final class SpeakingFrame {
     }
 
     /// The host's window or pane at `rect`, looked up afresh.
-    static func element(at rect: CGRect, host pid: pid_t) -> AXUIElement? {
+    /// `top`: the main screen's top, given off the main thread.
+    static func element(at rect: CGRect, host pid: pid_t, top: CGFloat? = nil,
+                        deadline: Date = .distantFuture) -> AXUIElement? {
         var found: AXUIElement?
-        _ = walk(host: pid) { element, frame, _ in
+        _ = walk(host: pid, top: top, deadline: deadline) { element, frame, _ in
             if close(frame, rect) { found = element }
             return found != nil
         }
@@ -121,7 +123,7 @@ final class SpeakingFrame {
     /// Visits the host's windows and scroll areas, with the index of the window
     /// each sits in, until `visit` says stop. False when the budget or the time ran out,
     /// or when a window or pane may sit where the walk did not look.
-    private static func walk(host pid: pid_t, deadline: Date = .distantFuture,
+    private static func walk(host pid: pid_t, top: CGFloat? = nil, deadline: Date = .distantFuture,
                              visit: (AXUIElement, CGRect, Int) -> Bool) -> Bool {
         guard let windows = value(AXUIElementCreateApplication(pid), kAXWindowsAttribute) as? [AXUIElement]
         else { return false }
@@ -137,7 +139,7 @@ final class SpeakingFrame {
                 budget -= 1
                 if budget < 0 || Date() > deadline { return false }
                 let kind = role(of: element)
-                if kind == kAXWindowRole || kind == kAXScrollAreaRole, let frame = frame(of: element),
+                if kind == kAXWindowRole || kind == kAXScrollAreaRole, let frame = frame(of: element, top: top),
                    visit(element, frame, window) {
                     return true
                 }
@@ -572,6 +574,10 @@ final class SpeakingFrame {
 
     /// Accessibility measures from the top of the main screen, AppKit from the bottom.
     static func frame(of window: AXUIElement) -> CGRect? {
+        frame(of: window, top: nil)
+    }
+
+    static func frame(of window: AXUIElement, top: CGFloat?) -> CGRect? {
         guard let position = value(window, kAXPositionAttribute), let size = value(window, kAXSizeAttribute)
         else { return nil }
         var origin = CGPoint.zero
@@ -580,7 +586,7 @@ final class SpeakingFrame {
         guard AXValueGetValue(position as! AXValue, .cgPoint, &origin),
               AXValueGetValue(size as! AXValue, .cgSize, &extent) else { return nil }
         // swiftlint:enable force_cast
-        guard let top = NSScreen.screens.first?.frame.maxY else { return nil }
+        guard let top = top ?? NSScreen.screens.first?.frame.maxY else { return nil }
         return CGRect(x: origin.x, y: top - origin.y - extent.height, width: extent.width, height: extent.height)
     }
 }

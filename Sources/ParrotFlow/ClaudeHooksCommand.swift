@@ -795,7 +795,8 @@ enum ClaudeHooksCommand {
         }
         for item in cases.sessionPillItems {
             let (queue, _, problem) = play(item.steps)
-            let items = SessionPill.items(SessionVoice.of(queue, session: item.session, name: { $0 }))
+            let items = SessionPill.items(SessionVoice.of(queue, session: item.session, name: { $0 }),
+                                          holdsFocus: queue.focus == item.session)
             check(item.name, got: problem ?? items.map { "\($0.summary): \($0.hover)" }.joined(separator: " | "),
                   want: item.want)
         }

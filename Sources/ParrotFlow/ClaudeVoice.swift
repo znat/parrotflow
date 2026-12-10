@@ -227,6 +227,7 @@ final class ClaudeVoice {
 
     func apply(_ config: Config) {
         self.config = config
+        let framed = settings.frame
         settings = config.voice
         speaker.speed = settings.speed
         speaker.remote = Self.remote(settings, config)
@@ -234,6 +235,10 @@ final class ClaudeVoice {
         speaker.localPlacement = PocketTtsModelPlacement(rawValue: settings.localPlacement) ?? .gpu
         frame.color = ContextIdentity.nsColor(config.feedback.primaryColor)
         if !settings.frame { frame.hide(now: true) }
+        if settings.frame, !framed {
+            breathing = nil
+            breatheIfSilent()
+        }
         speaker.onSpeakingSession = { [weak self] id in self?.frameSession(id) }
         speaker.onLevel = { [weak self] rms in self?.frame.level(rms) }
         speaker.onLineDone = { [weak self] line in self?.lineDone(line) }
@@ -607,18 +612,18 @@ final class ClaudeVoice {
 
     /// Terminal sessions whose agent still runs, with a pane or window known: pinned by a prompt,
     /// restored after a relaunch, or found for the glow. Never guessed here: a kept guess changes `watching`.
-    func sessionPlaces() -> [SessionPlace] {
+    func sessionPlaces() -> [SessionPlace.Candidate] {
         guard settings.enabled else { return [] }
         return sessions.keys.sorted().compactMap { id in
             guard let pid = sessions[id]?.pid, SavedPin.running(pid), let host = host(of: id),
                   let bundle = NSRunningApplication(processIdentifier: host)?.bundleIdentifier,
                   Self.terminalHosts.contains(bundle),
                   let element = sessions[id]?.window ?? restorePin(id, host: host) else { return nil }
-            // A kept pane element can report the focused pane instead, so a pane stays where it was pinned.
-            let rect = SpeakingFrame.isWindow(element) ? SpeakingFrame.frame(of: element) : sessions[id]?.rect
-            return rect.map { SessionPlace(session: id, host: host, rect: $0) }
+            return SessionPlace.Candidate(session: id, host: host, element: element, pinned: sessions[id]?.rect)
         }
     }
+
+    var focusedSession: String? { queue.focus }
 
     private func answers(of session: String) -> Int {
         queue.waiting.filter { $0.session == session }.reduce(0) { $0 + $1.replies.count }

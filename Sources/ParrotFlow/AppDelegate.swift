@@ -611,8 +611,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pill.model.onStopCatchUp = { [weak self] in self?.claudeVoice.stopSteps() }
         pill.model.onResumeVoice = { [weak self] in self?.claudeVoice.resume() }
         pill.model.onNotNowVoice = { [weak self] in self?.claudeVoice.notNow() }
-        sessionPills.places = { [weak self] in self?.claudeVoice.sessionPlaces() ?? [] }
-        sessionPills.state = { [weak self] in self?.claudeVoice.state(of: $0) ?? .idle }
+        sessionPills.candidates = { [weak self] in self?.claudeVoice.sessionPlaces() ?? [] }
+        sessionPills.state = { [weak self] session in
+            guard let voice = self?.claudeVoice else { return (.idle, false) }
+            return (voice.state(of: session), voice.focusedSession == session)
+        }
         sessionPills.act = { [weak self] session, action in
             guard let voice = self?.claudeVoice else { return }
             switch action {

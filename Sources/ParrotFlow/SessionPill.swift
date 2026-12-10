@@ -6,6 +6,30 @@ struct SessionPlace: Equatable {
     var session: String
     var host: pid_t
     var rect: CGRect
+
+    /// A session's pane or window before its Accessibility reads. `pinned`: where it was last seen.
+    struct Candidate {
+        var session: String
+        var host: pid_t
+        var element: AXUIElement
+        var pinned: CGRect?
+    }
+
+    /// Off the main thread: these reads can wait 0.5 s each on a busy host. A window is where it is now.
+    /// A kept pane element can report the focused pane instead, so a pane is where it was pinned, while a
+    /// pane is still there.
+    static func resolve(_ candidate: Candidate, top: CGFloat) -> SessionPlace? {
+        let place = { (rect: CGRect) in SessionPlace(session: candidate.session, host: candidate.host, rect: rect) }
+        if SpeakingFrame.isWindow(candidate.element) {
+            return SpeakingFrame.frame(of: candidate.element, top: top).map(place)
+        }
+        guard let pinned = candidate.pinned else { return nil }
+        if let now = SpeakingFrame.frame(of: candidate.element, top: top), SpeakingFrame.close(now, pinned) {
+            return place(pinned)
+        }
+        let still = SpeakingFrame.element(at: pinned, host: candidate.host, top: top, deadline: Date() + 0.5)
+        return still == nil ? nil : place(pinned)
+    }
 }
 
 /// The small pill in the bottom-left corner of a session's pane or window, shown while the pointer is there.
@@ -17,7 +41,8 @@ enum SessionPill {
         case speaking(waiting: Int)
         case paused(waiting: Int)
         case held(by: String, waiting: Int)
-        case endFocus(held: Int)
+        /// `held`: nil while the focused session is itself paused.
+        case endFocus(held: Int?)
         case pause, resume, focus, focusHere
         case skip(enabled: Bool)
 
@@ -26,7 +51,8 @@ enum SessionPill {
             case .speaking(let waiting): return "Speaking · \(waiting) waiting"
             case .paused(let waiting): return "Paused · \(waiting) \(waiting == 1 ? "answer" : "answers") waiting"
             case .held(let name, _): return "Held: \(name) is in focus"
-            case .endFocus(let held): return "In focus · \(held) held elsewhere. Click to end."
+            case .endFocus(let held?): return "In focus · \(held) held elsewhere. Click to end."
+            case .endFocus(nil): return "In focus. Click to end."
             case .pause: return "Pause this session"
             case .resume: return "Resume this session"
             case .focus: return "Only this session speaks"
@@ -51,7 +77,7 @@ enum SessionPill {
             switch self {
             case .speaking: return "wave"
             case .paused(let waiting), .held(_, let waiting): return "count \(waiting)"
-            case .endFocus(let held): return "end focus \(held)"
+            case .endFocus(let held): return "end focus" + (held.map { " \($0)" } ?? "")
             case .pause: return "pause"
             case .resume: return "resume"
             case .focus: return "focus"
@@ -61,11 +87,12 @@ enum SessionPill {
         }
     }
 
-    static func items(_ state: SessionVoice) -> [Item] {
+    /// `holdsFocus`: a focused session that is paused shows as paused, and still ends the focus.
+    static func items(_ state: SessionVoice, holdsFocus: Bool = false) -> [Item] {
         switch state {
         case .idle: return [.pause, .skip(enabled: false), .focus]
         case .speaking(let waiting): return [.speaking(waiting: waiting), .pause, .skip(enabled: true), .focus]
-        case .paused(let waiting): return [.paused(waiting: waiting), .resume, .focus]
+        case .paused(let waiting): return [.paused(waiting: waiting), .resume, holdsFocus ? .endFocus(held: nil) : .focus]
         case .inFocus(let held, let speaking): return [.endFocus(held: held), .pause, .skip(enabled: speaking)]
         case .held(let name, let waiting): return [.held(by: name, waiting: waiting), .focusHere]
         }
@@ -85,9 +112,13 @@ enum SessionPill {
         let inFront = places.filter { place in
             let flipped = CGRect(x: place.rect.minX, y: top - place.rect.maxY,
                                  width: place.rect.width, height: place.rect.height)
-            return place.host == front.pid && front.bounds.insetBy(dx: -4, dy: -4).contains(flipped)
+            // The smallest of the host's windows around it holds it, as for the glow.
+            let holder = windows.filter { $0.pid == place.host && $0.bounds.insetBy(dx: -4, dy: -4).contains(flipped) }
+                .min { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
+            return holder?.id == front.id
         }
-        if let pill, pill.frame.contains(mouse), inFront.contains(where: { $0.session == pill.session }) {
+        if let pill, pill.frame.contains(mouse), let place = inFront.first(where: { $0.session == pill.session }),
+           !inFront.contains(where: { $0.session != pill.session && SpeakingFrame.close($0.rect, place.rect) }) {
             return pill.session
         }
         let found = inFront.filter { CGRect(origin: $0.rect.origin, size: corner).intersection($0.rect).contains(mouse) }
@@ -166,7 +197,7 @@ struct SessionPillView: View {
             Button { model.onAction(.endFocus) } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "smallcircle.filled.circle").font(.system(size: 11, weight: .semibold))
-                    if held > 0 { Text("\(held)").font(.system(size: 10, weight: .bold)) }
+                    if let held, held > 0 { Text("\(held)").font(.system(size: 10, weight: .bold)) }
                 }
                 .foregroundStyle(theme.onAccent)
                 .padding(.horizontal, 6)
@@ -235,8 +266,9 @@ private struct TopAndRight: Shape {
 /// One panel: the pointer is near one corner at a time.
 final class SessionPills {
     /// Set by the app.
-    var places: () -> [SessionPlace] = { [] }
-    var state: (String) -> SessionVoice = { _ in .idle }
+    var candidates: () -> [SessionPlace.Candidate] = { [] }
+    /// The session's state, and whether it holds the focus.
+    var state: (String) -> (SessionVoice, holdsFocus: Bool) = { _ in (.idle, false) }
     var act: (String, SessionPill.Action) -> Void = { _, _ in }
     let model = SessionPillModel()
 
@@ -245,6 +277,8 @@ final class SessionPills {
     /// Closed with ✕: kept away until the pointer leaves its corner.
     private var dismissed: String?
     private var ticks = 0
+    private var resolving = false
+    private let reads = DispatchQueue(label: "session pill places", qos: .userInitiated)
     private var timer: Timer?
     private var panel: NSPanel?
     private var size = NSSize.zero
@@ -268,8 +302,7 @@ final class SessionPills {
     }
 
     private func tick() {
-        // Places cost Accessibility reads: once a second.
-        if ticks % 10 == 0 { known = places() }
+        if ticks % 10 == 0 { resolvePlaces() }
         ticks += 1
         let mouse = NSEvent.mouseLocation
         let pill = shown.flatMap { session in panel.map { (session, $0.frame) } }
@@ -287,6 +320,21 @@ final class SessionPills {
         show(hit == dismissed ? nil : hit)
     }
 
+    /// Once a second, one at a time.
+    private func resolvePlaces() {
+        guard !resolving, let top = NSScreen.screens.first?.frame.maxY else { return }
+        let candidates = self.candidates()
+        guard !candidates.isEmpty else { known = []; return }
+        resolving = true
+        reads.async { [weak self] in
+            let found = candidates.compactMap { SessionPlace.resolve($0, top: top) }
+            DispatchQueue.main.async {
+                self?.known = found
+                self?.resolving = false
+            }
+        }
+    }
+
     private func show(_ session: String?) {
         guard let session, let place = known.first(where: { $0.session == session }) else {
             shown = nil
@@ -294,7 +342,8 @@ final class SessionPills {
             return
         }
         shown = session
-        let items = SessionPill.items(state(session))
+        let (voice, holdsFocus) = state(session)
+        let items = SessionPill.items(voice, holdsFocus: holdsFocus)
         let panel = self.panel ?? makePanel()
         if items != model.items || size == .zero {
             model.items = items

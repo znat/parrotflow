@@ -2851,6 +2851,12 @@ session_pill:
       - {op: add, session: b, text: "B says the first thing.", answer: true}
     session: b
     want: "count 1: Held: a is in focus | focus here: Move the focus here"
+  - name: the focused session paused still ends the focus
+    steps:
+      - {op: focus, session: a}
+      - {op: pause_session, session: a}
+    session: a
+    want: "count 0: Paused · 0 answers waiting | resume: Resume this session | end focus: In focus. Click to end."
 
 session_pill_hit:
   - name: the pointer in the corner
@@ -2908,3 +2914,16 @@ session_pill_hit:
     windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
     top: 1000
     want: a
+  - name: a larger window of the same app covers the session's window
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 1, bounds: [50, 250, 900, 700]}, {pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: none
+  - name: a shown pill goes once another session shares its place
+    mouse: [150, 110]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}, {session: b, host: 1, rect: [100, 100, 800, 600]}]
+    pill: {session: a, frame: [100, 100, 240, 28]}
+    windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: none
