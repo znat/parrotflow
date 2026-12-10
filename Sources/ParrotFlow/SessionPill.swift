@@ -1,11 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// A session's pane or window, where its pill goes. `rect` is in AppKit points, y up.
+/// A session's pane or window, where its pill goes, and the window it is in. In AppKit points, y up.
 struct SessionPlace: Equatable {
     var session: String
     var host: pid_t
     var rect: CGRect
+    var window: CGRect
 
     /// A session's pane or window before its Accessibility reads. `pinned`: where it was last seen.
     struct Candidate {
@@ -19,12 +20,18 @@ struct SessionPlace: Equatable {
     /// A kept pane element can report the focused pane instead, so a pane stays where it was pinned while a
     /// pane is still there. Else it moved, with its window or a split: where it is now, as the glow does.
     static func resolve(_ candidate: Candidate, top: CGFloat) -> SessionPlace? {
-        let place = { (rect: CGRect) in SessionPlace(session: candidate.session, host: candidate.host, rect: rect) }
-        let now = SpeakingFrame.frame(of: candidate.element, top: top)
-        guard !SpeakingFrame.isWindow(candidate.element), let pinned = candidate.pinned else { return now.map(place) }
-        if let now, SpeakingFrame.close(now, pinned) { return place(pinned) }
-        let still = SpeakingFrame.element(at: pinned, host: candidate.host, top: top, deadline: Date() + 0.5)
-        return still == nil ? now.map(place) : place(pinned)
+        func place(_ element: AXUIElement, _ rect: CGRect) -> SessionPlace? {
+            SpeakingFrame.window(of: element).flatMap { SpeakingFrame.frame(of: $0, top: top) }.map {
+                SessionPlace(session: candidate.session, host: candidate.host, rect: rect, window: $0)
+            }
+        }
+        guard let now = SpeakingFrame.frame(of: candidate.element, top: top) else { return nil }
+        guard !SpeakingFrame.isWindow(candidate.element), let pinned = candidate.pinned,
+              !SpeakingFrame.close(now, pinned) else { return place(candidate.element, candidate.pinned ?? now) }
+        if let still = SpeakingFrame.element(at: pinned, host: candidate.host, top: top, deadline: Date() + 0.5) {
+            return place(still, pinned)
+        }
+        return place(candidate.element, now)
     }
 }
 
@@ -106,12 +113,8 @@ enum SessionPill {
         let pointer = CGPoint(x: mouse.x, y: top - mouse.y)
         guard let front = windows.first(where: { $0.bounds.contains(pointer) }) else { return nil }
         let inFront = places.filter { place in
-            let flipped = CGRect(x: place.rect.minX, y: top - place.rect.maxY,
-                                 width: place.rect.width, height: place.rect.height)
-            // The smallest of the host's windows around it holds it, as for the glow.
-            let holder = windows.filter { $0.pid == place.host && $0.bounds.insetBy(dx: -4, dy: -4).contains(flipped) }
-                .min { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
-            return holder?.id == front.id
+            place.host == front.pid && SpeakingFrame.close(front.bounds, CGRect(
+                x: place.window.minX, y: top - place.window.maxY, width: place.window.width, height: place.window.height))
         }
         if let pill, pill.frame.contains(mouse), let place = inFront.first(where: { $0.session == pill.session }),
            !inFront.contains(where: { $0.session != pill.session && SpeakingFrame.close($0.rect, place.rect) }) {

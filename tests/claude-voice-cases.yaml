@@ -2897,7 +2897,9 @@ session_pill_hit:
     want: none
   - name: two panes side by side, the right one's corner
     mouse: [520, 130]
-    places: [{session: a, host: 1, rect: [100, 100, 400, 600]}, {session: b, host: 1, rect: [500, 100, 400, 600]}]
+    places:
+      - {session: a, host: 1, rect: [100, 100, 400, 600], window: [100, 100, 800, 600]}
+      - {session: b, host: 1, rect: [500, 100, 400, 600], window: [100, 100, 800, 600]}
     windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
     top: 1000
     want: b
@@ -2909,7 +2911,9 @@ session_pill_hit:
     want: none
   - name: the pill reaching past a narrow pane keeps it
     mouse: [320, 110]
-    places: [{session: a, host: 1, rect: [100, 100, 200, 600]}, {session: b, host: 1, rect: [300, 100, 600, 600]}]
+    places:
+      - {session: a, host: 1, rect: [100, 100, 200, 600], window: [100, 100, 800, 600]}
+      - {session: b, host: 1, rect: [300, 100, 600, 600], window: [100, 100, 800, 600]}
     pill: {session: a, frame: [100, 100, 240, 28]}
     windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
     top: 1000
@@ -2927,3 +2931,9 @@ session_pill_hit:
     windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
     top: 1000
     want: none
+  - name: a pane of the front window, over a smaller window of the same app behind it
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 400, 600], window: [50, 50, 900, 700]}]
+    windows: [{pid: 1, bounds: [50, 250, 900, 700]}, {pid: 1, bounds: [100, 300, 400, 600]}]
+    top: 1000
+    want: a

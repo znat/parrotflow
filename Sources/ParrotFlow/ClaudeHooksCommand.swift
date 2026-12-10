@@ -386,7 +386,8 @@ enum ClaudeHooksCommand {
         /// Which session's pill the pointer brings. `mouse` and `rect`s are [x, y(, width, height)], y up;
         /// window `bounds` are y down from `top`, front to back. `want`: a session, or "none".
         struct PillHit: Decodable {
-            struct Place: Decodable { var session: String; var host: Int32; var rect: [Double] }
+            /// `window`: the window the place is in, y up. The place itself when left out.
+            struct Place: Decodable { var session: String; var host: Int32; var rect: [Double]; var window: [Double]? }
             struct Window: Decodable { var pid: Int32; var bounds: [Double] }
             struct Shown: Decodable { var session: String; var frame: [Double] }
             var name: String; var mouse: [Double]; var places: [Place]; var windows: [Window]
@@ -646,7 +647,9 @@ enum ClaudeHooksCommand {
         func rect(_ v: [Double]) -> CGRect { v.count == 4 ? CGRect(x: v[0], y: v[1], width: v[2], height: v[3]) : .zero }
         let hit = SessionPill.hit(
             CGPoint(x: item.mouse.first ?? 0, y: item.mouse.last ?? 0),
-            places: item.places.map { SessionPlace(session: $0.session, host: $0.host, rect: rect($0.rect)) },
+            places: item.places.map {
+                SessionPlace(session: $0.session, host: $0.host, rect: rect($0.rect), window: rect($0.window ?? $0.rect))
+            },
             pill: item.pill.map { ($0.session, rect($0.frame)) },
             windows: item.windows.enumerated().map { SpeakingFrame.Shown(id: $0.offset, pid: $0.element.pid,
                                                                          bounds: rect($0.element.bounds)) },
