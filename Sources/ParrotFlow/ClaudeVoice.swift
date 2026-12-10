@@ -904,8 +904,6 @@ final class ClaudeVoice {
         let settings = settings
         let config = config
         let toned = speaker.remote != nil
-        let held = settings.catchUp
-            && (!queue.holds.isDisjoint(with: [.user, .call]) || queue.sessionHold(session) != nil)
         let request = sessions[session]?.task
         let language = sessions[session]?.language
         let agent = sessions[session]?.agent
@@ -916,6 +914,8 @@ final class ClaudeVoice {
             let turn = ended ?? transcript.flatMap { agent?.lastTurn(transcript: $0) }
             guard let reply = Self.prepared(turn: turn, written: written, request: request, language: language)
             else { return }
+            // Read after the settle: a pause can come in between.
+            let held = await MainActor.run { [weak self] in self?.keepsRaw(session) ?? false }
             let spoken = held ? nil : await Self.spoken(reply, settings: settings, config: config, toned: toned,
                                                          opening: opening)
             await MainActor.run { [weak self] in
@@ -936,6 +936,11 @@ final class ClaudeVoice {
                              reply: reply)
             }
         }
+    }
+
+    /// A pause, a call or a session hold keeps an answer raw for the catch-up.
+    private func keepsRaw(_ session: String) -> Bool {
+        settings.catchUp && (!queue.holds.isDisjoint(with: [.user, .call]) || queue.sessionHold(session) != nil)
     }
 
     /// A draft's words: the rewrite of its one answer, or one catch-up for several. A catch-up

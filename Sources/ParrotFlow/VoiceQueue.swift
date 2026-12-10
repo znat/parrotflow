@@ -349,12 +349,12 @@ struct VoiceQueue {
     }
 
     /// Per session, two or more answers become one draft where the oldest was, and the
-    /// answers it covers leave the list. Notifications and questions keep their place.
+    /// answers it covers leave the list. Notifications, questions and asks keep their place.
     private mutating func gather(_ sessions: (String) -> Bool) {
         var first: [String: Int] = [:]
         var kept: [Entry] = []
         for entry in waiting {
-            guard !entry.replies.isEmpty, sessions(entry.session) else {
+            guard !entry.replies.isEmpty, !entry.asked, sessions(entry.session) else {
                 kept.append(entry)
                 continue
             }

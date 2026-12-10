@@ -1723,6 +1723,16 @@ queue:
       - {op: fill, id: 3, text: "Both done."}
       - {op: next}
     want: "playing a:Both done. ×2 opened 1 of 1"
+  - name: "a Play now asked during a pause stays apart from its session's catch-up"
+    steps:
+      - {op: catch_up}
+      - {op: pause_session, session: a}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: ask, id: 1}
+      - {op: resume_session, session: a}
+    want: "waiting a:A one. asked draft, a:A two. draft | held user"
   - name: a global resume makes no step of a paused session, and leaves its answers apart
     steps:
       - {op: catch_up}
