@@ -116,6 +116,33 @@ enum ClaudeSpeakable {
         .filter { !$0.isEmpty }
     }
 
+    /// One voice call each. A sentence under three words joins the next one, or the one before when it
+    /// is last. Sent alone, PocketTTS said it twice: one word in 16 of 20 clips, two in 8 of 10, three
+    /// in 0 of 10 (alba, 2026-12-10). A comma joins them: PocketTTS cuts a text over 50 tokens at each
+    /// sentence end, and with a period the short one was said twice again in 8 of 10.
+    static func voiceSentences(_ text: String) -> [String] {
+        func short(_ sentence: String) -> Bool {
+            sentence.split(whereSeparator: \.isWhitespace).filter { $0.contains { $0.isLetter || $0.isNumber } }
+                .count < 3
+        }
+        func join(_ first: String, _ second: String) -> String {
+            first.replacingOccurrences(of: #"\s*[.!?]+$"#, with: ",", options: .regularExpression) + " " + second
+        }
+        var out: [String] = []
+        for sentence in sentences(speakable(text)) {
+            if let last = out.last, short(last) {
+                out[out.count - 1] = join(last, sentence)
+            } else {
+                out.append(sentence)
+            }
+        }
+        if out.count > 1, let last = out.last, short(last) {
+            out.removeLast()
+            out[out.count - 1] = join(out[out.count - 1], last)
+        }
+        return out
+    }
+
     /// Plain ASCII punctuation for the voice. PocketTTS on the Neural Engine
     /// (`ane-state`) never finished a sentence with a curly apostrophe in it,
     /// measured 2026-11-06: `I’m` hung past 60 s, `I'm` took 1.7 s.

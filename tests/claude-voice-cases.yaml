@@ -511,6 +511,41 @@ speakable:
     input: "It said “done” — then stopped…"
     want: "It said \"done\" ,  then stopped..."
 
+# What goes to the voice, one call per part. PocketTTS says a word sent alone
+# twice, so a sentence under three words joins the next, or the one before, with
+# a comma.
+voice_sentences:
+  - name: a short first sentence joins the next
+    input: "Okay. CI starts fresh, so a local cache won't help."
+    want: "Okay, CI starts fresh, so a local cache won't help."
+  - name: a short sentence in the middle joins the next
+    input: "The build is green on main. Done. I pushed the branch too."
+    want: "The build is green on main. | Done, I pushed the branch too."
+  - name: a short last sentence joins the one before
+    input: "I pushed the branch to origin. Thanks!"
+    want: "I pushed the branch to origin, Thanks!"
+  - name: short sentences join until they are long enough
+    input: "Okay. Done. Yes. The tests pass now."
+    want: "Okay, Done, Yes. | The tests pass now."
+  - name: an answer of short sentences is one call
+    input: "Okay. Done."
+    want: "Okay, Done."
+  - name: a one-word answer is said alone
+    input: "Done."
+    want: "Done."
+  - name: a French short sentence joins the next
+    input: "D'accord. Je relance les tests sur la branche."
+    want: "D'accord, Je relance les tests sur la branche."
+  - name: a French space before "!" is not a word
+    input: "C'est fait\u00A0! Je relance les tests."
+    want: "C'est fait, Je relance les tests."
+  - name: a two-word sentence joins the next
+    input: "Got it. I pushed the branch."
+    want: "Got it, I pushed the branch."
+  - name: a three-word sentence is said alone
+    input: "That works now. I pushed the branch."
+    want: "That works now. | I pushed the branch."
+
 spoken:
   - name: commit phrase is dropped
     input: "It's installed at commit a8532fd1 and listening."
@@ -726,13 +761,19 @@ session_names:
 # VoiceQueue: each case runs its steps on an empty queue and reads the state
 # after. An entry shows as session:sentence it starts from.
 queue:
-  - name: a pause mid-answer puts it in front, at the sentence it stopped on
+  - name: a short sentence is held with the one it joined
     steps:
-      - {op: add, session: a, text: "One. Two. Three."}
-      - {op: add, session: b, text: "Four."}
+      - {op: add, session: a, text: "The build is green on main. Okay. I pushed the branch too."}
       - {op: next}
       - {op: hold, hold: user, at: 1}
-    want: "waiting a:Two., b:Four. | held user"
+    want: "waiting a:Okay, I pushed the branch too. | held user"
+  - name: a pause mid-answer puts it in front, at the sentence it stopped on
+    steps:
+      - {op: add, session: a, text: "The first one. The second one. The third one."}
+      - {op: add, session: b, text: "The fourth one."}
+      - {op: next}
+      - {op: hold, hold: user, at: 1}
+    want: "waiting a:The second one., b:The fourth one. | held user"
   - name: new answers go last, while one plays and while paused
     steps:
       - {op: add, session: a, text: "One."}
@@ -743,22 +784,22 @@ queue:
     want: "waiting a:One., b:Two., c:Three. | held user"
   - name: the end of a dictation resumes the answer it held
     steps:
-      - {op: add, session: a, text: "One. Two."}
+      - {op: add, session: a, text: "The first one. The second one."}
       - {op: next}
       - {op: hold, hold: dictation, at: 1}
       - {op: next}
       - {op: release, hold: dictation}
       - {op: next}
-    want: "playing a:Two. 1 of 1"
+    want: "playing a:The second one. 1 of 1"
   - name: the end of a dictation while paused stays paused
     steps:
-      - {op: add, session: a, text: "One. Two."}
+      - {op: add, session: a, text: "The first one. The second one."}
       - {op: next}
       - {op: hold, hold: user, at: 1}
       - {op: hold, hold: dictation}
       - {op: release, hold: dictation}
       - {op: next}
-    want: "waiting a:Two. | held user"
+    want: "waiting a:The second one. | held user"
   - name: pausing twice is one pause
     steps:
       - {op: add, session: a, text: "One."}
@@ -769,28 +810,28 @@ queue:
     want: "playing a:One. 1 of 1"
   - name: a hold before any sound keeps the sentence it resumed from
     steps:
-      - {op: add, session: a, text: "One. Two. Three."}
+      - {op: add, session: a, text: "The first one. The second one. The third one."}
       - {op: next}
       - {op: hold, hold: user, at: 1}
       - {op: release, hold: user}
       - {op: next}
       - {op: hold, hold: dictation}
-    want: "waiting a:Two. | held dictation"
+    want: "waiting a:The second one. | held dictation"
   - name: a sentence past the end resumes at the last one
     steps:
-      - {op: add, session: a, text: "One. Two."}
+      - {op: add, session: a, text: "The first one. The second one."}
       - {op: next}
       - {op: hold, hold: user, at: 5}
-    want: "waiting a:Two. | held user"
+    want: "waiting a:The second one. | held user"
   - name: a second hold counts from the sentence the answer resumed at
     steps:
-      - {op: add, session: a, text: "One. Two. Three. Four."}
+      - {op: add, session: a, text: "The first one. The second one. The third one. The fourth one."}
       - {op: next}
       - {op: hold, hold: dictation, at: 1}
       - {op: release, hold: dictation}
       - {op: next}
       - {op: hold, hold: dictation, at: 1}
-    want: "waiting a:Three. | held dictation"
+    want: "waiting a:The third one. | held dictation"
   - name: an answer that comes during a dictation plays when it ends
     steps:
       - {op: hold, hold: dictation}
@@ -853,16 +894,16 @@ queue:
     want: "playing a:One. 1 of 1"
   - name: resume plays the list oldest first, across sessions
     steps:
-      - {op: add, session: a, text: "A one. A two."}
-      - {op: add, session: b, text: "B one."}
+      - {op: add, session: a, text: "A says one. A says two."}
+      - {op: add, session: b, text: "B says one."}
       - {op: next}
       - {op: hold, hold: user, at: 1}
-      - {op: add, session: c, text: "C one."}
+      - {op: add, session: c, text: "C says one."}
       - {op: release, hold: user}
       - {op: next}
       - {op: finish}
       - {op: next}
-    want: "playing b:B one. 2 of 3 | waiting c:C one. | heard a:A one."
+    want: "playing b:B says one. 2 of 3 | waiting c:C says one. | heard a:A says one."
   - name: an answer added while the list plays makes the run longer
     steps:
       - {op: add, session: a, text: "One."}
@@ -894,11 +935,11 @@ queue:
     want: "playing b:Two. 1 of 1 | heard a:One."
   - name: a late finish for an answer that was held is ignored
     steps:
-      - {op: add, session: a, text: "One. Two."}
+      - {op: add, session: a, text: "The first one. The second one."}
       - {op: next}
       - {op: hold, hold: dictation, at: 1}
       - {op: finish, id: 1}
-    want: "waiting a:Two. | held dictation"
+    want: "waiting a:The second one. | held dictation"
   - name: a late finish for a dropped answer leaves the next one playing
     steps:
       - {op: add, session: a, text: "One."}
@@ -926,12 +967,12 @@ queue:
 
   - name: a call holds the playing answer at its sentence, like a pause
     steps:
-      - {op: add, session: a, text: "One. Two."}
+      - {op: add, session: a, text: "The first one. The second one."}
       - {op: next}
       - {op: hold, hold: call, at: 1}
-      - {op: add, session: b, text: "Three."}
+      - {op: add, session: b, text: "The third one."}
       - {op: next}
-    want: "waiting a:Two., b:Three. | held call"
+    want: "waiting a:The second one., b:The third one. | held call"
   - name: a call over with your pause still on keeps it held
     steps:
       - {op: add, session: a, text: "One."}
@@ -943,20 +984,20 @@ queue:
 
   - name: play again says a heard answer now, and the one playing goes back in front at its sentence
     steps:
-      - {op: add, session: a, text: "One."}
-      - {op: add, session: b, text: "Two. Three."}
-      - {op: add, session: c, text: "Four."}
+      - {op: add, session: a, text: "The first one."}
+      - {op: add, session: b, text: "The second one. The third one."}
+      - {op: add, session: c, text: "The fourth one."}
       - {op: next}
       - {op: finish}
       - {op: next}
       - {op: ask, id: 1, at: 1}
       - {op: next}
-    want: "playing a:One. asked 1 of 3 | waiting b:Three., c:Four. | heard a:One."
+    want: "playing a:The first one. asked 1 of 3 | waiting b:The third one., c:The fourth one. | heard a:The first one."
   - name: after the replay the held answer goes on, and the replayed one is not heard twice
     steps:
-      - {op: add, session: a, text: "One."}
-      - {op: add, session: b, text: "Two. Three."}
-      - {op: add, session: c, text: "Four."}
+      - {op: add, session: a, text: "The first one."}
+      - {op: add, session: b, text: "The second one. The third one."}
+      - {op: add, session: c, text: "The fourth one."}
       - {op: next}
       - {op: finish}
       - {op: next}
@@ -964,7 +1005,7 @@ queue:
       - {op: next}
       - {op: finish}
       - {op: next}
-    want: "playing b:Three. 2 of 3 | waiting c:Four. | heard a:One."
+    want: "playing b:The third one. 2 of 3 | waiting c:The fourth one. | heard a:The first one."
   - name: a replay plays through a pause
     steps:
       - {op: add, session: a, text: "One."}
@@ -998,7 +1039,7 @@ queue:
     want: "playing a:One. asked 1 of 1 | held call | heard a:One."
   - name: a dictation holds a replay at its sentence, and it goes on after, even paused
     steps:
-      - {op: add, session: a, text: "One. Two."}
+      - {op: add, session: a, text: "The first one. The second one."}
       - {op: next}
       - {op: finish}
       - {op: hold, hold: user}
@@ -1008,17 +1049,17 @@ queue:
       - {op: next}
       - {op: release, hold: dictation}
       - {op: next}
-    want: "playing a:Two. asked 1 of 1 | held user | heard a:One."
+    want: "playing a:The second one. asked 1 of 1 | held user | heard a:The first one."
   - name: a pause during a replay takes the ask back, and it waits like the others
     steps:
-      - {op: add, session: a, text: "One. Two."}
+      - {op: add, session: a, text: "The first one. The second one."}
       - {op: next}
       - {op: finish}
       - {op: ask, id: 1}
       - {op: next}
       - {op: hold, hold: user, at: 1}
       - {op: next}
-    want: "waiting a:Two. | held user | heard a:One."
+    want: "waiting a:The second one. | held user | heard a:The first one."
   - name: a pause while a dictation holds a replay takes the ask back too
     steps:
       - {op: add, session: a, text: "One."}
@@ -1033,14 +1074,14 @@ queue:
     want: "waiting a:One. | held user | heard a:One."
   - name: asked again while held, it is still there once
     steps:
-      - {op: add, session: a, text: "One. Two."}
+      - {op: add, session: a, text: "The first one. The second one."}
       - {op: next}
       - {op: finish}
       - {op: ask, id: 1}
       - {op: next}
       - {op: hold, hold: dictation, at: 1}
       - {op: ask, id: 1}
-    want: "waiting a:Two. asked | held dictation | heard a:One."
+    want: "waiting a:The second one. asked | held dictation | heard a:The first one."
   - name: play now takes a waiting answer out of its place and says it first
     steps:
       - {op: add, session: a, text: "One."}
@@ -1079,23 +1120,23 @@ queue:
     want: "playing a:One. 1 of 1"
   - name: an answer made whole keeps its audio
     steps:
-      - {op: add, session: a, text: "One. Two."}
+      - {op: add, session: a, text: "The first one. The second one."}
       - {op: next}
       - {op: finish, samples: 10}
-    want: "heard a:One. audio"
+    want: "heard a:The first one. audio"
   - name: past the cap, the oldest lose their audio
     audio_limit: 50
     steps:
-      - {op: add, session: a, text: "One. Two."}
-      - {op: add, session: b, text: "Three."}
-      - {op: add, session: c, text: "Four."}
+      - {op: add, session: a, text: "The first one. The second one."}
+      - {op: add, session: b, text: "The third one."}
+      - {op: add, session: c, text: "The fourth one."}
       - {op: next}
       - {op: finish, samples: 10}
       - {op: next}
       - {op: finish, samples: 20}
       - {op: next}
       - {op: finish, samples: 20}
-    want: "heard c:Four. audio, b:Three. audio, a:One."
+    want: "heard c:The fourth one. audio, b:The third one. audio, a:The first one."
   - name: one answer bigger than the cap keeps none, and the older ones keep theirs
     audio_limit: 50
     steps:
@@ -1129,13 +1170,13 @@ queue:
     want: "heard b:Two. audio, a:One. audio"
   - name: skip hears the one playing, and the next one waiting plays
     steps:
-      - {op: add, session: a, text: "One. Two."}
-      - {op: add, session: b, text: "Three."}
-      - {op: add, session: c, text: "Four."}
+      - {op: add, session: a, text: "The first one. The second one."}
+      - {op: add, session: b, text: "The third one."}
+      - {op: add, session: c, text: "The fourth one."}
       - {op: next}
       - {op: skip}
       - {op: next}
-    want: "playing b:Three. 2 of 3 | waiting c:Four. | heard a:One."
+    want: "playing b:The third one. 2 of 3 | waiting c:The fourth one. | heard a:The first one."
   - name: skip with nothing waiting leaves the voice free
     steps:
       - {op: add, session: a, text: "One."}
@@ -1163,11 +1204,11 @@ queue:
     want: "playing b:Two. 2 of 3 | waiting c:Three. | heard a:One."
   - name: skip while paused changes nothing
     steps:
-      - {op: add, session: a, text: "One. Two."}
+      - {op: add, session: a, text: "The first one. The second one."}
       - {op: next}
       - {op: hold, hold: user, at: 1}
       - {op: skip}
-    want: "waiting a:Two. | held user"
+    want: "waiting a:The second one. | held user"
   - name: skip stops a replay played through a pause, and the pause holds the rest
     steps:
       - {op: add, session: a, text: "One."}
@@ -1186,36 +1227,36 @@ queue:
     steps:
       - {op: catch_up}
       - {op: hold, hold: user}
-      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: a, text: "A says one.", draft: true}
       - {op: add, session: b, text: "B asks for an OK."}
-      - {op: add, session: a, text: "A two.", draft: true}
-      - {op: add, session: c, text: "C one.", draft: true}
+      - {op: add, session: a, text: "A says two.", draft: true}
+      - {op: add, session: c, text: "C says one.", draft: true}
       - {op: release, hold: user}
-    want: "waiting a:A one. draft ×2, b:B asks for an OK., c:C one. draft | step a 1 of 2 · no raise"
+    want: "waiting a:A says one. draft ×2, b:B asks for an OK., c:C says one. draft | step a 1 of 2 · no raise"
   - name: the answer playing when the pause began joins its session's catch-up
     steps:
       - {op: catch_up}
-      - {op: add, session: a, text: "A one. A two.", answer: true}
+      - {op: add, session: a, text: "A says one. A says two.", answer: true}
       - {op: next}
       - {op: hold, hold: user, at: 1}
-      - {op: add, session: a, text: "A three.", draft: true}
+      - {op: add, session: a, text: "A says three.", draft: true}
       - {op: release, hold: user}
-    want: "waiting a:A one. draft ×2 | step a 1 of 1 · no raise"
+    want: "waiting a:A says one. draft ×2 | step a 1 of 1 · no raise"
   - name: a lone answer held mid-way resumes at its sentence, as without catch-up
     steps:
       - {op: catch_up}
-      - {op: add, session: a, text: "One. Two.", answer: true}
+      - {op: add, session: a, text: "The first one. The second one.", answer: true}
       - {op: next}
       - {op: hold, hold: user, at: 1}
       - {op: release, hold: user}
       - {op: next}
-    want: "playing a:Two. 1 of 1 | step a 1 of 1 · no raise"
+    want: "playing a:The second one. 1 of 1 | step a 1 of 1 · no raise"
   - name: a catch-up made from plain answers loses their secrets
     steps:
       - {op: catch_up}
       - {op: hold, hold: user}
       - {op: add, session: a, text: "Set API_KEY=sk-abcdef123456 in the env.", draft: true}
-      - {op: add, session: a, text: "Done.", draft: true}
+      - {op: add, session: a, text: "That is done.", draft: true}
       - {op: release, hold: user}
     want: "waiting a:Set API_KEY=redacted in the env. draft ×2 | step a 1 of 1 · no raise"
   - name: a draft does not play before it is written, and nothing behind it plays
@@ -1241,22 +1282,22 @@ queue:
     steps:
       - {op: catch_up}
       - {op: hold, hold: user}
-      - {op: add, session: a, text: "A one.", draft: true}
-      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: add, session: a, text: "A says one.", draft: true}
+      - {op: add, session: a, text: "A says two.", draft: true}
       - {op: release, hold: user}
       - {op: fill, id: 3}
       - {op: next}
-    want: "playing a:A one. ×2 1 of 1 | step a 1 of 1 · no raise"
+    want: "playing a:A says one. ×2 1 of 1 | step a 1 of 1 · no raise"
   - name: sessions play in the order of their oldest missed answer
     steps:
       - {op: catch_up}
       - {op: hold, hold: user}
-      - {op: add, session: b, text: "B one.", draft: true}
-      - {op: add, session: a, text: "A one.", draft: true}
-      - {op: add, session: b, text: "B two.", draft: true}
-      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: add, session: b, text: "B says one.", draft: true}
+      - {op: add, session: a, text: "A says one.", draft: true}
+      - {op: add, session: b, text: "B says two.", draft: true}
+      - {op: add, session: a, text: "A says two.", draft: true}
       - {op: release, hold: user}
-    want: "waiting b:B one. draft ×2, a:A one. draft ×2 | step b 1 of 2 · no raise"
+    want: "waiting b:B says one. draft ×2, a:A says one. draft ×2 | step b 1 of 2 · no raise"
   - name: a prompt during the pause drops its session's answers before the catch-up
     steps:
       - {op: catch_up}
@@ -1296,10 +1337,10 @@ queue:
     steps:
       - {op: catch_up}
       - {op: hold, hold: call}
-      - {op: add, session: a, text: "A one.", draft: true}
-      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: add, session: a, text: "A says one.", draft: true}
+      - {op: add, session: a, text: "A says two.", draft: true}
       - {op: release, hold: call}
-    want: "waiting a:A one. draft ×2 | step a 1 of 1 · no raise"
+    want: "waiting a:A says one. draft ×2 | step a 1 of 1 · no raise"
   - name: play now on a draft during a pause waits for its rewrite, then plays through the pause
     steps:
       - {op: catch_up}
@@ -1330,11 +1371,11 @@ queue:
     steps:
       - {op: catch_up}
       - {op: hold, hold: user}
-      - {op: add, session: a, text: "A one.", draft: true}
-      - {op: add, session: b, text: "B one.", draft: true}
-      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: add, session: a, text: "A says one.", draft: true}
+      - {op: add, session: b, text: "B says one.", draft: true}
+      - {op: add, session: a, text: "A says two.", draft: true}
       - {op: release, hold: user, raise: true}
-    want: "waiting a:A one. draft ×2, b:B one. draft | step a 1 of 2 · raise"
+    want: "waiting a:A says one. draft ×2, b:B says one. draft | step a 1 of 2 · raise"
   - name: "the update waits for its window: nothing plays before the raise"
     steps:
       - {op: catch_up}
@@ -1707,7 +1748,7 @@ pill:
     want: "speaking a · go to session"
   - name: after a resume, the list counts its place
     steps:
-      - {op: add, session: a, text: "One. Two."}
+      - {op: add, session: a, text: "The first one. The second one."}
       - {op: add, session: b, text: "Three."}
       - {op: add, session: c, text: "Four."}
       - {op: next}
@@ -1739,7 +1780,7 @@ pill:
     want: "speaking a · 1 of 2"
   - name: a held answer that plays alone after a dictation has no status
     steps:
-      - {op: add, session: a, text: "One. Two."}
+      - {op: add, session: a, text: "The first one. The second one."}
       - {op: next}
       - {op: hold, hold: dictation, at: 1}
       - {op: release, hold: dictation}
@@ -1765,7 +1806,7 @@ pill:
     want: "nothing"
   - name: pause shows how many wait, the held answer among them
     steps:
-      - {op: add, session: a, text: "One. Two."}
+      - {op: add, session: a, text: "The first one. The second one."}
       - {op: add, session: b, text: "Three."}
       - {op: next}
       - {op: hold, hold: user, at: 1}

@@ -117,7 +117,7 @@ struct VoiceQueue {
         language: String = "en", at now: Date = Date(), reply: Reply? = nil, draft: Bool = false
     ) -> Int? {
         let text = ClaudeSpeakable.spokenRedacted(text)
-        let sentences = ClaudeSpeakable.sentences(ClaudeSpeakable.speakable(text))
+        let sentences = ClaudeSpeakable.voiceSentences(text)
         guard !sentences.isEmpty else { return nil }
         lastID += 1
         var entry = Entry(id: lastID, session: session, text: text, sentences: sentences, style: style,
@@ -189,7 +189,7 @@ struct VoiceQueue {
     ) -> Bool {
         guard let index = waiting.firstIndex(where: { $0.id == id && $0.draft }) else { return false }
         let text = text.map(ClaudeSpeakable.spokenRedacted)
-        let sentences = text.map { ClaudeSpeakable.sentences(ClaudeSpeakable.speakable($0)) } ?? []
+        let sentences = text.map(ClaudeSpeakable.voiceSentences) ?? []
         if let text, !sentences.isEmpty {
             waiting[index].text = text
             waiting[index].sentences = sentences
@@ -274,7 +274,7 @@ struct VoiceQueue {
             let replies = kept[at].replies + entry.replies
             let text = ClaudeSpeakable.spokenRedacted(replies.map(\.plain).joined(separator: " "))
             var merged = Entry(id: lastID, session: entry.session, text: text,
-                               sentences: ClaudeSpeakable.sentences(ClaudeSpeakable.speakable(text)),
+                               sentences: ClaudeSpeakable.voiceSentences(text),
                                style: nil, localVoice: kept[at].localVoice, language: kept[at].language,
                                added: kept[at].added)
             merged.replies = replies
