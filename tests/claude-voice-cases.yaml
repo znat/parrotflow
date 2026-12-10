@@ -1181,8 +1181,508 @@ queue:
       - {op: next}
     want: "waiting b:Two. | held user | heard a:One. audio"
 
+  # voice.catch_up. `answer: true` is an agent's answer; `draft: true` one kept raw during a pause.
+  - name: a pause keeps answers raw, and resume makes one draft per session where its oldest was
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: b, text: "B asks for an OK."}
+      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: add, session: c, text: "C one.", draft: true}
+      - {op: release, hold: user}
+    want: "waiting a:A one. draft ×2, b:B asks for an OK., c:C one. draft | step a 1 of 2 · no raise"
+  - name: the answer playing when the pause began joins its session's catch-up
+    steps:
+      - {op: catch_up}
+      - {op: add, session: a, text: "A one. A two.", answer: true}
+      - {op: next}
+      - {op: hold, hold: user, at: 1}
+      - {op: add, session: a, text: "A three.", draft: true}
+      - {op: release, hold: user}
+    want: "waiting a:A one. draft ×2 | step a 1 of 1 · no raise"
+  - name: a lone answer held mid-way resumes at its sentence, as without catch-up
+    steps:
+      - {op: catch_up}
+      - {op: add, session: a, text: "One. Two.", answer: true}
+      - {op: next}
+      - {op: hold, hold: user, at: 1}
+      - {op: release, hold: user}
+      - {op: next}
+    want: "playing a:Two. 1 of 1 | step a 1 of 1 · no raise"
+  - name: a catch-up made from plain answers loses their secrets
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "Set API_KEY=sk-abcdef123456 in the env.", draft: true}
+      - {op: add, session: a, text: "Done.", draft: true}
+      - {op: release, hold: user}
+    want: "waiting a:Set API_KEY=redacted in the env. draft ×2 | step a 1 of 1 · no raise"
+  - name: a draft does not play before it is written, and nothing behind it plays
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: b, text: "B asks for an OK."}
+      - {op: release, hold: user}
+      - {op: next}
+    want: "waiting a:A one. draft, b:B asks for an OK. | step a 1 of 1 · no raise"
+  - name: written, the draft plays its new words
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: b, text: "B asks for an OK."}
+      - {op: release, hold: user}
+      - {op: fill, id: 1, text: "While you were away: A is done."}
+      - {op: next}
+    want: "playing a:While you were away: A is done. 1 of 2 | waiting b:B asks for an OK. | step a 1 of 1 · no raise"
+  - name: a failed call plays the plain answers it covers, not opened, so the session is named
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: release, hold: user}
+      - {op: fill, id: 3}
+      - {op: next}
+    want: "playing a:A one. ×2 1 of 1 | step a 1 of 1 · no raise"
+  - name: sessions play in the order of their oldest missed answer
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: b, text: "B one.", draft: true}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: b, text: "B two.", draft: true}
+      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: release, hold: user}
+    want: "waiting b:B one. draft ×2, a:A one. draft ×2 | step b 1 of 2 · no raise"
+  - name: a prompt during the pause drops its session's answers before the catch-up
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: add, session: b, text: "B one.", draft: true}
+      - {op: drop, session: a}
+      - {op: add, session: a, text: "A three.", draft: true}
+      - {op: release, hold: user}
+    want: "waiting b:B one. draft, a:A three. draft | step b 1 of 2 · no raise"
+  - name: a dictation alone does not gather answers
+    steps:
+      - {op: catch_up}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: a, text: "A two.", answer: true}
+      - {op: hold, hold: dictation}
+      - {op: release, hold: dictation}
+    want: "waiting a:A one., a:A two."
+  - name: with catch_up off, a resume plays every answer
+    steps:
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: a, text: "A two.", answer: true}
+      - {op: release, hold: user}
+    want: "waiting a:A one., a:A two."
+  - name: a call over while still paused does not gather yet
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: hold, hold: call}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: release, hold: call}
+    want: "waiting a:A one. draft, a:A two. draft | held user"
+  - name: the end of a call gathers like a resume
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: call}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: release, hold: call}
+    want: "waiting a:A one. draft ×2 | step a 1 of 1 · no raise"
+  - name: play now on a draft during a pause waits for its rewrite, then plays through the pause
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: ask, id: 1}
+      - {op: next}
+      - {op: fill, id: 1, text: "A is done."}
+      - {op: next}
+    want: "playing a:A is done. asked 1 of 1 | held user"
+  - name: skip on a catch-up ends that session's update, and the next waits for Next update
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user}
+      - {op: fill, id: 4, text: "A is done."}
+      - {op: next}
+      - {op: skip}
+      - {op: next}
+    want: "waiting b:B one. | step a over, next b | heard a:A is done. ×2 opened"
+
+  # The steps: after a resume, one session's update at a time. `raise: true` is a resume by you;
+  # `raised`, its window came to the front; `next_update`, the pill's button or the Skip key.
+  - name: resume starts the steps at the oldest session, its window owed
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: b, text: "B one.", draft: true}
+      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: release, hold: user, raise: true}
+    want: "waiting a:A one. draft ×2, b:B one. draft | step a 1 of 2 · raise"
+  - name: "the update waits for its window: nothing plays before the raise"
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: next}
+    want: "waiting a:A one., b:B one. | step a 1 of 2 · raise"
+  - name: raised, the step plays its own session only
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+    want: "playing a:A one. 1 of 2 | waiting b:B one. | step a 1 of 2"
+  - name: "after the update nothing else plays: it waits for Next update"
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: finish}
+      - {op: next}
+    want: "waiting b:B one. | step a over, next b | heard a:A one."
+  - name: Next update moves to the next session, its window owed again
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: finish}
+      - {op: next_update}
+      - {op: next}
+    want: "waiting b:B one. | step b 2 of 2 · raise | heard a:A one."
+  - name: after the last update, all caught up
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: finish}
+      - {op: next_update}
+      - {op: raised}
+      - {op: next}
+      - {op: finish}
+    want: "step b all caught up | heard b:B one., a:A one."
+  - name: all caught up shown, the steps end and the voice plays as usual
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: finish}
+      - {op: next_update}
+      - {op: raised}
+      - {op: next}
+      - {op: finish}
+      - {op: end_steps}
+      - {op: add, session: c, text: "C one.", answer: true}
+      - {op: next}
+    want: "playing c:C one. 1 of 1 | heard b:B one., a:A one."
+  - name: one update waiting still uses the steps
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: finish}
+    want: "step a all caught up | heard a:A one."
+  - name: "✕ is a pause: the steps stop and the rest wait"
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: finish}
+      - {op: hold, hold: user}
+    want: "waiting b:B one. | held user | heard a:A one."
+  - name: a resume after ✕ starts again from the oldest left
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: finish}
+      - {op: hold, hold: user}
+      - {op: release, hold: user, raise: true}
+    want: "waiting b:B one. | step b 1 of 1 · raise | heard a:A one."
+  - name: a new answer during the update joins the end, and the count goes up
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: add, session: c, text: "C one.", answer: true}
+    want: "playing a:A one. 1 of 3 | waiting b:B one., c:C one. | step a 1 of 3"
+  - name: a new answer from the session just heard joins the end
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: finish}
+      - {op: add, session: a, text: "A two.", answer: true}
+    want: "waiting b:B one., a:A two. | step a over, next b, a | heard a:A one."
+  - name: a prompt in the session being heard ends its update; nothing else plays
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: drop, session: a}
+      - {op: next}
+    want: "waiting b:B one. | step a over, next b"
+  - name: "a prompt in the last session waiting leaves nothing next: all caught up"
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: finish}
+      - {op: drop, session: b}
+    want: "step a all caught up | heard a:A one."
+  - name: skip before the update plays ends it too
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: skip}
+    want: "waiting b:B one. | step a over, next b | heard a:A one."
+  - name: skipping a replay asked for during the steps leaves the step's update waiting
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: add, session: c, text: "C one.", answer: true}
+      - {op: ask, id: 3}
+      - {op: next}
+      - {op: skip}
+    want: "waiting a:A one., b:B one. | step a 1 of 2 | heard c:C one."
+  - name: a notification during the steps plays at once, out of turn
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: finish}
+      - {op: add, session: c, text: "C asks for an OK."}
+      - {op: next}
+    want: "playing c:C asks for an OK. 2 of 3 | waiting b:B one. | step a over, next b | heard a:A one."
+  - name: a dictation during the update holds it and keeps the step
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: hold, hold: dictation}
+    want: "waiting a:A one., b:B one. | held dictation | step a 1 of 2"
+  - name: the dictation over, the update picks up
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: hold, hold: dictation}
+      - {op: release, hold: dictation}
+      - {op: next}
+    want: "playing a:A one. 1 of 2 | waiting b:B one. | step a 1 of 2"
+  - name: a pause that ran out raises no window, and still waits for Next update
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user}
+      - {op: next}
+      - {op: finish}
+    want: "waiting b:B one. | step a over, next b | heard a:A one."
+  - name: Next update after a pause that ran out does raise
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user}
+      - {op: next}
+      - {op: finish}
+      - {op: next_update}
+    want: "waiting b:B one. | step b 2 of 2 · raise | heard a:A one."
+  - name: "the steps do not need a window: raised with none found, it still waits for Next update"
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: finish}
+      - {op: next_update}
+    want: "waiting b:B one. | step b 2 of 2 · raise | heard a:A one."
+  - name: "only notifications waiting: no steps, they play as before"
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A asks for an OK."}
+      - {op: release, hold: user, raise: true}
+      - {op: next}
+    want: "playing a:A asks for an OK. 1 of 1"
+  - name: with catch_up off, a resume plays every answer in order, no steps
+    steps:
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: next}
+      - {op: finish}
+      - {op: next}
+    want: "playing b:B one. 2 of 2 | heard a:A one."
+  - name: turning catch_up off ends the steps
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", answer: true}
+      - {op: release, hold: user, raise: true}
+      - {op: raised}
+      - {op: next}
+      - {op: finish}
+      - {op: catch_up_off}
+      - {op: next}
+    want: "playing b:B one. 2 of 2 | heard a:A one."
+
 # What the pill says after the steps. The playing session's key stands for its name.
 pill:
+  - name: a step's update speaks with its place, and no Go to session
+    steps: [{op: catch_up}, {op: hold, hold: user}, {op: add, session: a, text: "A one.", answer: true},
+            {op: add, session: b, text: "B one.", answer: true}, {op: release, hold: user, raise: true},
+            {op: raised}, {op: next}]
+    out_of_sight: true
+    want: "speaking a · 1 of 2"
+  - name: one update speaks with no place
+    steps: [{op: catch_up}, {op: hold, hold: user}, {op: add, session: a, text: "A one.", answer: true},
+            {op: release, hold: user, raise: true}, {op: raised}, {op: next}]
+    want: "speaking a"
+  - name: before its window comes up, the step says it is catching up
+    steps: [{op: catch_up}, {op: hold, hold: user}, {op: add, session: a, text: "A one.", answer: true},
+            {op: add, session: b, text: "B one.", answer: true}, {op: release, hold: user, raise: true}]
+    want: "catching up · a · 1 of 2"
+  - name: after the update, Next update names the next session, its key, and how many are left
+    steps: [{op: catch_up}, {op: hold, hold: user}, {op: add, session: a, text: "A one.", answer: true},
+            {op: add, session: b, text: "B one.", answer: true}, {op: add, session: c, text: "C one.", answer: true},
+            {op: release, hold: user, raise: true}, {op: raised}, {op: next}, {op: finish}]
+    want: "a · next update: b · ⌃⌥S · 2 left"
+  - name: after the last update, all caught up
+    steps: [{op: catch_up}, {op: hold, hold: user}, {op: add, session: a, text: "A one.", answer: true},
+            {op: release, hold: user, raise: true}, {op: raised}, {op: next}, {op: finish}]
+    want: "all caught up"
+  - name: a notification during the steps speaks with its own name and no place
+    steps: [{op: catch_up}, {op: hold, hold: user}, {op: add, session: a, text: "A one.", answer: true},
+            {op: add, session: b, text: "B one.", answer: true}, {op: release, hold: user, raise: true},
+            {op: raised}, {op: next}, {op: finish}, {op: add, session: c, text: "C asks for an OK."}, {op: next}]
+    want: "speaking c"
+  - name: ✕ puts the pill back to paused, with what waits
+    steps: [{op: catch_up}, {op: hold, hold: user}, {op: add, session: a, text: "A one.", answer: true},
+            {op: add, session: b, text: "B one.", answer: true}, {op: release, hold: user, raise: true},
+            {op: raised}, {op: next}, {op: finish}, {op: hold, hold: user}]
+    want: "paused · 1 waiting"
+  - name: a dictation during the steps leaves the screen to the recording pill
+    steps: [{op: catch_up}, {op: hold, hold: user}, {op: add, session: a, text: "A one.", answer: true},
+            {op: add, session: b, text: "B one.", answer: true}, {op: release, hold: user, raise: true},
+            {op: raised}, {op: next}, {op: finish}, {op: hold, hold: dictation}]
+    want: "nothing"
+  - name: between resume and the first word of a catch-up, it says which session and its place
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: add, session: b, text: "B one.", draft: true}
+      - {op: release, hold: user}
+    want: "catching up · a · 1 of 2"
+  - name: one session to catch up on has no place
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: add, session: a, text: "A two.", draft: true}
+      - {op: release, hold: user}
+    want: "catching up · a"
+  - name: a draft rewritten after a dictation is not a catch-up
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: dictation}
+      - {op: add, session: a, text: "A one.", draft: true}
+      - {op: release, hold: dictation}
+    want: "nothing"
   - name: nothing plays, nothing shows
     steps:
       - {op: add, session: a, text: "One."}
@@ -1371,6 +1871,29 @@ pill:
 
 # The Answers submenu: its title, then each row as name · when · what was said [its actions].
 # Times are counted back from the steps' now; `known` are the sessions with a window.
+# Where the voice pill docks under a session's window. Capsule 300x42, screen 1440x875 from 0,0.
+pill_dock:
+  - name: centred under the window, 8 points below
+    window: [100, 400, 800, 500]
+    capsule: [300, 42]
+    screen: [0, 0, 1440, 875]
+    want: "350,350"
+  - name: no room below, inside the window's bottom edge
+    window: [100, 20, 800, 800]
+    capsule: [300, 42]
+    screen: [0, 0, 1440, 875]
+    want: "350,28"
+  - name: a window half off the left edge keeps the pill on screen
+    window: [-200, 400, 400, 300]
+    capsule: [300, 42]
+    screen: [0, 0, 1440, 875]
+    want: "0,350"
+  - name: a window below the screen's bottom keeps the pill on screen
+    window: [100, -100, 800, 600]
+    capsule: [300, 42]
+    screen: [0, 0, 1440, 875]
+    want: "350,0"
+
 answers_menu:
   - name: nothing heard, nothing waiting
     steps: []

@@ -86,18 +86,38 @@ final class ClaudeVoice {
 
     /// Set by the app: the voice is held from hotkey down until this is false.
     var isRecording: () -> Bool = { false }
-    /// Set by the app: what the pill says about the voice, or nil to take it away. Sent on
-    /// every change, and each second while there is something to say.
-    var onVoicePill: (VoicePill?) -> Void = { _ in }
+    /// Set by the app: recording, transcribing, pasting or offering. No window is raised meanwhile.
+    var isDictating: () -> Bool = { false }
+    /// Set by the app: what the pill says about the voice, or nil to take it away, and the window it
+    /// docks under, in screen points, or nil to float. Sent on every change, and each second while
+    /// there is something to say.
+    var onVoicePill: (VoicePill?, CGRect?) -> Void = { _, _ in }
 
     private let speaker = Speaker()
     /// Answers, notifications and questions. Progress lines are said or dropped, never queued.
-    private var queue = VoiceQueue() { didSet { pillSoon() } }
+    private var queue = VoiceQueue() {
+        didSet {
+            pillSoon()
+            if queue.step != oldValue.step { stepChanged(from: oldValue.step) }
+        }
+    }
     /// Your pause. Set and cleared together with the `.user` hold.
     private(set) var paused: VoicePause?
     private var pauseEnd: Timer?
     private var wakeWatch: NSObjectProtocol?
     static let pausedKey = "voice.pausedUntil"
+    /// When the pause or the call began, kept across a relaunch for the catch-up's time away.
+    static let pausedSinceKey = "voice.pausedSince"
+    private var heldSince: Date?
+    /// The last pause or call, as long as it lasted. Nil when its start is not known.
+    private var away: TimeInterval?
+    /// Drafts being written.
+    private var writing: Set<Int> = []
+    /// The last time a dictation was seen under way. Its paste can land a moment after it ends.
+    private var dictatedAt = Date.distantPast
+    private var caughtUpEnd: DispatchWorkItem?
+    /// The pill's window, logged when it changes.
+    private var dockedUnder: String?
     /// While `voice.pause_during_calls` is on.
     private var callWatch: CallWatch?
     private var call: VoiceCall? { didSet { pillSoon() } }
@@ -216,9 +236,11 @@ final class ClaudeVoice {
             }
             let stored = UserDefaults.standard.object(forKey: Self.pausedKey) as? Date
             if let restored = VoicePause.restored(stored, now: Date()) {
+                heldSince = UserDefaults.standard.object(forKey: Self.pausedSinceKey) as? Date
                 pause(restored, by: "restored")
             } else if stored != nil {
                 UserDefaults.standard.removeObject(forKey: Self.pausedKey)
+                UserDefaults.standard.removeObject(forKey: Self.pausedSinceKey)
             }
         } else if !settings.enabled, listener != nil {
             listener = nil
@@ -227,12 +249,14 @@ final class ClaudeVoice {
             pauseEnd?.invalidate()
             pauseEnd = nil
             queue = VoiceQueue()
+            heldSince = nil
             call = nil
             answerLine = nil
             dictationWatch?.invalidate()
             dictationWatch = nil
             speaker.stop()
         }
+        queue.catchUp = settings.catchUp
         watchCalls()
         warmIfNeeded()
         syncHooks()
@@ -261,6 +285,7 @@ final class ClaudeVoice {
         case .started(let app):
             Log.write("claude voice: call started (\(app)), held" + (paused == nil ? "" : ", already paused"))
             call = .on(app)
+            if heldSince == nil { heldSince = Date() }
             hold(.call)
         case .ended(let app):
             guard callApp != nil else { return Log.write("claude voice: call over (\(app)), not held") }
@@ -343,6 +368,8 @@ final class ClaudeVoice {
         if callApp == nil { call = nil }
         UserDefaults.standard.set(pause.stored, forKey: Self.pausedKey)
         if !queue.holds.contains(.user) || queue.playing != nil { hold(.user) }
+        if heldSince == nil { heldSince = Date() }
+        UserDefaults.standard.set(heldSince, forKey: Self.pausedSinceKey)
         armPauseEnd()
         Log.write("claude voice: paused \(pause.phrase(now: Date())) (\(cause)), \(queue.waiting.count) waiting")
     }
@@ -353,17 +380,17 @@ final class ClaudeVoice {
         Log.write("claude voice: resumed (\(cause)), \(queue.waiting.count) waiting")
         let held = callApp != nil
         call = nil
-        if held { release(.call) }
-        if paused != nil { endPause() }
+        if held { release(.call, raise: true) }
+        if paused != nil { endPause(raise: true) }
     }
 
-    private func endPause() {
+    private func endPause(raise: Bool = false) {
         paused = nil
         if callApp == nil { call = nil }
         pauseEnd?.invalidate()
         pauseEnd = nil
         UserDefaults.standard.removeObject(forKey: Self.pausedKey)
-        release(.user)
+        release(.user, raise: raise)
     }
 
     /// One timer to the deadline, and a look on wake: a timer does not count the time asleep.
@@ -401,9 +428,16 @@ final class ClaudeVoice {
         }
     }
 
-    private func release(_ cause: VoiceQueue.Hold) {
+    /// `raise`: you resumed, so the catch-up's first session comes to the front.
+    private func release(_ cause: VoiceQueue.Hold, raise: Bool = false) {
         guard queue.holds.contains(cause) else { return }
-        queue.release(cause)
+        if cause == .dictation { dictatedAt = Date() }
+        queue.release(cause, raise: raise)
+        if cause != .dictation, queue.holds.isDisjoint(with: [.user, .call]) {
+            away = heldSince.map { Date().timeIntervalSince($0) }
+            heldSince = nil
+            UserDefaults.standard.removeObject(forKey: Self.pausedSinceKey)
+        }
         if !queue.waiting.isEmpty {
             let still = queue.holds.map(\.rawValue).sorted().joined(separator: ", ")
             Log.write("claude voice: released (\(cause.rawValue)), \(queue.waiting.count) waiting"
@@ -412,24 +446,32 @@ final class ClaudeVoice {
         playNext()
     }
 
+    /// `reply`: an agent's answer, not a notification or a question. `draft`: said once a model writes it.
     private func enqueue(
-        _ text: String, session: String, progress: Bool = false, tone: String? = nil, writtenFor: String
+        _ text: String, session: String, progress: Bool = false, tone: String? = nil, writtenFor: String,
+        reply: VoiceQueue.Reply? = nil, draft: Bool = false
     ) {
         let said = ClaudeSpeakable.spokenRedacted(text)
         let language = ClaudeSpeakable.spokenLanguage(said, writtenFor: writtenFor)
         let voice = voicing(for: session, language: language, writtenFor: writtenFor, progress: progress, tone: tone)
-        queue.add(session: session, text: said, style: voice.style, localVoice: voice.local, language: language)
+        queue.add(session: session, text: said, style: voice.style, localVoice: voice.local, language: language,
+                  reply: reply, draft: draft)
         playNext()
     }
 
     /// Says the next answer when none plays and nothing holds the voice. The
     /// session's name goes on a line of its own, so it never shifts the
-    /// sentence a held answer resumes from. An answer asked for from the menu has none.
+    /// sentence a held answer resumes from. An answer asked for from the menu has none,
+    /// and a catch-up names its session itself. Drafts are written once no pause holds them.
     private func playNext() {
+        let free = queue.holds.isDisjoint(with: [.user, .call])
+        for entry in queue.waiting where entry.draft && (free || entry.id == queue.due?.id) { write(entry) }
+        raiseStep()
         guard let entry = queue.startNext() else { return }
         // Progress lines give way; another session's answer keeps its place.
         speaker.dropProgress()
-        let lead = entry.asked ? "" : opening(for: entry.session)
+        let intro = entry.asked ? "" : opening(for: entry.session)
+        let lead = entry.opened ? "" : intro
         if entry.resume > 0 {
             Log.write("claude voice: resumed \(project(of: entry.session)) at sentence \(entry.resume + 1) "
                 + "of \(entry.sentences.count)")
@@ -452,23 +494,80 @@ final class ClaudeVoice {
         answerLine = nil
         let audio = wholeTake
         take = nil
-        if let id = queue.playing?.id { queue.finish(id, audio: audio) }
+        if let finished = queue.playing { queue.finish(finished.id, audio: audio) }
         playNext()
     }
 
     /// Every sentence of the answer playing, once all are made.
     private var wholeTake: [[Float]]? { take?.allSatisfy { $0 != nil } == true ? take?.compactMap { $0 } : nil }
 
-    /// The answer playing stops and goes to the heard ones; the next one waiting plays.
+    /// The answer playing stops and goes to the heard ones; the next one waiting plays. During the
+    /// steps it ends the step's update, and once that is over it is Next update.
     func skip(by cause: String = "pill") {
-        guard settings.enabled, let playing = queue.playing else { return }
+        guard settings.enabled else { return }
+        if queue.playing == nil, queue.step?.phase == .waitingForNext { return nextUpdate(by: cause) }
+        let stepping = queue.step.flatMap { $0.phase == .playing ? $0.session : nil }
+        guard let session = queue.playing?.session ?? stepping else { return }
         let audio = wholeTake
-        speaker.stop()
+        if queue.playing != nil { speaker.stop() }
         answerLine = nil
         take = nil
         queue.skip(audio: audio)
-        Log.write("claude voice: skipped \(project(of: playing.session)) (\(cause)), \(queue.waiting.count) waiting")
+        Log.write("claude voice: skipped \(project(of: session)) (\(cause)), \(queue.waiting.count) waiting")
         playNext()
+    }
+
+    /// The next session's update: its window comes to the front, then it plays.
+    func nextUpdate(by cause: String = "pill") {
+        guard settings.enabled, queue.nextStep() else { return }
+        Log.write("claude voice: next update (\(cause))")
+        playNext()
+    }
+
+    /// ✕ on the pill: the rest wait, paused.
+    func stopSteps(by cause: String = "pill") {
+        guard queue.step != nil else { return }
+        pause(.untilResumed, by: "catch-up stopped, \(cause)")
+    }
+
+    /// Owed after Resume or Next update. Waits a second past any dictation: its paste goes to the front app.
+    private func raiseStep() {
+        guard let step = queue.step, step.front == .owed, queue.holds.isEmpty else { return }
+        if isDictating() { dictatedAt = Date() }
+        guard Date().timeIntervalSince(dictatedAt) >= 1 else { return }
+        queue.raised()
+        findByTitle(step.session, prompted: false)
+        goTo(step.session)
+    }
+
+    private func stepChanged(from old: VoiceQueue.Step?) {
+        guard let step = queue.step else {
+            caughtUpEnd?.cancel()
+            caughtUpEnd = nil
+            if let old, old.phase != .caughtUp { Log.write("claude voice: catch-up stopped, \(queue.waiting.count) waiting") }
+            return
+        }
+        let name = project(of: step.session)
+        switch step.phase {
+        case .playing where old?.position != step.position || old?.session != step.session:
+            let total = step.position + queue.stepsLeft.count
+            Log.write("claude voice: update \(step.position) of \(total), \(name)"
+                + (step.front == .none ? ", its window not raised: nobody resumed" : ""))
+        case .waitingForNext where old?.phase != .waitingForNext:
+            let left = queue.stepsLeft
+            Log.write("claude voice: \(name) is over, waiting for Next update: "
+                + left.map(project(of:)).joined(separator: ", "))
+        case .caughtUp where old?.phase != .caughtUp:
+            Log.write("claude voice: all caught up, staying on \(name)")
+            let work = DispatchWorkItem { [weak self] in
+                self?.caughtUpEnd = nil
+                self?.queue.endSteps()
+            }
+            caughtUpEnd = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
+        default:
+            break
+        }
     }
 
     /// The menu's Play again and Play now: says `id` at once, then what was playing goes on.
@@ -558,6 +657,7 @@ final class ClaudeVoice {
                     if speaker.remote == nil || settings.progressLocal { speaker.prepare(language, download: false) }
                 }
                 if !prompt.isEmpty {
+                    sessions[id]?.task = prompt
                     Task.detached {
                         let latest = transcript.flatMap { agent.latestSummary(transcript: $0) }
                         let title = transcript.flatMap { agent.title(transcript: $0) }
@@ -686,6 +786,7 @@ final class ClaudeVoice {
     }
 
     /// `settle`: the hook can arrive before the last line of the transcript is written.
+    /// During a pause or a call, the answer is kept raw for the catch-up, not rewritten.
     private func answer(
         _ ended: ClaudeSpeakable.TurnEnd?, transcript: URL? = nil, written: String?,
         session: String, settle: TimeInterval
@@ -694,6 +795,7 @@ final class ClaudeVoice {
         let settings = settings
         let config = config
         let toned = speaker.remote != nil
+        let held = settings.catchUp && !queue.holds.isDisjoint(with: [.user, .call])
         let request = sessions[session]?.task
         let language = sessions[session]?.language
         let agent = sessions[session]?.agent
@@ -702,91 +804,197 @@ final class ClaudeVoice {
         Task.detached {
             if settle > 0 { try? await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000)) }
             let turn = ended ?? transcript.flatMap { agent?.lastTurn(transcript: $0) }
-            let spoken = await Self.spoken(turn: turn, written: written, request: request, language: language,
-                                           settings: settings, config: config, toned: toned, opening: opening)
+            guard let reply = Self.prepared(turn: turn, written: written, request: request, language: language)
+            else { return }
+            let spoken = held ? nil : await Self.spoken(reply, settings: settings, config: config, toned: toned,
+                                                         opening: opening)
             await MainActor.run { [weak self] in
-                guard let self, let spoken else { return }
+                guard let self else { return }
                 guard asked == self.turns[session, default: 0] else {
                     Log.write("claude voice: dropped an answer — a new prompt came first in that session")
                     return
                 }
-                self.lastAnswerOpening = opening
                 self.lastKind = nil
-                if self.sessions[session]?.language == nil { self.sessions[session]?.language = spoken.language }
+                if self.sessions[session]?.language == nil { self.sessions[session]?.language = reply.language }
+                guard let spoken else {
+                    return self.enqueue(reply.plain, session: session, writtenFor: reply.language, reply: reply,
+                                        draft: true)
+                }
+                self.lastAnswerOpening = opening
                 if let task = spoken.task { self.sessions[session]?.label = task }
-                self.enqueue(spoken.text, session: session, tone: spoken.tone, writtenFor: spoken.language)
+                self.enqueue(spoken.text, session: session, tone: spoken.tone, writtenFor: spoken.language,
+                             reply: reply)
             }
         }
+    }
+
+    /// A draft's words: the rewrite of its one answer, or one catch-up for several. A catch-up
+    /// that fails leaves the plain answers it covers.
+    private func write(_ entry: VoiceQueue.Entry) {
+        guard writing.insert(entry.id).inserted else { return }
+        let (id, session, replies) = (entry.id, entry.session, entry.replies)
+        let (settings, config, toned) = (settings, config, speaker.remote != nil)
+        let name = project(of: session)
+        // A catch-up merged again after a second pause covers answers from before it too.
+        let away = away.map { max($0, Date().timeIntervalSince(replies[0].at)) }
+        let request = sessions[session]?.task ?? replies.last?.request
+        let opening = VoicePrompt.opening(from: VoicePrompt.openings(in: VoicePrompt.rewrite.current?.text ?? ""),
+                                          after: lastAnswerOpening)
+        if replies.count > 1 {
+            Log.write("claude voice: catch-up \(name), \(replies.count) answers over "
+                + (away.map(ClaudeSpeakable.away) ?? "an unknown time"))
+        }
+        Task.detached {
+            let spoken: Spoken? = replies.count == 1
+                ? await Self.spoken(replies[0], settings: settings, config: config, toned: toned, opening: opening)
+                : await Self.caughtUp(replies, project: name, away: away, request: request, settings: settings,
+                                      config: config, toned: toned)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.writing.remove(id)
+                // The voice was turned off and on: the id may now be another entry's.
+                guard self.queue.entry(id)?.replies == replies else { return self.playNext() }
+                if replies.count == 1 { self.lastAnswerOpening = opening }
+                if let task = spoken?.task { self.sessions[session]?.label = task }
+                let text = spoken.map { ClaudeSpeakable.spokenRedacted($0.text) }
+                let writtenFor = spoken?.language ?? replies.last?.language ?? "en"
+                let language = text.map { ClaudeSpeakable.spokenLanguage($0, writtenFor: writtenFor) }
+                    ?? self.queue.entry(id)?.language ?? writtenFor
+                let voice = self.voicing(for: session, language: language, writtenFor: writtenFor, progress: false,
+                                         tone: spoken?.tone)
+                self.queue.fill(id, text: text, style: voice.style, localVoice: voice.local, language: language)
+                self.playNext()
+            }
+        }
+    }
+
+    /// A turn's answer as the rewrite and the catch-up read it. Nil when it has nothing to say.
+    static func prepared(
+        turn: ClaudeSpeakable.TurnEnd?, written: String?, request: String? = nil, language: String? = nil
+    ) -> VoiceQueue.Reply? {
+        let asked = request ?? turn?.prompt
+        let written = turn.flatMap { $0.answer.isEmpty ? nil : $0.answer } ?? written ?? ""
+        let language = language ?? asked.flatMap(ClaudeSpeakable.language(of:))
+            ?? ClaudeSpeakable.language(of: written) ?? "en"
+        let rows = ClaudeSpeakable.tableRows(written)
+        let recap = turn?.recap.map {
+            ClaudeSpeakable.clean([$0, turn?.ask].compactMap { $0 }.joined(separator: "\n"), language: language)
+        }
+        let plain = recap ?? ClaudeSpeakable.plainAnswer(rows, language: language)
+        guard !plain.isEmpty else { return nil }
+        return VoiceQueue.Reply(request: asked, reply: ClaudeSpeakable.clean(rows, language: language), recap: recap,
+                                earlier: turn?.earlier, language: language, written: written, plain: plain)
     }
 
     /// What the end of a turn is worth saying, and how. Fails open: no
     /// model, or a model that fails, still says the recap or `plainAnswer`.
     /// `toned` asks the model for a tone even when the words need no rewrite.
     static func spoken(
-        turn: ClaudeSpeakable.TurnEnd?, written: String?, request: String? = nil, language: String? = nil,
-        settings: Config.Voice, config: Config, toned: Bool, opening: Int? = nil
-    ) async -> Spoken? {
-        let asked = request ?? turn?.prompt
-        let written = turn.flatMap { $0.answer.isEmpty ? nil : $0.answer } ?? written ?? ""
-        let language = language ?? asked.flatMap(ClaudeSpeakable.language(of:))
-            ?? ClaudeSpeakable.language(of: written) ?? "en"
-        let rows = ClaudeSpeakable.tableRows(written)
-        let reply = ClaudeSpeakable.clean(rows, language: language)
-        let recap = turn?.recap.map {
-            ClaudeSpeakable.clean([$0, turn?.ask].compactMap { $0 }.joined(separator: "\n"), language: language)
-        }
-        let plain = recap ?? ClaudeSpeakable.plainAnswer(rows, language: language)
-        guard !plain.isEmpty else { return nil }
+        _ reply: VoiceQueue.Reply, settings: Config.Voice, config: Config, toned: Bool, opening: Int? = nil
+    ) async -> Spoken {
         let base = toned ? settings.speechTone : nil
-        let fallback = Spoken(text: plain, tone: base.map { ClaudeSpeakable.instructions(base: $0, shift: nil) },
-                               language: language)
+        let fallback = Spoken(text: reply.plain, tone: base.map { ClaudeSpeakable.instructions(base: $0, shift: nil) },
+                              language: reply.language)
         guard config.llmEnabled else { return fallback }
         guard let prompt = VoicePrompt.rewrite.current else {
             Log.write("claude voice: \(VoicePrompt.rewrite.builtIn.path) is missing, saying it plain")
             return fallback
         }
-
         let named = settings.model.trimmingCharacters(in: .whitespaces)
         let model = config.model(named: named) ?? config.model(for: .general)
         let started = Date()
         do {
             let raw = try await LLM.complete(
                 system: prompt.text,
-                user: ClaudeSpeakable.rewriteInput(request: asked, reply: reply, recap: recap,
-                                                   earlier: turn?.earlier, language: language,
+                user: ClaudeSpeakable.rewriteInput(request: reply.request, reply: reply.reply, recap: reply.recap,
+                                                   earlier: reply.earlier, language: reply.language,
                                                    opening: opening),
                 json: true, maxTokens: 800, config: model
             )
-            let parsed = ClaudeSpeakable.parseSpoken(LLM.stripThinking(raw))
-            if !parsed.json {
-                Log.write("claude voice: rewrite reply is not JSON (prompt: \(prompt.source.shown)), "
-                    + (parsed.say.isEmpty ? "saying it plain" : "saying it as written"))
-                if parsed.say.isEmpty { return fallback }
-            }
-            let said = ClaudeSpeakable.ceiling(ClaudeSpeakable.clean(parsed.say, language: language))
-            let ground = ClaudeSpeakable.grounded(said, in: [reply, recap ?? "", asked ?? ""].joined(separator: " "))
-            // Translated, the words cannot overlap, so the check would always say no.
-            let source = ClaudeSpeakable.language(of: written)
-            let translated = source != nil && source != language
-            if translated, let source { Log.write("claude voice: answer translated from \(source) to \(language), not checked") }
-            guard !said.isEmpty, translated || ground >= ClaudeSpeakable.groundedFloor else {
-                Log.write(String(format: "claude voice: %@ wrote words the reply does not have (%.2f), saying it plain",
-                                 model.name, ground))
+            let said = said(raw, from: [reply], prompt: (VoicePrompt.rewrite, prompt.source), model: model.name,
+                            base: base)
+            guard let spoken = said.spoken else {
                 var plain = fallback
-                plain.task = parsed.task
+                plain.task = said.task
                 return plain
             }
-            let opener = ClaudeSpeakable.spokenOpener(parsed.opener)
-            let text = opener.isEmpty ? said : opener + " " + said
             Log.write(String(format: "claude voice: %@ answered in %.1fs, %d chars of reply to %d, shift \"%@\"",
-                             model.name, Date().timeIntervalSince(started), reply.count + (recap?.count ?? 0),
-                             text.count, parsed.tone ?? "none"))
-            return Spoken(text: text, tone: base.map { ClaudeSpeakable.instructions(base: $0, shift: parsed.tone) },
-                          language: language, task: parsed.task)
+                             model.name, Date().timeIntervalSince(started),
+                             reply.reply.count + (reply.recap?.count ?? 0), spoken.text.count, said.shift ?? "none"))
+            return spoken
         } catch {
             Log.write("claude voice: rewrite failed, saying it plain — \(error.localizedDescription)")
             return fallback
         }
+    }
+
+    /// One line for a session's missed answers, or nil: the caller says each one plain.
+    static func caughtUp(
+        _ replies: [VoiceQueue.Reply], project: String, away: TimeInterval?, request: String?,
+        settings: Config.Voice, config: Config, toned: Bool
+    ) async -> Spoken? {
+        let plain = "claude voice: catch-up \(project), saying \(replies.count) answers plain"
+        guard config.llmEnabled else {
+            Log.write(plain + " — no model")
+            return nil
+        }
+        guard let prompt = VoicePrompt.catchUp.current else {
+            Log.write(plain + " — \(VoicePrompt.catchUp.builtIn.path) is missing")
+            return nil
+        }
+        let named = settings.model.trimmingCharacters(in: .whitespaces)
+        let model = config.model(named: named) ?? config.model(for: .general)
+        let language = replies.last?.language ?? "en"
+        let started = Date()
+        do {
+            let raw = try await LLM.complete(
+                system: prompt.text,
+                user: ClaudeSpeakable.catchUpInput(project: project, away: away, request: request, replies: replies,
+                                                   language: language),
+                json: true, maxTokens: 800, config: model
+            )
+            let said = said(raw, from: replies, prompt: (VoicePrompt.catchUp, prompt.source), model: model.name,
+                            base: toned ? settings.speechTone : nil)
+            guard let spoken = said.spoken else {
+                Log.write(plain + " — the reply could not be said")
+                return nil
+            }
+            Log.write(String(format: "claude voice: %@ caught up on %@ in %.1fs, %d answers to %d chars",
+                             model.name, project, Date().timeIntervalSince(started), replies.count, spoken.text.count))
+            return spoken
+        } catch {
+            Log.write(plain + " — \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    /// The model's JSON as a line, or nil when it is empty or has words the answers do not.
+    private static func said(
+        _ raw: String, from replies: [VoiceQueue.Reply], prompt: (VoicePrompt, VoicePrompt.Source), model: String,
+        base: String?
+    ) -> (spoken: Spoken?, task: String?, shift: String?) {
+        let language = replies.last?.language ?? "en"
+        let parsed = ClaudeSpeakable.parseSpoken(LLM.stripThinking(raw))
+        if !parsed.json {
+            Log.write("claude voice: \(prompt.0.rawValue) reply is not JSON (prompt: \(prompt.1.shown)), "
+                + (parsed.say.isEmpty ? "saying it plain" : "saying it as written"))
+            if parsed.say.isEmpty { return (nil, nil, nil) }
+        }
+        let said = ClaudeSpeakable.ceiling(ClaudeSpeakable.clean(parsed.say, language: language))
+        let sources = replies.flatMap { [$0.reply, $0.recap ?? "", $0.request ?? ""] }.joined(separator: " ")
+        let ground = ClaudeSpeakable.grounded(said, in: sources)
+        // Translated, the words cannot overlap, so the check would always say no.
+        let source = replies.lazy.compactMap { ClaudeSpeakable.language(of: $0.written) }.first { $0 != language }
+        if let source { Log.write("claude voice: answer translated from \(source) to \(language), not checked") }
+        guard !said.isEmpty, source != nil || ground >= ClaudeSpeakable.groundedFloor else {
+            Log.write(String(format: "claude voice: %@ wrote words the reply does not have (%.2f), saying it plain",
+                             model, ground))
+            return (nil, parsed.task, nil)
+        }
+        let opener = ClaudeSpeakable.spokenOpener(parsed.opener)
+        return (Spoken(text: opener.isEmpty ? said : opener + " " + said,
+                       tone: base.map { ClaudeSpeakable.instructions(base: $0, shift: parsed.tone) },
+                       language: language, task: parsed.task), parsed.task, parsed.tone)
     }
 
     // MARK: - Which session is talking
@@ -901,18 +1109,22 @@ final class ClaudeVoice {
             let at = rect.map(SpeakingFrame.describe) ?? "-"
             Log.write("claude voice: glow for \(session.project) (\(session.agent.rawValue) pid \(session.pid ?? 0)) on \(app), \(how) at \(at)")
         }
-        if let window = session.window ?? restorePin(id, host: host) {
-            note("pinned", sessions[id]?.rect)
-            return frame.show(window: window, host: host, rect: sessions[id]?.rect)
-        }
-        guard let guess = SpeakingFrame.guessWindow(host: host, project: session.project) else {
+        guard let place = place(of: id, host: host) else {
             note("no pin and no safe guess, hidden", nil)
             return frame.hide(now: true)
         }
+        note(place.guessed ? "guessed" : "pinned", sessions[id]?.rect)
+        frame.show(window: place.element, host: host, rect: sessions[id]?.rect)
+    }
+
+    /// The session's pane or window: pinned, restored from a saved pin, or a safe guess, which is kept.
+    private func place(of id: String, host: pid_t) -> (element: AXUIElement, guessed: Bool)? {
+        guard let session = sessions[id] else { return nil }
+        if let window = session.window ?? restorePin(id, host: host) { return (window, false) }
+        guard let guess = SpeakingFrame.guessWindow(host: host, project: session.project) else { return nil }
         sessions[id]?.window = guess
         sessions[id]?.rect = SpeakingFrame.frame(of: guess)
-        note("guessed", sessions[id]?.rect)
-        frame.show(window: guess, host: host, rect: sessions[id]?.rect)
+        return (guess, true)
     }
 
     private func keepPin(_ id: String, rect: CGRect) {
@@ -956,13 +1168,15 @@ final class ClaudeVoice {
     /// Also each second, so "Go to session" follows the window, and the pill comes back
     /// after a dictation took it.
     private func updatePill() {
+        if queue.step?.front == .owed { playNext() }
         let id = queue.playing?.session
         if id == nil || id != pillSession { pillDismissed = nil }
         if let id { pillSession = id }
+        let stepping = queue.step != nil
         let state = VoicePill.of(
-            queue, name: id.flatMap(pillName),
+            queue, name: { stepping ? self.project(of: $0) : self.pillName($0) },
             goToSession: id.map { $0 != pillDismissed && host(of: $0) != nil && !watching($0) } ?? false,
-            call: call
+            call: call, key: settings.skipKey?.display
         )
         if state == nil, case .speaking = pill {
             // Between two answers it stays.
@@ -977,7 +1191,28 @@ final class ClaudeVoice {
         }
         pillLinger?.cancel()
         pillLinger = nil
-        showPill(state)
+        showPill(state, under: state == nil ? nil : dock())
+    }
+
+    /// Under the step's window once it was raised, while nothing from another session plays.
+    private func dock() -> CGRect? {
+        guard let step = queue.step, step.front == .raised,
+              queue.playing.map({ $0.session == step.session }) ?? true else {
+            dockedUnder = nil
+            return nil
+        }
+        var rect: CGRect?
+        // Found when it was raised.
+        if host(of: step.session) != nil, let element = sessions[step.session]?.window {
+            rect = SpeakingFrame.window(of: element).flatMap(SpeakingFrame.frame(of:)) ?? sessions[step.session]?.rect
+        }
+        let under = project(of: step.session) + (rect.map { " at " + SpeakingFrame.describe($0) } ?? "")
+        if under != dockedUnder {
+            dockedUnder = under
+            Log.write(rect == nil ? "claude voice: no window for \(project(of: step.session)), the pill floats"
+                                  : "claude voice: pill docked under \(under)")
+        }
+        return rect
     }
 
     private func pillName(_ id: String) -> String? {
@@ -987,10 +1222,10 @@ final class ClaudeVoice {
             task: session.label ?? ClaudeSpeakable.taskWords(session.task, skipping: session.project))
     }
 
-    private func showPill(_ state: VoicePill?) {
+    private func showPill(_ state: VoicePill?, under window: CGRect? = nil) {
         if state != pill { Log.write("claude voice: pill \(state?.summary ?? "gone")") }
         pill = state
-        onVoicePill(state)
+        onVoicePill(state, window)
         if state == nil {
             pillCheck?.invalidate()
             pillCheck = nil
@@ -1009,8 +1244,10 @@ final class ClaudeVoice {
     }
 
     func goTo(_ id: String) {
-        guard let host = host(of: id), let app = NSRunningApplication(processIdentifier: host) else { return }
-        if let element = sessions[id]?.window, let window = SpeakingFrame.window(of: element) {
+        guard let host = host(of: id), let app = NSRunningApplication(processIdentifier: host) else {
+            return Log.write("claude voice: no window known for \(project(of: id)), nothing to go to")
+        }
+        if let element = place(of: id, host: host)?.element, let window = SpeakingFrame.window(of: element) {
             AXUIElementPerformAction(window, kAXRaiseAction as CFString)
         }
         let activated = app.activate()

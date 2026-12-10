@@ -414,6 +414,8 @@ final class PillModel: ObservableObject {
     var onSkipVoice: (() -> Void)?
     var onResumeVoice: (() -> Void)?
     var onNotNowVoice: (() -> Void)?
+    var onNextUpdate: (() -> Void)?
+    var onStopCatchUp: (() -> Void)?
 
     /// How much of the alert's clock is left, 1 down to 0. Published, because
     /// a `withAnimation` over 15s does not give the value back.
@@ -546,17 +548,22 @@ final class PillHUD {
     }
 
     /// The voice, only on a pill that is free or already showing it. Nil takes
-    /// away only that state, never a dictation's.
-    func voice(_ pill: VoicePill?) {
+    /// away only that state, never a dictation's. `window`: centred under it, in screen
+    /// points; nil floats.
+    func voice(_ pill: VoicePill?, under window: NSRect? = nil) {
         let showing: Bool
         if case .voice = model.state, panel?.isVisible == true, !isFading { showing = true } else { showing = false }
         guard let pill else {
             if showing { fadeOut() }
             return
         }
-        if showing ? model.state == .voice(pill) : panel?.isVisible == true { return }
+        if showing ? model.state == .voice(pill) && voiceWindow == window : panel?.isVisible == true { return }
+        voiceWindow = window
         set(.voice(pill))
     }
+
+    /// The window the voice pill docks under.
+    private var voiceWindow: NSRect?
 
     /// Several lines about something that could not run, as markdown. A
     /// `duration` of nil leaves it up until `hide()`, with no bar.
@@ -1203,6 +1210,13 @@ final class PillHUD {
     /// that grows stays centred and one that arrives after you have moved to
     /// the other monitor arrives on that one.
     private func anchor(_ size: NSSize) -> (origin: NSPoint, dock: Dock) {
+        if case .voice = model.state, let window = voiceWindow,
+           let visible = screen(showing: window)?.visibleFrame {
+            let margin = currentBleed
+            let capsule = NSSize(width: size.width - margin * 2, height: size.height - margin * 2)
+            let origin = PillMetrics.under(window, capsule: capsule, on: visible)
+            return (NSPoint(x: origin.x - margin, y: origin.y - margin), .free)
+        }
         // Every state of a dictation that has an anchor, not just the last one.
         // The point of aiming the pill is that it says where the words are
         // going *before* they go there, and a pill that pointed at the caret
@@ -1776,6 +1790,18 @@ enum PillMetrics {
         min(540, max(270, CGFloat(message.count) * 7.5 + 78))
     }
 
+    /// Centred under `window`, or inside its bottom edge when its screen has no room below. All in
+    /// screen points; the capsule's origin, without the bleed.
+    static func under(_ window: NSRect, capsule: NSSize, on visible: NSRect) -> NSPoint {
+        let gap: CGFloat = 8
+        var y = window.minY - gap - capsule.height
+        if y < visible.minY { y = window.minY + gap }
+        return NSPoint(
+            x: min(max(window.midX - capsule.width / 2, visible.minX), visible.maxX - capsule.width),
+            y: min(max(y, visible.minY), visible.maxY - capsule.height)
+        )
+    }
+
     static let goToSession = "Go to session ›"
     static let pauseVoice = "Pause"
     static let skipVoice = "Skip"
@@ -1784,6 +1810,14 @@ enum PillMetrics {
     static let notNow = "Not now"
     static func usingTheMic(_ app: String) -> String { "\(app) is using the mic" }
     static func callOver(_ waiting: Int) -> String { "Call over · \(waiting) waiting" }
+    static func catchingUp(_ name: String) -> String { "Catching up · \(name)" }
+    static func nextUpdate(_ name: String) -> String { "Next update: \(name)" }
+    static func left(_ count: Int) -> String { "\(count) left" }
+    static let allCaughtUp = "All caught up"
+    static let stopCatchUp = "Stop here. The rest stay waiting."
+    static let voiceKeyFont: NSFont = .monospacedSystemFont(ofSize: 10, weight: .medium)
+    /// A keycap inside a button: 3pt either side, never under 20 wide, 5pt from the label.
+    static func voiceKey(_ key: String) -> CGFloat { 5 + max(20, measure(key, voiceKeyFont) + 6) }
 
     static let voiceChipFont: NSFont = rounded(11, .semibold)
     static let voiceButtonFont: NSFont = rounded(12, .semibold)
@@ -1828,6 +1862,17 @@ enum PillMetrics {
             parts.append(measure(callOver(count), sentenceFont))
             status = nil
             parts += [rule + button(resumeVoice, true), button(notNow, false)]
+        case .catchingUp(let name, let place):
+            parts.append(measure(catchingUp(name), sentenceFont))
+            status = place
+        case .nextUpdate(let name, let next, let count, let key):
+            parts.append(measure(name, sentenceFont))
+            parts.append(rule + button(nextUpdate(next), true) + (key.map(voiceKey) ?? 0))
+            parts += [measure(left(count), voiceChipFont) + voiceChipPad * 2, rule + voiceButtonHeight]
+            status = nil
+        case .caughtUp:
+            parts.append(measure(allCaughtUp, sentenceFont))
+            status = nil
         }
         if let status { parts.append(measure(status, voiceChipFont) + voiceChipPad * 2) }
         // One more gap for the spacer before the buttons, which sit closer to the edge than the symbol.
@@ -2524,7 +2569,9 @@ private struct MessageContent: View {
 
 /// `[waveform] name  2 waiting | [⏸] [⏭] | [Go to session ›]`,
 /// `[pause] Voice paused  3 waiting | [Resume]`, `[muted] Voice paused  Zoom is using the mic | [Resume]`,
-/// or `[waveform] Call over · 3 waiting | [Resume] [Not now]`. Measured by `PillMetrics.voice`.
+/// `[waveform] Call over · 3 waiting | [Resume] [Not now]`, `[waveform] Catching up · name  1 of 3`,
+/// `[check] name | [Next update: other ⌃⌥S] 2 left | [✕]`, or `[check] All caught up`.
+/// Measured by `PillMetrics.voice`.
 private struct VoiceContent: View {
     let pill: VoicePill
 
@@ -2577,6 +2624,35 @@ private struct VoiceContent: View {
                 rule
                 button(PillMetrics.resumeVoice, symbol: "play.fill", accent: true) { model.onResumeVoice?() }
                 button(PillMetrics.notNow, symbol: nil, accent: false) { model.onNotNowVoice?() }
+            case .catchingUp(let name, let place):
+                symbol("waveform", color: theme.accent)
+                Text(PillMetrics.catchingUp(name)).font(Font(PillMetrics.sentenceFont)).lineLimit(1)
+                chip(place)
+                Spacer(minLength: 0)
+            case .nextUpdate(let name, let next, let left, let key):
+                symbol("checkmark", color: theme.muted)
+                Text(name).font(Font(PillMetrics.sentenceFont)).lineLimit(1)
+                Spacer(minLength: 0)
+                rule
+                button(PillMetrics.nextUpdate(next), symbol: "play.fill", accent: true, key: key) {
+                    model.onNextUpdate?()
+                }
+                chip(PillMetrics.left(left))
+                rule
+                Button { model.onStopCatchUp?() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(theme.muted)
+                        .frame(width: PillMetrics.voiceButtonHeight, height: PillMetrics.voiceButtonHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(PillMetrics.stopCatchUp)
+                .accessibilityLabel(PillMetrics.stopCatchUp)
+            case .caughtUp:
+                symbol("checkmark", color: theme.accent)
+                Text(PillMetrics.allCaughtUp).font(Font(PillMetrics.sentenceFont)).lineLimit(1).fixedSize()
+                Spacer(minLength: 0)
             }
         }
         .padding(.leading, PillMetrics.padding)
@@ -2608,11 +2684,23 @@ private struct VoiceContent: View {
         Rectangle().fill(theme.foreground.opacity(0.10)).frame(width: 1, height: 22)
     }
 
-    private func button(_ label: String, symbol: String?, accent: Bool, action: @escaping () -> Void) -> some View {
+    private func button(
+        _ label: String, symbol: String?, accent: Bool, key: String? = nil, action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 9, weight: .bold)) }
                 Text(label).font(Font(PillMetrics.voiceButtonFont)).lineLimit(1)
+                if let key {
+                    Text(key)
+                        .font(Font(PillMetrics.voiceKeyFont))
+                        .padding(.horizontal, 3)
+                        .frame(minWidth: 20, minHeight: 17)
+                        .background {
+                            RoundedRectangle(cornerRadius: 4).fill(theme.controlFill)
+                                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(theme.controlEdge, lineWidth: 0.5) }
+                        }
+                }
             }
             .fixedSize()
             .padding(.horizontal, PillMetrics.voiceButtonPad)

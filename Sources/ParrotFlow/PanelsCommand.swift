@@ -836,6 +836,12 @@ enum PanelsCommand {
             .call(app: "Zoom"),
             .call(app: "Microsoft Teams"),
             .callOver(waiting: 3),
+            .catchingUp(name: glow, status: "1 of 3"),
+            .speaking(name: "parrotflow", status: "1 of 3", goToSession: false),
+            .nextUpdate(name: "parrotflow", next: "redrock", left: 2, key: "⌃⌥S"),
+            .nextUpdate(name: "parrotflow-claude-voice-session-pill", next: "parrotflow-voice-catchup", left: 12,
+                        key: nil),
+            .caughtUp,
         ].map { pill(.voice($0), docked: .free) }
         // The offer before it is asked for: the bird and the key, and nothing
         // else. First because it is what every dictation now ends as — the ones

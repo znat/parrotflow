@@ -594,15 +594,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // the pill's own window, which costs as much again.
         pill.warm()
         claudeVoice.isRecording = { [weak self] in self?.recorder.isRecording ?? false }
-        claudeVoice.onVoicePill = { [weak self] state in
+        claudeVoice.isDictating = { [weak self] in
+            guard let self else { return false }
+            return self.recorder.isRecording || self.runsInFlight > 0 || self.offerIsUp
+        }
+        claudeVoice.onVoicePill = { [weak self] state, window in
             self?.showWaitingCount()
-            guard let self, state == nil || !(self.recorder.isRecording || self.runsInFlight > 0 || self.offerIsUp)
-            else { return }
-            self.pill.voice(state)
+            guard let self, state == nil || !self.claudeVoice.isDictating() else { return }
+            self.pill.voice(state, under: window)
         }
         pill.model.onGoToSession = { [weak self] in self?.claudeVoice.goToPillSession() }
         pill.model.onPauseVoice = { [weak self] in self?.claudeVoice.pause() }
         pill.model.onSkipVoice = { [weak self] in self?.claudeVoice.skip() }
+        pill.model.onNextUpdate = { [weak self] in self?.claudeVoice.nextUpdate() }
+        pill.model.onStopCatchUp = { [weak self] in self?.claudeVoice.stopSteps() }
         pill.model.onResumeVoice = { [weak self] in self?.claudeVoice.resume() }
         pill.model.onNotNowVoice = { [weak self] in self?.claudeVoice.notNow() }
         recorder.onLevel = { [weak self] level in
