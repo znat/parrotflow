@@ -2137,9 +2137,10 @@ The Claude app's window gets the pill of the session selected in its sidebar.
 Switch sessions there, and the pill follows within about a second. A terminal
 session under remote control, shown in the app as "Connected", gets this pill
 too, besides the one on its own pane. A cloud session, or a page that is not a
-session (New, Scheduled), gets none. The Codex app gets none. The log says
-`session pills: Claude shows local_261f…: redcrawl at 0,0 1400x900`, or
-`Claude shows epitaxy, no session here`.
+session (New, Scheduled), gets none. The Codex app gets none. The
+`session pills:` log line ends with one part per Claude window, such as
+`Claude shows local_cb3f…: redcrawl at 0,79 2056x1185` or `Claude shows
+epitaxy, no session here`.
 
 - **Pause** pauses this session only. Its answers wait, and the other
   sessions keep talking. A paused session survives a relaunch.

@@ -375,7 +375,7 @@ final class SessionPills {
                 if !entries.isEmpty {
                     let windows = appWindows.read(app.hosts, top: top)
                     let places = ClaudeAppPage.places(windows, entries: entries, live: app.live)
-                    shows = ClaudeAppPage.describe(windows, places: places, names: app.names)
+                    shows = ClaudeAppPage.describe(windows, entries: entries, live: app.live, names: app.names)
                     found += places
                 }
             }

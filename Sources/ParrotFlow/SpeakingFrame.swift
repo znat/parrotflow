@@ -427,8 +427,8 @@ final class SpeakingFrame {
         return nil
     }
 
-    /// These calls run on the main thread. A timeout set on an element covers
-    /// only that element, and the default lets a hung host hold the thread for seconds.
+    /// A timeout set on an element covers only that element, and the default
+    /// lets a hung host hold the calling thread, often the main one, for seconds.
     static func value(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
         AXUIElementSetMessagingTimeout(element, 0.5)
         var value: CFTypeRef?
