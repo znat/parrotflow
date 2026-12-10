@@ -380,6 +380,19 @@ enum ClaudeHooksCommand {
         /// Each session's own pill after `steps`, as `SessionVoice.summary`: "a: paused · 2 waiting | b: idle".
         struct SessionPill: Decodable { var name: String; var steps: [QueueStep]; var sessions: [String]; var want: String }
         var sessionVoice: [SessionPill] = []
+        /// A session pill's items after `steps`, as "summary: hover", joined by " | ".
+        struct PillItems: Decodable { var name: String; var steps: [QueueStep]; var session: String; var want: String }
+        var sessionPillItems: [PillItems] = []
+        /// Which session's pill the pointer brings. `mouse` and `rect`s are [x, y(, width, height)], y up;
+        /// window `bounds` are y down from `top`, front to back. `want`: a session, or "none".
+        struct PillHit: Decodable {
+            struct Place: Decodable { var session: String; var host: Int32; var rect: [Double] }
+            struct Window: Decodable { var pid: Int32; var bounds: [Double] }
+            struct Shown: Decodable { var session: String; var frame: [Double] }
+            var name: String; var mouse: [Double]; var places: [Place]; var windows: [Window]
+            var pill: Shown?; var top: Double; var want: String
+        }
+        var sessionPillHit: [PillHit] = []
         /// Rects are [x, y, width, height] in screen points, y up. `want`: the capsule's origin, "x,y".
         struct Dock: Decodable { var name: String; var window: [Double]; var capsule: [Double]; var screen: [Double]; var want: String }
         var pillDock: [Dock] = []
@@ -436,6 +449,7 @@ enum ClaudeHooksCommand {
             case queue, pill
             case pillDock = "pill_dock"
             case sessionVoice = "session_voice"
+            case sessionPillItems = "session_pill", sessionPillHit = "session_pill_hit"
             case answers = "answers_menu"
             case pauseUntil = "pause_until"
             case pauseRestored = "pause_restored"
@@ -475,6 +489,8 @@ enum ClaudeHooksCommand {
             queue = try c.decodeIfPresent([Queue].self, forKey: .queue) ?? []
             pill = try c.decodeIfPresent([Pill].self, forKey: .pill) ?? []
             sessionVoice = try c.decodeIfPresent([SessionPill].self, forKey: .sessionVoice) ?? []
+            sessionPillItems = try c.decodeIfPresent([PillItems].self, forKey: .sessionPillItems) ?? []
+            sessionPillHit = try c.decodeIfPresent([PillHit].self, forKey: .sessionPillHit) ?? []
             pillDock = try c.decodeIfPresent([Dock].self, forKey: .pillDock) ?? []
             answers = try c.decodeIfPresent([Answers].self, forKey: .answers) ?? []
             pauseUntil = try c.decodeIfPresent([Pause].self, forKey: .pauseUntil) ?? []
@@ -626,6 +642,18 @@ enum ClaudeHooksCommand {
         return "\(Int(origin.x)),\(Int(origin.y))"
     }
 
+    static func pillHit(_ item: Cases.PillHit) -> String {
+        func rect(_ v: [Double]) -> CGRect { v.count == 4 ? CGRect(x: v[0], y: v[1], width: v[2], height: v[3]) : .zero }
+        let hit = SessionPill.hit(
+            CGPoint(x: item.mouse.first ?? 0, y: item.mouse.last ?? 0),
+            places: item.places.map { SessionPlace(session: $0.session, host: $0.host, rect: rect($0.rect)) },
+            pill: item.pill.map { ($0.session, rect($0.frame)) },
+            windows: item.windows.enumerated().map { SpeakingFrame.Shown(id: $0.offset, pid: $0.element.pid,
+                                                                         bounds: rect($0.element.bounds)) },
+            top: item.top)
+        return hit ?? "none"
+    }
+
     /// "Answers · 1 waiting > b · just now · Two. [Play now] | --- | a · 2 min ago · One. [Play again]".
     static func answers(_ item: Cases.Answers) -> String {
         let (queue, _, problem) = play(item.steps)
@@ -765,6 +793,13 @@ enum ClaudeHooksCommand {
                 $0 + ": " + SessionVoice.of(queue, session: $0, name: { $0 }).summary
             }.joined(separator: " | "), want: item.want)
         }
+        for item in cases.sessionPillItems {
+            let (queue, _, problem) = play(item.steps)
+            let items = SessionPill.items(SessionVoice.of(queue, session: item.session, name: { $0 }))
+            check(item.name, got: problem ?? items.map { "\($0.summary): \($0.hover)" }.joined(separator: " | "),
+                  want: item.want)
+        }
+        for item in cases.sessionPillHit { check(item.name, got: pillHit(item), want: item.want) }
         for item in cases.pillDock { check(item.name, got: dock(item), want: item.want) }
         for item in cases.pauseUntil { check(item.name, got: pause(item, .until), want: item.want) }
         for item in cases.pauseRestored { check(item.name, got: pause(item, .restored), want: item.want) }

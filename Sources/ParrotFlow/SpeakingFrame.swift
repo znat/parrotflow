@@ -17,6 +17,7 @@ final class SpeakingFrame {
     private let halo = CAShapeLayer()
     /// The voice's lift, falling slowly so the glow pulses instead of flickering.
     private var shown: CGFloat = 0
+    private var breathing = false
     private var target: AXUIElement?
     private var follow: Timer?
     private var hiding: DispatchWorkItem?
@@ -36,8 +37,10 @@ final class SpeakingFrame {
     /// Frames `window` (a window or a pane) and follows it. `rect` is where it
     /// was last seen: if the element dies or starts answering for another pane,
     /// the one still at `rect` is used instead, never the one with focus.
-    func show(window: AXUIElement, host: pid_t, rect: CGRect?) {
+    /// `breathing`: the focused session, silent. The voice's level stops it.
+    func show(window: AXUIElement, host: pid_t, rect: CGRect?, breathing: Bool = false) {
         hiding?.cancel()
+        breathe(breathing)
         follow?.invalidate()
         shown = 0
         target = window
@@ -173,6 +176,7 @@ final class SpeakingFrame {
     /// 0 to about 0.3: the voice's loudness. Rises at once, falls over
     /// about a quarter of a second.
     func level(_ rms: Float) {
+        if breathing { breathe(false) }
         shown = max(CGFloat(min(1, rms * 10)), shown * 0.82)
         CATransaction.begin()
         CATransaction.setAnimationDuration(0.05)
@@ -182,6 +186,39 @@ final class SpeakingFrame {
         halo.lineWidth = 5 + 7 * shown
         halo.shadowRadius = 10 + 16 * shown
         CATransaction.commit()
+    }
+
+    /// Board 7 of the Voice Controls Bar canvas: low, rising and falling over 4 seconds. Still with Reduce Motion.
+    private func breathe(_ on: Bool) {
+        breathing = on
+        for layer in [core, halo] { layer.removeAnimation(forKey: "breathe") }
+        guard on else { return }
+        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        core.opacity = still ? 0.6 : 0.4
+        core.lineWidth = 2
+        halo.opacity = still ? 0.35 : 0.15
+        halo.lineWidth = 5
+        halo.shadowRadius = still ? 14 : 10
+        CATransaction.commit()
+        guard !still else { return }
+        func cycle(_ layer: CALayer, _ changes: [(String, CGFloat, CGFloat)]) {
+            let group = CAAnimationGroup()
+            group.animations = changes.map { key, from, to in
+                let change = CABasicAnimation(keyPath: key)
+                change.fromValue = from
+                change.toValue = to
+                return change
+            }
+            group.duration = 2
+            group.autoreverses = true
+            group.repeatCount = .infinity
+            group.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            layer.add(group, forKey: "breathe")
+        }
+        cycle(core, [("opacity", 0.4, 0.8)])
+        cycle(halo, [("opacity", 0.15, 0.5), ("shadowRadius", 10, 20), ("lineWidth", 5, 8)])
     }
 
     private func paint() {
@@ -261,7 +298,7 @@ final class SpeakingFrame {
         return index > 0 && windows[index - 1].id == glow ? .inPlace(id) : .above(id)
     }
 
-    private static func shown() -> [Shown]? {
+    static func shown() -> [Shown]? {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[String: Any]] else { return nil }
         return list.compactMap { window in

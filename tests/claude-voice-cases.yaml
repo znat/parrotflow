@@ -2806,3 +2806,105 @@ session_voice:
       - {op: end_focus}
     sessions: [a, b]
     want: "a: idle | b: idle"
+
+session_pill:
+  - name: nothing playing
+    steps: []
+    session: a
+    want: "pause: Pause this session | skip off: Skip this answer | focus: Only this session speaks"
+  - name: speaking, with the queue's count
+    steps:
+      - {op: add, session: a, text: "A says the first thing.", answer: true}
+      - {op: add, session: b, text: "B says the first thing.", answer: true}
+      - {op: next}
+    session: a
+    want: "wave: Speaking · 1 waiting | pause: Pause this session | skip: Skip this answer | focus: Only this session speaks"
+  - name: another session speaking leaves this one idle
+    steps:
+      - {op: add, session: b, text: "B says the first thing.", answer: true}
+      - {op: next}
+    session: a
+    want: "pause: Pause this session | skip off: Skip this answer | focus: Only this session speaks"
+  - name: paused with one answer
+    steps:
+      - {op: pause_session, session: a}
+      - {op: add, session: a, text: "A says the first thing.", answer: true}
+    session: a
+    want: "count 1: Paused · 1 answer waiting | resume: Resume this session | focus: Only this session speaks"
+  - name: in focus and speaking
+    steps:
+      - {op: focus, session: a}
+      - {op: add, session: b, text: "B says the first thing.", answer: true}
+      - {op: add, session: c, text: "C says the first thing.", answer: true}
+      - {op: add, session: a, text: "A says the first thing.", answer: true}
+      - {op: next}
+    session: a
+    want: "end focus 2: In focus · 2 held elsewhere. Click to end. | pause: Pause this session | skip: Skip this answer"
+  - name: in focus and silent, nothing to skip
+    steps:
+      - {op: focus, session: a}
+    session: a
+    want: "end focus 0: In focus · 0 held elsewhere. Click to end. | pause: Pause this session | skip off: Skip this answer"
+  - name: held by another's focus
+    steps:
+      - {op: focus, session: a}
+      - {op: add, session: b, text: "B says the first thing.", answer: true}
+    session: b
+    want: "count 1: Held: a is in focus | focus here: Move the focus here"
+
+session_pill_hit:
+  - name: the pointer in the corner
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: a
+  - name: the pointer in the middle of the window
+    mouse: [500, 400]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: none
+  - name: the pointer above the corner
+    mouse: [150, 200]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: none
+  - name: another app's window covers the corner
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 2, bounds: [0, 800, 400, 200]}, {pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: none
+  - name: "y is flipped: a window at the top of the screen does not cover the corner"
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 2, bounds: [0, 100, 400, 100]}, {pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: a
+  - name: another window of the same app in front
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 1, bounds: [50, 700, 300, 250]}, {pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: none
+  - name: two panes side by side, the right one's corner
+    mouse: [520, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 400, 600]}, {session: b, host: 1, rect: [500, 100, 400, 600]}]
+    windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: b
+  - name: two sessions at one place, as tabs are, get no pill
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}, {session: b, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: none
+  - name: the pill reaching past a narrow pane keeps it
+    mouse: [320, 110]
+    places: [{session: a, host: 1, rect: [100, 100, 200, 600]}, {session: b, host: 1, rect: [300, 100, 600, 600]}]
+    pill: {session: a, frame: [100, 100, 240, 28]}
+    windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: a

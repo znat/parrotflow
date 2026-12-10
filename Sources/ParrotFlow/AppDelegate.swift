@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let recorder = Recorder()
     private let pill = PillHUD()
     private let claudeVoice = ClaudeVoice()
+    private let sessionPills = SessionPills()
     private let permissions = PermissionsWindowController()
     /// The panel that says what this launch is fetching. See `LaunchPanel`.
     private let launch = LaunchPanel()
@@ -610,6 +611,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         pill.model.onStopCatchUp = { [weak self] in self?.claudeVoice.stopSteps() }
         pill.model.onResumeVoice = { [weak self] in self?.claudeVoice.resume() }
         pill.model.onNotNowVoice = { [weak self] in self?.claudeVoice.notNow() }
+        sessionPills.places = { [weak self] in self?.claudeVoice.sessionPlaces() ?? [] }
+        sessionPills.state = { [weak self] in self?.claudeVoice.state(of: $0) ?? .idle }
+        sessionPills.act = { [weak self] session, action in
+            guard let voice = self?.claudeVoice else { return }
+            switch action {
+            case .pause: voice.pause(session: session)
+            case .resume: voice.resume(session: session)
+            case .skip: voice.skip(session: session)
+            case .focus: voice.focus(on: session)
+            case .endFocus: voice.endFocus()
+            }
+        }
+        claudeVoice.onSessionVoice = { [weak self] in self?.sessionPills.refresh() }
+        sessionPills.start()
         recorder.onLevel = { [weak self] level in
             self?.pill.model.level = level
         }
@@ -1004,6 +1019,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         recorder.reevaluateInput()
         pill.model.primaryColor = config.feedback.primaryColor
         pill.model.theme = config.feedback.theme
+        sessionPills.model.primaryColor = config.feedback.primaryColor
+        sessionPills.model.theme = config.feedback.theme
         launch.primaryColor = config.feedback.primaryColor
         launch.theme = config.feedback.theme
         correctionPanel.primaryColor = config.feedback.primaryColor

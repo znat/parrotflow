@@ -118,6 +118,8 @@ final class ClaudeVoice {
     /// Paused before a relaunch with no saved pin: restored when the session is heard again.
     private var pausesToRestore: Set<String> = []
     private var focusSince: Date?
+    /// The focused session whose window breathes.
+    private var breathing: String?
     /// The last pause or call, as long as it lasted. Nil when its start is not known.
     private var away: TimeInterval?
     /// Drafts being written.
@@ -532,6 +534,12 @@ final class ClaudeVoice {
         playNext()
     }
 
+    /// From a session's own pill: only that session's answer.
+    func skip(session: String) {
+        guard queue.playing?.session == session else { return }
+        skip(by: "session pill")
+    }
+
     /// The next session's update: its window comes to the front, then it plays.
     func nextUpdate(by cause: String = "pill") {
         guard settings.enabled, queue.nextStep() else { return }
@@ -595,6 +603,21 @@ final class ClaudeVoice {
 
     func state(of session: String) -> SessionVoice {
         SessionVoice.of(queue, session: session, name: project(of:))
+    }
+
+    /// Terminal sessions whose agent still runs, with a pane or window known: pinned by a prompt,
+    /// restored after a relaunch, or found for the glow. Never guessed here: a kept guess changes `watching`.
+    func sessionPlaces() -> [SessionPlace] {
+        guard settings.enabled else { return [] }
+        return sessions.keys.sorted().compactMap { id in
+            guard let pid = sessions[id]?.pid, SavedPin.running(pid), let host = host(of: id),
+                  let bundle = NSRunningApplication(processIdentifier: host)?.bundleIdentifier,
+                  Self.terminalHosts.contains(bundle),
+                  let element = sessions[id]?.window ?? restorePin(id, host: host) else { return nil }
+            // A kept pane element can report the focused pane instead, so a pane stays where it was pinned.
+            let rect = SpeakingFrame.isWindow(element) ? SpeakingFrame.frame(of: element) : sessions[id]?.rect
+            return rect.map { SessionPlace(session: id, host: host, rect: $0) }
+        }
     }
 
     private func answers(of session: String) -> Int {
@@ -1203,7 +1226,8 @@ final class ClaudeVoice {
     private func frameSession(_ id: String?) {
         // A glow still fading out must not write over a window pinned since.
         frame.onRetarget = nil
-        guard let id else { return frame.hide() }
+        breathing = id == nil ? queue.focus : nil
+        guard let id = id ?? queue.focus else { return frame.hide() }
         findByTitle(id, prompted: false)
         // Another session speaks now: the old window's glow goes at once.
         guard settings.frame, let session = sessions[id], let host = host(of: id) else {
@@ -1228,8 +1252,14 @@ final class ClaudeVoice {
             note("no pin and no safe guess, hidden", nil)
             return frame.hide(now: true)
         }
-        note(place.guessed ? "guessed" : "pinned", sessions[id]?.rect)
-        frame.show(window: place.element, host: host, rect: sessions[id]?.rect)
+        note((place.guessed ? "guessed" : "pinned") + (breathing == nil ? "" : ", breathing"), sessions[id]?.rect)
+        frame.show(window: place.element, host: host, rect: sessions[id]?.rect, breathing: breathing != nil)
+    }
+
+    /// A focus that starts, moves or ends while nothing speaks.
+    private func breatheIfSilent() {
+        guard speaker.speakingSession == nil, breathing != queue.focus else { return }
+        frameSession(nil)
     }
 
     /// The session's pane or window: pinned, restored from a saved pin, or a safe guess, which is kept.
@@ -1277,6 +1307,7 @@ final class ClaudeVoice {
         DispatchQueue.main.async { [weak self] in
             self?.pillQueued = false
             self?.updatePill()
+            self?.breatheIfSilent()
             self?.onSessionVoice()
         }
     }
