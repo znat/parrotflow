@@ -714,32 +714,46 @@ final class ClaudeVoice {
         let seen = titlesSeen
         readingTitles = true
         titleReads.async { [weak self] in
-            var fresh: [pid_t: (key: String, title: String, window: AXUIElement)] = [:]
-            for host in hosts {
+            func focused(_ host: pid_t) -> (title: String, element: AXUIElement, rect: CGRect)? {
                 guard let window = SpeakingFrame.focusedWindow(host: host),
-                      let title = SpeakingFrame.title(of: window) else { continue }
-                let key = title + "\n" + unplacedKey
-                if seen[host] != key { fresh[host] = (key, title, window) }
+                      let title = SpeakingFrame.title(of: window) else { return nil }
+                let target = SpeakingFrame.focusedPane(host: host) ?? window
+                return SpeakingFrame.frame(of: target, top: top).map { (title, target, $0) }
+            }
+            var fresh: [pid_t: (key: String, title: String, element: AXUIElement, rect: CGRect)] = [:]
+            for host in hosts {
+                guard let shown = focused(host) else { continue }
+                let key = shown.title + "\n" + unplacedKey
+                if seen[host] != key { fresh[host] = (key, shown.title, shown.element, shown.rect) }
             }
             var titles: [String: String] = [:]
             if !fresh.isEmpty {
                 for (id, agent, url) in transcripts { titles[id] = agent.title(transcript: url) }
             }
+            var settled: [pid_t: String] = [:]
             var found: [(id: String, host: pid_t, element: AXUIElement, rect: CGRect)] = []
             for (host, shown) in fresh {
-                guard let id = Self.titled(shown.title, titles: titles) else { continue }
-                let target = SpeakingFrame.focusedPane(host: host) ?? shown.window
-                guard let rect = SpeakingFrame.frame(of: target, top: top) else { continue }
-                found.append((id, host, target, rect))
+                guard let id = Self.titled(shown.title, titles: titles) else {
+                    settled[host] = shown.key
+                    continue
+                }
+                // Focus may have moved while the transcripts were read: tried again next time.
+                guard let again = focused(host), again.title == shown.title,
+                      SpeakingFrame.close(again.rect, shown.rect) else { continue }
+                settled[host] = shown.key
+                found.append((id, host, shown.element, shown.rect))
             }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.readingTitles = false
-                for (host, shown) in fresh { self.titlesSeen[host] = shown.key }
+                self.titlesSeen.merge(settled) { $1 }
                 for pin in found {
+                    let held = self.sessions.values.contains { other in
+                        other.hostPid == pin.host && other.pid.map(SavedPin.running) == true
+                            && other.rect.map { SpeakingFrame.close($0, pin.rect) } == true
+                    }
                     guard let session = self.sessions[pin.id], session.window == nil, session.hostPid == pin.host,
-                          !self.sessions.values.contains(where: { $0.rect.map { SpeakingFrame.close($0, pin.rect) } == true })
-                    else { continue }
+                          !held else { continue }
                     self.sessions[pin.id]?.window = pin.element
                     self.sessions[pin.id]?.rect = pin.rect
                     let app = NSRunningApplication(processIdentifier: pin.host)?.localizedName ?? "?"
