@@ -543,7 +543,10 @@ final class SessionPills {
         }
         let own = ProcessInfo.processInfo.processIdentifier
         let top = NSScreen.screens.first?.frame.maxY
-        let windows = near || known.contains(where: \.always) ? SpeakingFrame.shown()?.filter { $0.pid != own } : nil
+        let windows = near || known.contains(where: \.always) ? SpeakingFrame.shown().map { shown in
+            SessionPill.blocking(shown, own: own,
+                                 clickThrough: Set(NSApp.windows.filter(\.ignoresMouseEvents).map(\.windowNumber)))
+        } : nil
         var result = SessionPill.Hit.none("away from every corner")
         if inHelp, let shown,
            let current = known.first(where: { $0.session == shown.session && $0.host == shown.host }) {

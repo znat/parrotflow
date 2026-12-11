@@ -429,6 +429,8 @@ enum ClaudeHooksCommand {
             var places: [PillHit.Place]?; var mouse: [Double]?; var screen: [PillHit.Window]?; var top: Double?
             /// The pill that stays shown, with no pointer, on `screen`.
             var stays: Bool?
+            /// Our pid, when `screen` holds our own windows.
+            var own: Int32?
             var want: String
         }
         var claudeAppPill: [AppPill] = []
@@ -738,7 +740,7 @@ enum ClaudeHooksCommand {
     }
 
     private static func hit(_ mouse: [Double], places: [SessionPlace], pill: Cases.PillHit.Shown?,
-                            windows: [Cases.PillHit.Window], top: Double) -> SessionPill.Hit {
+                            windows: [Cases.PillHit.Window], own: Int32? = nil, top: Double) -> SessionPill.Hit {
         SessionPill.hit(
             CGPoint(x: mouse.first ?? 0, y: mouse.last ?? 0), places: places,
             pill: pill.map { ($0.session, rect($0.frame)) }, windows: shown(windows, own: own), top: top)
@@ -749,7 +751,8 @@ enum ClaudeHooksCommand {
     }
 
     static func pillHit(_ item: Cases.PillHit) -> String {
-        hit(item.mouse, places: places(item.places), pill: item.pill, windows: item.windows, top: item.top).place?.session
+        hit(item.mouse, places: places(item.places), pill: item.pill, windows: item.windows, own: item.own,
+            top: item.top).place?.session
             ?? "none"
     }
 
@@ -766,15 +769,13 @@ enum ClaudeHooksCommand {
             entries: item.files.compactMap { ClaudeVoice.idleSession(Data($0.utf8)) }, live: live)
         func line(_ place: SessionPlace) -> String { place.session + " at " + SpeakingFrame.describe(place.rect) }
         if item.stays == true {
-            let windows = (item.screen ?? []).enumerated().map {
-                SpeakingFrame.Shown(id: $0.offset, pid: $0.element.pid, bounds: rect($0.element.bounds))
-            }
-            return SessionPill.pinned(places(item.places ?? []) + found, windows: windows, top: item.top ?? 1000)
+            return SessionPill.pinned(places(item.places ?? []) + found, windows: shown(item.screen ?? [], own: item.own),
+                                      top: item.top ?? 1000)
                 .map(line) ?? "none"
         }
         guard let mouse = item.mouse else { return found.isEmpty ? "none" : found.map(line).joined(separator: "; ") }
         switch hit(mouse, places: places(item.places ?? []) + found, pill: nil, windows: item.screen ?? [],
-                   top: item.top ?? 1000) {
+                   own: item.own, top: item.top ?? 1000) {
         case .place(let place): return line(place)
         case .none(let why): return "none: " + why
         }
