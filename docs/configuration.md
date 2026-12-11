@@ -2127,11 +2127,32 @@ false` plays every answer in order, with no steps.
 
 Each terminal session has a small pill in the bottom-left corner of its pane
 or window. It shows while the pointer is near that corner and the window is
-not covered there. It has icons only, and each says what it does on hover. ✕
+not covered there. It has icons only. Rest the pointer on one for half a
+second, and its words show above it, such as "Pause this session". ✕
 hides it until the pointer leaves the corner and comes back. A session gets a
 pill once its window is known: you typed a prompt in it, a relaunch restored
-it, or its glow found it. Sessions in the Claude or Codex app get none. Tabs in one window get
-none either, since their sessions share one place.
+it, or its glow found it. Tabs in one window get none, since their sessions
+share one place.
+
+The Claude app's window gets the pill of the session selected in its sidebar.
+It sits in the bottom-left corner of the session's pane, right of the sidebar,
+or of the whole window when the pane is not found. It stays shown while that
+window is the one in front at that corner, and it has no ✕. A click on the ?
+of any pill opens a panel above it: what the pill is, then one line per icon.
+It opens below the pill when there is no room above. A second click on the ? closes it, and so does the pointer
+leaving the pill and the panel.
+Switch sessions there, and the pill follows within about a second. A terminal
+session under remote control, shown in the app as "Connected", gets this pill
+too, besides the one on its own pane. A session the app started gets its pill
+even while the app has stopped its process, as it does when it relaunches. A
+cloud session, or a page that is not a session (New, Scheduled), gets none.
+The Codex app gets none. The `session pills:` log line ends with one part per
+Claude window, such as `Claude shows local_cb3f…: redcrawl at 0,79 2056x1185`
+or `Claude shows epitaxy, no session here`. When the pointer nears a corner,
+`session pill hover:` says which pill shows, or why none does.
+`session pill label: "Pause this session" on parrotflow` says which words
+showed. They show beside the pill while its help is open, so they never
+cover it.
 
 - **Pause** pauses this session only. Its answers wait, and the other
   sessions keep talking. A paused session survives a relaunch.
