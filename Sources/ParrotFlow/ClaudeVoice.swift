@@ -771,6 +771,10 @@ final class ClaudeVoice {
                     self.sessions[pin.id]?.rect = pin.rect
                     let app = NSRunningApplication(processIdentifier: pin.host)?.localizedName ?? "?"
                     Log.write("claude voice: pinned \(session.project) to \(app) at \(SpeakingFrame.describe(pin.rect)) by its title")
+                    if self.breathMisses?.session == pin.id {
+                        self.breathMisses = nil
+                        self.breatheIfSilent()
+                    }
                 }
             }
         }

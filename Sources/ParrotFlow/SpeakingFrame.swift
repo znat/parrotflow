@@ -121,7 +121,7 @@ final class SpeakingFrame {
     /// As `element(at:)`, but tells a walk that saw every pane and found none from one cut short.
     static func lookup(at rect: CGRect, host pid: pid_t, top: CGFloat? = nil, deadline: Date) -> Lookup {
         var found: AXUIElement?
-        let complete = walk(host: pid, top: top, deadline: deadline) { element, frame, _ in
+        let complete = walk(host: pid, top: top, deadline: deadline, strict: true) { element, frame, _ in
             if close(frame, rect) { found = element }
             return found != nil
         }
@@ -141,8 +141,9 @@ final class SpeakingFrame {
 
     /// Visits the host's windows and scroll areas, with the index of the window
     /// each sits in, until `visit` says stop. False when the budget or the time ran out,
-    /// or when a window or pane may sit where the walk did not look.
-    private static func walk(host pid: pid_t, top: CGFloat? = nil, deadline: Date = .distantFuture,
+    /// or when a window or pane may sit where the walk did not look. `strict`: also false when a pane's
+    /// frame or a group's children could not be read.
+    private static func walk(host pid: pid_t, top: CGFloat? = nil, deadline: Date = .distantFuture, strict: Bool = false,
                              visit: (AXUIElement, CGRect, Int) -> Bool) -> Bool {
         guard let windows = value(AXUIElementCreateApplication(pid), kAXWindowsAttribute) as? [AXUIElement]
         else { return false }
@@ -158,15 +159,18 @@ final class SpeakingFrame {
                 budget -= 1
                 if budget < 0 || Date() > deadline { return false }
                 let kind = role(of: element)
-                if kind == kAXWindowRole || kind == kAXScrollAreaRole, let frame = frame(of: element, top: top),
-                   visit(element, frame, window) {
-                    return true
+                if kind == kAXWindowRole || kind == kAXScrollAreaRole {
+                    if let frame = frame(of: element, top: top) {
+                        if visit(element, frame, window) { return true }
+                    } else if strict {
+                        complete = false
+                    }
                 }
                 let below = inPane || kind == kAXScrollAreaRole || kind == kAXTextAreaRole
                 if let children = value(element, kAXChildrenAttribute) as? [AXUIElement] {
                     next += children.prefix(24).map { ($0, window, below) }
                     if children.count > 24, !below { complete = false }
-                } else if kind == kAXWindowRole {
+                } else if kind == kAXWindowRole || (strict && !inPane && (kind == kAXGroupRole || kind == nil)) {
                     complete = false
                 }
             }
