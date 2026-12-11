@@ -560,7 +560,9 @@ final class SessionPills {
         } : nil
         var result = SessionPill.Hit.none("away from every corner")
         if inHelp, let shown,
-           let current = known.first(where: { $0.session == shown.session && $0.host == shown.host }) {
+           let current = known.first(where: { $0.session == shown.session && $0.host == shown.host }),
+           windows.flatMap({ windows in top.map { SessionPill.exposed(current, among: known, windows: windows, top: $0) } })
+               ?? true {
             // The help panel may stand past the host window, over another app.
             result = .place(current)
         } else if near, let windows, let top {
