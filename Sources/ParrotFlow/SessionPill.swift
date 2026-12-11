@@ -7,6 +7,8 @@ struct SessionPlace: Equatable {
     var host: pid_t
     var rect: CGRect
     var window: CGRect
+    /// The Claude app's: its pill stays shown, not only on hover.
+    var always = false
 
     /// A session's pane or window before its Accessibility reads. `pinned`: where it was last seen.
     struct Candidate {
@@ -141,6 +143,24 @@ enum SessionPill {
         var place: SessionPlace? { if case .place(let place) = self { place } else { nil } }
     }
 
+    /// What the help icon says.
+    static let about = "ParrotFlow voice controls for this session. Pause, skip or focus what ParrotFlow reads aloud from it."
+
+    /// The widest pill, in points.
+    static let footprint = CGSize(width: 180, height: SessionPillView.height)
+
+    /// The place whose pill stays shown: the first that is always on, while its own window is the one in
+    /// front at each corner of the pill, and no other session shares the place.
+    static func pinned(_ places: [SessionPlace], windows: [SpeakingFrame.Shown], top: CGFloat) -> SessionPlace? {
+        places.first { place in
+            let pill = CGRect(origin: place.rect.origin, size: footprint).intersection(place.rect).insetBy(dx: 2, dy: 2)
+            let corners = [(pill.minX, pill.minY), (pill.maxX, pill.minY), (pill.minX, pill.maxY), (pill.maxX, pill.maxY)]
+            return place.always && !pill.isEmpty && corners.allSatisfy { x, y in
+                hit(CGPoint(x: x, y: y), places: places, pill: nil, windows: windows, top: top).place == place
+            }
+        }
+    }
+
     /// The session whose corner holds the pointer, on a window nothing covers there. `mouse` and the
     /// places are y up; `windows` are on screen, front to back, y down from `top`, with ParrotFlow's own
     /// left out. `pill`: the pill shown now, whose own frame also keeps it. None when two sessions share
@@ -174,6 +194,8 @@ final class SessionPillModel: ObservableObject {
     @Published var items: [SessionPill.Item] = []
     @Published var primaryColor = ContextIdentity.defaultPrimary
     @Published var theme: ContextAppearance = .system
+    /// The Claude app's pill stays on, with no ✕.
+    @Published var closable = true
     var onAction: (SessionPill.Action) -> Void = { _ in }
     var onClose: () -> Void = {}
 }
@@ -196,15 +218,23 @@ struct SessionPillView: View {
                 if index == 0, leadsWithGlyph { rule.padding(.leading, 4) }
             }
             rule
-            Button(action: model.onClose) {
-                Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(theme.muted)
-                    .frame(width: 22, height: 26)
-                    .contentShape(Rectangle())
+            Image(systemName: "questionmark.circle").font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(theme.muted)
+                .frame(width: 20, height: 26)
+                .contentShape(Rectangle())
+                .help(SessionPill.about)
+                .accessibilityLabel(SessionPill.about)
+            if model.closable {
+                Button(action: model.onClose) {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(theme.muted)
+                        .frame(width: 22, height: 26)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Hide until next hover")
+                .accessibilityLabel("Hide until next hover")
             }
-            .buttonStyle(.plain)
-            .help("Hide until next hover")
-            .accessibilityLabel("Hide until next hover")
         }
         .padding(.leading, leadsWithGlyph ? 6 : 2)
         .padding(.trailing, 2)
@@ -342,8 +372,9 @@ final class SessionPills {
             self.act(place.session, action)
         }
         model.onClose = { [weak self] in
-            self?.dismissed = self?.shown?.session
-            self?.show(nil)
+            guard let self else { return }
+            self.dismissed = self.shown?.session
+            self.show(nil)
         }
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.tick() }
     }
@@ -362,19 +393,21 @@ final class SessionPills {
             CGRect(origin: place.rect.origin, size: SessionPill.corner).contains(mouse)
                 || (pill?.0 == place.session && pill?.1.contains(mouse) == true)
         }
+        let own = ProcessInfo.processInfo.processIdentifier
+        let top = NSScreen.screens.first?.frame.maxY
+        let windows = near || known.contains(where: \.always) ? SpeakingFrame.shown()?.filter { $0.pid != own } : nil
         var result = SessionPill.Hit.none("away from every corner")
-        if near, let windows = SpeakingFrame.shown(), let top = NSScreen.screens.first?.frame.maxY {
-            let own = ProcessInfo.processInfo.processIdentifier
-            result = SessionPill.hit(mouse, places: known, pill: pill,
-                                     windows: windows.filter { $0.pid != own }, top: top)
+        if near, let windows, let top {
+            result = SessionPill.hit(mouse, places: known, pill: pill, windows: windows, top: top)
         }
         let hit = result.place
         if hit?.session != dismissed { dismissed = nil }
-        noteHover(result, dismissed: hit != nil && hit?.session == dismissed)
-        show(hit?.session == dismissed ? nil : hit)
+        let pinned = windows.flatMap { windows in top.flatMap { SessionPill.pinned(known, windows: windows, top: $0) } }
+        noteHover(result, dismissed: hit != nil && hit?.session == dismissed, pinned: pinned)
+        show((hit?.session == dismissed ? nil : hit) ?? pinned)
     }
 
-    private func noteHover(_ result: SessionPill.Hit, dismissed: Bool) {
+    private func noteHover(_ result: SessionPill.Hit, dismissed: Bool, pinned: SessionPlace?) {
         let line: String
         switch result {
         case .place(let place):
@@ -383,10 +416,11 @@ final class SessionPills {
                 + (dismissed ? ", closed with ✕" : "")
         case .none(let why): line = why
         }
-        guard line != lastHover else { return }
+        let full = line + (pinned.map { "; stays on: " + (names[$0.session] ?? $0.session) } ?? "")
+        guard full != lastHover else { return }
         let first = lastHover == nil
-        lastHover = line
-        if !first { Log.write("session pill hover: " + line) }
+        lastHover = full
+        if !first || pinned != nil { Log.write("session pill hover: " + full) }
     }
 
     /// Once a second, one at a time.
@@ -443,8 +477,9 @@ final class SessionPills {
         let (voice, holdsFocus) = state(place.session)
         let items = SessionPill.items(voice, holdsFocus: holdsFocus)
         let panel = self.panel ?? makePanel()
-        if items != model.items || size == .zero {
+        if items != model.items || model.closable == place.always || size == .zero {
             model.items = items
+            model.closable = !place.always
             // The panel's own view may not have taken the new items yet.
             size = NSHostingView(rootView: SessionPillView().environmentObject(model)).fittingSize
         }

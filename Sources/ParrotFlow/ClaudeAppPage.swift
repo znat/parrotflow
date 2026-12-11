@@ -33,7 +33,8 @@ enum ClaudeAppPage {
               let session = entries.lazy.compactMap({ $0.app == shown ? live[$0.pid] : nil }).first
                 ?? window.record.map({ ClaudeVoice.key(.claude, $0) })
         else { return nil }
-        return SessionPlace(session: session, host: window.host, rect: window.pane ?? window.rect, window: window.rect)
+        return SessionPlace(session: session, host: window.host, rect: window.pane ?? window.rect, window: window.rect,
+                            always: true)
     }
 
     /// The `cliSessionId` in the app's record of a page, `claude-code-sessions/*/*/local_<uuid>.json`.

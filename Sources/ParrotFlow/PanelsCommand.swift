@@ -851,6 +851,12 @@ enum PanelsCommand {
             let model = SessionPillModel()
             model.items = SessionPill.items(state)
             return model
+        } + [SessionVoice.idle, .speaking(waiting: 0)].map { state in
+            // On the Claude app's window: always shown, no ✕.
+            let model = SessionPillModel()
+            model.items = SessionPill.items(state)
+            model.closable = false
+            return model
         }
         // The offer before it is asked for: the bird and the key, and nothing
         // else. First because it is what every dictation now ends as — the ones

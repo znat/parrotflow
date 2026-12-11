@@ -3220,6 +3220,62 @@ claude_app_pill:
     live: ["45123 bridged"]
     windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv', rect: [0, 79, 2056, 1185]}]
     want: bridged at 0,79 2056x1185
+  - name: the Claude window in front keeps its pill shown with no pointer
+    files: ['{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv', rect: [0, 79, 2056, 1185], pane: [420, 79, 1636, 1185]}]
+    stays: true
+    screen: [{pid: 9, bounds: [0, 65, 2056, 1185]}]
+    top: 1329
+    want: bridged at 420,79 1636x1185
+  - name: another app's window over the pane's corner hides the pill
+    files: ['{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv', rect: [0, 79, 2056, 1185], pane: [420, 79, 1636, 1185]}]
+    stays: true
+    screen: [{pid: 1426, bounds: [300, 1100, 900, 200]}, {pid: 9, bounds: [0, 65, 2056, 1185]}]
+    top: 1329
+    want: none
+  - name: another app's window over the pill's right end hides the pill
+    files: ['{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv', rect: [0, 79, 2056, 1185], pane: [420, 79, 1636, 1185]}]
+    stays: true
+    screen: [{pid: 1426, bounds: [450, 1100, 900, 200]}, {pid: 9, bounds: [0, 65, 2056, 1185]}]
+    top: 1329
+    want: none
+  - name: another app's window elsewhere keeps the pill shown
+    files: ['{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv', rect: [0, 79, 2056, 1185], pane: [420, 79, 1636, 1185]}]
+    stays: true
+    screen: [{pid: 1426, bounds: [900, 100, 900, 600]}, {pid: 9, bounds: [0, 65, 2056, 1185]}]
+    top: 1329
+    want: bridged at 420,79 1636x1185
+  - name: a Claude window not on screen shows no pill
+    files: ['{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv', rect: [0, 79, 2056, 1185], pane: [420, 79, 1636, 1185]}]
+    stays: true
+    screen: [{pid: 1415, bounds: [43, 133, 2056, 1026]}]
+    top: 1329
+    want: none
+  - name: a page with no session keeps no pill shown
+    files: ['{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["45123 bridged"]
+    windows: [{url: "https://claude.ai/epitaxy", rect: [0, 79, 2056, 1185], pane: [420, 79, 1636, 1185]}]
+    stays: true
+    screen: [{pid: 9, bounds: [0, 65, 2056, 1185]}]
+    top: 1329
+    want: none
+  - name: a terminal pane's pill never stays shown on its own
+    files: ['{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["45123 bridged"]
+    windows: []
+    places: [{session: bridged, host: 1, rect: [1500, 0, 800, 600]}]
+    stays: true
+    screen: [{pid: 1, bounds: [1500, 400, 800, 600]}]
+    want: none
 claude_app_record:
   - name: the app's record names the session's Claude Code id
     json: '{"recordKind": "ccd", "sessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae", "cliSessionId": "64b27813-08f7-4ce6-b0d0-9ae856ad6487", "title": "Podcast de release"}'

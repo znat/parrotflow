@@ -426,6 +426,8 @@ enum ClaudeHooksCommand {
             struct Window: Decodable { var url: String?; var rect: [Double]; var record: String?; var pane: [Double]? }
             var name: String; var files: [String]; var live: [String]; var windows: [Window]
             var places: [PillHit.Place]?; var mouse: [Double]?; var screen: [PillHit.Window]?; var top: Double?
+            /// The pill that stays shown, with no pointer, on `screen`.
+            var stays: Bool?
             var want: String
         }
         var claudeAppPill: [AppPill] = []
@@ -732,6 +734,13 @@ enum ClaudeHooksCommand {
             },
             entries: item.files.compactMap { ClaudeVoice.idleSession(Data($0.utf8)) }, live: live)
         func line(_ place: SessionPlace) -> String { place.session + " at " + SpeakingFrame.describe(place.rect) }
+        if item.stays == true {
+            let windows = (item.screen ?? []).enumerated().map {
+                SpeakingFrame.Shown(id: $0.offset, pid: $0.element.pid, bounds: rect($0.element.bounds))
+            }
+            return SessionPill.pinned(places(item.places ?? []) + found, windows: windows, top: item.top ?? 1000)
+                .map(line) ?? "none"
+        }
         guard let mouse = item.mouse else { return found.isEmpty ? "none" : found.map(line).joined(separator: "; ") }
         switch hit(mouse, places: places(item.places ?? []) + found, pill: nil, windows: item.screen ?? [],
                    top: item.top ?? 1000) {
