@@ -3303,3 +3303,19 @@ session_pill_help:
   - name: the Claude window's help has no close button to explain
     closable: false
     want: "pause: Pause this session | play: Resume this session | forward.end: Skip this answer | smallcircle.filled.circle: Only this session speaks | smallcircle.filled.circle: Move the focus here | smallcircle.filled.circle: In focus. Click to end."
+session_pill_help_frame:
+  - name: the help panel opens just above a pill with room around it
+    pill: [420, 79, 180, 28]
+    size: [250, 190]
+    screen: [0, 0, 2056, 1290]
+    want: "420,111 250x190"
+  - name: a pill near the right edge keeps its help panel on the screen
+    pill: [1900, 79, 150, 28]
+    size: [250, 190]
+    screen: [0, 0, 2056, 1290]
+    want: "1806,111 250x190"
+  - name: a pill near the top of the screen opens its help panel below
+    pill: [420, 1200, 180, 28]
+    size: [250, 190]
+    screen: [0, 0, 2056, 1290]
+    want: "420,1006 250x190"

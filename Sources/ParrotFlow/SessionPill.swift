@@ -158,6 +158,14 @@ enum SessionPill {
     static let about = "ParrotFlow voice controls for this session. Pause, skip or focus what ParrotFlow reads aloud from it."
     static let close = "Hide until next hover"
 
+    /// Above the pill, or below it when the screen has no room above, and inside the screen.
+    static func helpFrame(pill: CGRect, size: CGSize, screen: CGRect) -> CGRect {
+        var y = pill.maxY + 4
+        if y + size.height > screen.maxY { y = pill.minY - 4 - size.height }
+        let x = max(screen.minX, min(pill.minX, screen.maxX - size.width))
+        return CGRect(x: x, y: max(screen.minY, y), width: size.width, height: size.height)
+    }
+
     static func guide(closable: Bool) -> [(symbol: String, text: String, filled: Bool)] {
         let buttons: [Item] = [.pause, .resume, .skip(enabled: true), .focus, .focusHere, .endFocus(held: nil)]
         return buttons.map { ($0.symbol, $0.hover, $0 == .endFocus(held: nil)) } + (closable ? [("xmark", close, false)] : [])
@@ -451,7 +459,10 @@ final class SessionPills {
         let top = NSScreen.screens.first?.frame.maxY
         let windows = near || known.contains(where: \.always) ? SpeakingFrame.shown()?.filter { $0.pid != own } : nil
         var result = SessionPill.Hit.none("away from every corner")
-        if near, let windows, let top {
+        if let help, help.contains(mouse), let shown {
+            // The help panel may stand past the host window, over another app.
+            result = .place(shown)
+        } else if near, let windows, let top {
             result = SessionPill.hit(mouse, places: known, pill: pill, windows: windows, top: top)
         }
         let hit = result.place
@@ -473,7 +484,8 @@ final class SessionPills {
         let help = helpPanel ?? makePanel(SessionPillHelpView())
         helpPanel = help
         let size = help.contentView?.fittingSize ?? .zero
-        let frame = NSRect(x: pill.frame.minX, y: pill.frame.maxY + 4, width: size.width, height: size.height)
+        let screen = (pill.screen ?? NSScreen.main)?.visibleFrame ?? .infinite
+        let frame = SessionPill.helpFrame(pill: pill.frame, size: size, screen: screen)
         if help.frame != frame { help.setFrame(frame, display: true) }
         if !help.isVisible { help.orderFrontRegardless() }
     }
