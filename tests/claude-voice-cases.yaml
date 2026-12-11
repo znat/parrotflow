@@ -1883,6 +1883,13 @@ queue:
       - {op: add, session: b, text: "B one.", draft: true}
       - {op: release, hold: user, raise: true}
     want: "waiting a:A one. draft, b:B one. draft | focus a | step a 1 of 1 · raise"
+  - name: "a focus that ends with its session: the held sessions catch up, no window raised"
+    steps:
+      - {op: catch_up}
+      - {op: focus, session: a}
+      - {op: add, session: b, text: "B one.", draft: true}
+      - {op: end_focus, raise: false}
+    want: "waiting b:B one. draft | step b 1 of 1 · no raise"
   - name: "end of focus with catch_up off: the held answers play in order"
     steps:
       - {op: focus, session: a}
@@ -1894,6 +1901,33 @@ queue:
 
 # What the pill says after the steps. The playing session's key stands for its name.
 pill:
+  - name: "a pause that leaves nothing to play ends the run: the next answers are not counted in it"
+    steps:
+      - {op: catch_up}
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", draft: true}
+      - {op: release, hold: user}
+      - {op: next}
+      - {op: finish}
+      - {op: pause_session, session: b}
+      - {op: end_steps}
+      - {op: add, session: c, text: "C one.", answer: true}
+      - {op: add, session: d, text: "D one.", answer: true}
+      - {op: next}
+    want: "speaking c · 2 waiting"
+  - name: "a pause that leaves an answer to play keeps the run's count"
+    steps:
+      - {op: hold, hold: user}
+      - {op: add, session: a, text: "A one.", answer: true}
+      - {op: add, session: b, text: "B one.", draft: true}
+      - {op: add, session: c, text: "C one.", answer: true}
+      - {op: release, hold: user}
+      - {op: next}
+      - {op: finish}
+      - {op: pause_session, session: b}
+      - {op: next}
+    want: "speaking c · 2 of 2"
   - name: "a paused session's answer is not part of the run: no place after a dictation"
     steps:
       - {op: pause_session, session: a}
@@ -2292,6 +2326,39 @@ pause_restored:
   - name: nothing saved, not paused
     now: "2026-11-10 15:00"
     want: "not paused"
+# The paused sessions kept across a relaunch, newest first.
+saved_pauses:
+  - name: a new pause goes in front of the ones saved
+    paused: [a, b, c]
+    saved: [b, a]
+    want: "c, b, a"
+  - name: a resumed session leaves the list
+    paused: [b]
+    saved: [b, a]
+    want: "b"
+  - name: past the limit the oldest go, whatever their ids
+    paused: [m, z, a]
+    saved: [m, z]
+    limit: 2
+    want: "a, m"
+
+# A desktop turn's question, said apart while a session hold keeps its answer.
+held_question:
+  - name: under a session hold, the question is said apart and the answer kept goes without it
+    recap: "The build passed."
+    ask: "Should I deploy?"
+    held: true
+    want: "reply: The build passed. | question: Should I deploy?"
+  - name: with no session hold, the question stays at the end of the answer
+    recap: "The build passed."
+    ask: "Should I deploy?"
+    held: false
+    want: "reply: The build passed. Should I deploy? | question: none"
+  - name: a held turn with no question keeps its answer whole
+    recap: "The build passed."
+    held: true
+    want: "reply: The build passed. | question: none"
+
 pause_menu:
   - name: not paused, the three pauses, the shortcut on the first
     now: "2026-11-10 15:42"
@@ -3003,6 +3070,16 @@ session_title:
   - name: two sessions with the same title get no pin
     shown: "✳ Fix the login page"
     titles: {a: Fix the login page, b: Fix the login page}
+    want: none
+  - name: a session that ended does not share its title with a live one
+    shown: "✳ Fix the login page"
+    titles: {a: Fix the login page, b: Fix the login page}
+    ended: [a]
+    want: b
+  - name: an ended session's title names no window
+    shown: "✳ Fix the login page"
+    titles: {a: Fix the login page}
+    ended: [a]
     want: none
   - name: a shell title names no session
     shown: zsh
