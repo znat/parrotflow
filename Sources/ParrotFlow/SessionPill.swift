@@ -218,6 +218,13 @@ enum SessionPill {
         places.first { $0.always && exposed($0, among: places, windows: windows, top: top) }
     }
 
+    /// A hit on the Claude window's pill counts only while no window covers any corner of it.
+    static func visible(_ hit: Hit, among places: [SessionPlace], windows: [SpeakingFrame.Shown], top: CGFloat) -> Hit {
+        guard case .place(let place) = hit, place.always,
+              !exposed(place, among: places, windows: windows, top: top) else { return hit }
+        return .none(place.session + ": its pill is partly covered")
+    }
+
     /// No window covers any corner of the pill at `place`.
     static func exposed(_ place: SessionPlace, among places: [SessionPlace], windows: [SpeakingFrame.Shown],
                         top: CGFloat) -> Bool {
@@ -553,14 +560,13 @@ final class SessionPills {
         } : nil
         var result = SessionPill.Hit.none("away from every corner")
         if inHelp, let shown,
-           let current = known.first(where: { $0.session == shown.session && $0.host == shown.host }),
-           windows.flatMap({ windows in top.map { SessionPill.exposed(current, among: known, windows: windows, top: $0) } })
-               ?? true {
+           let current = known.first(where: { $0.session == shown.session && $0.host == shown.host }) {
             // The help panel may stand past the host window, over another app.
             result = .place(current)
         } else if near, let windows, let top {
             result = SessionPill.hit(mouse, places: known, pill: pill, windows: windows, top: top)
         }
+        if let windows, let top { result = SessionPill.visible(result, among: known, windows: windows, top: top) }
         let hit = result.place
         if hit?.session != dismissed { dismissed = nil }
         let pinned = windows.flatMap { windows in top.flatMap { SessionPill.pinned(known, windows: windows, top: $0) } }

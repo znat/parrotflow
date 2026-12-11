@@ -459,6 +459,12 @@ enum ClaudeHooksCommand {
         var sessionPillDrawnWords: [DrawnWords] = []
         /// The app's data folder from its arguments, home "/Users/me". `want`: the folder.
         struct AppFolder: Decodable { var name: String; var arguments: [String]; var want: String }
+        /// `cached`: the folder kept for that pid, if any. Want "<folder>, kept|not kept".
+        struct FolderCache: Decodable { var name: String; var arguments: [String]; var cached: String?; var want: String }
+        var claudeAppFolderCache: [FolderCache] = []
+        /// The arguments this binary reads for a real pid, joined by spaces, or "none".
+        struct ProcessArguments: Decodable { var name: String; var pid: Int32; var want: String }
+        var processArguments: [ProcessArguments] = []
         var claudeAppFolder: [AppFolder] = []
         /// Rects are [x, y, width, height] in screen points, y up. `want`: the capsule's origin, "x,y".
         struct Dock: Decodable { var name: String; var window: [Double]; var capsule: [Double]; var screen: [Double]; var want: String }
@@ -520,6 +526,7 @@ enum ClaudeHooksCommand {
             case paneStep = "pane_step", sessionTitle = "session_title", sessionFile = "session_file"
             case claudeAppURL = "claude_app_url", claudeAppPill = "claude_app_pill"
             case claudeAppRecord = "claude_app_record", claudeAppFolder = "claude_app_folder"
+            case claudeAppFolderCache = "claude_app_folder_cache", processArguments = "process_arguments"
             case sessionPillHelp = "session_pill_help", sessionPillHelpFrame = "session_pill_help_frame"
             case sessionPillHelpZone = "session_pill_help_zone"
             case sessionPillHovered = "session_pill_hovered", sessionPillLabelFrame = "session_pill_label_frame"
@@ -573,6 +580,8 @@ enum ClaudeHooksCommand {
             claudeAppRecord = try c.decodeIfPresent([AppRecord].self, forKey: .claudeAppRecord) ?? []
             claudeAppFolder = try c.decodeIfPresent([AppFolder].self, forKey: .claudeAppFolder) ?? []
             sessionPillHelp = try c.decodeIfPresent([PillHelp].self, forKey: .sessionPillHelp) ?? []
+            claudeAppFolderCache = try c.decodeIfPresent([FolderCache].self, forKey: .claudeAppFolderCache) ?? []
+            processArguments = try c.decodeIfPresent([ProcessArguments].self, forKey: .processArguments) ?? []
             sessionPillHelpFrame = try c.decodeIfPresent([HelpFrame].self, forKey: .sessionPillHelpFrame) ?? []
             sessionPillHelpZone = try c.decodeIfPresent([HelpZone].self, forKey: .sessionPillHelpZone) ?? []
             sessionPillHovered = try c.decodeIfPresent([PillHovered].self, forKey: .sessionPillHovered) ?? []
@@ -774,8 +783,10 @@ enum ClaudeHooksCommand {
                 .map(line) ?? "none"
         }
         guard let mouse = item.mouse else { return found.isEmpty ? "none" : found.map(line).joined(separator: "; ") }
-        switch hit(mouse, places: places(item.places ?? []) + found, pill: nil, windows: item.screen ?? [],
-                   own: item.own, top: item.top ?? 1000) {
+        let all = places(item.places ?? []) + found
+        switch SessionPill.visible(hit(mouse, places: all, pill: nil, windows: item.screen ?? [], own: item.own,
+                                       top: item.top ?? 1000),
+                                   among: all, windows: shown(item.screen ?? [], own: item.own), top: item.top ?? 1000) {
         case .place(let place): return line(place)
         case .none(let why): return "none: " + why
         }
@@ -878,6 +889,10 @@ enum ClaudeHooksCommand {
         }
         var passed = 0
         var total = 0
+        func fail(_ name: String, _ why: String) {
+            total += 1
+            print("  ✗ \(name)\n      \(why)")
+        }
         func check(_ name: String, got: String?, want: String?) {
             total += 1
             if got == want {
@@ -971,7 +986,7 @@ enum ClaudeHooksCommand {
                 pill: rect(item.pill), size: size, screen: rect(item.screen))), want: item.want)
         }
         for item in cases.sessionPillHovered {
-            guard item.point.count == 2 else { check(item.name, got: "point needs x and y", want: item.want); continue }
+            guard item.point.count == 2 else { fail(item.name, "point needs x and y"); continue }
             let point = CGPoint(x: item.point[0], y: item.point[1])
             check(item.name, got: SessionPill.hovered(point, in: item.words.mapValues { rect($0) }) ?? "none", want: item.want)
         }
@@ -994,12 +1009,19 @@ enum ClaudeHooksCommand {
                 .map { "\($0.key) at \(Int($0.value.minX))" }.joined(separator: " | "), want: item.want)
         }
         for item in cases.sessionPillHelpZone {
-            guard item.mouse.count == 2 else {
-                check(item.name, got: "mouse needs x and y", want: item.want ? "open" : "closed"); continue
-            }
+            guard item.mouse.count == 2 else { fail(item.name, "mouse needs x and y"); continue }
             let mouse = CGPoint(x: item.mouse[0], y: item.mouse[1])
             check(item.name, got: SessionPill.inHelp(mouse, pill: rect(item.pill), help: rect(item.help)) ? "open" : "closed",
                   want: item.want ? "open" : "closed")
+        }
+        for item in cases.claudeAppFolderCache {
+            let found = ClaudeAppPage.sessionsFolder(cached: item.cached.map { URL(fileURLWithPath: $0, isDirectory: true) },
+                                                     arguments: item.arguments, home: "/Users/me")
+            check(item.name, got: found.folder.path + (found.keep ? ", kept" : ", not kept"), want: item.want)
+        }
+        for item in cases.processArguments {
+            let arguments = SpeakingFrame.arguments(of: item.pid)
+            check(item.name, got: arguments.isEmpty ? "none" : arguments.joined(separator: " "), want: item.want)
         }
         for item in cases.claudeAppFolder {
             check(item.name, got: ClaudeAppPage.dataFolder(arguments: item.arguments, home: "/Users/me"), want: item.want)

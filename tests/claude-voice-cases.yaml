@@ -3262,6 +3262,22 @@ claude_app_pill:
     screen: [{pid: 77, bounds: [0, 65, 2056, 1185], click_through: true}, {pid: 9, bounds: [0, 65, 2056, 1185]}]
     top: 1329
     want: bridged at 420,79 1636x1185
+  - name: pointing at the uncovered part of a partly covered Claude pill does not show it
+    files: ['{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv', rect: [0, 79, 2056, 1185], pane: [420, 79, 1636, 1185]}]
+    mouse: [425, 90]
+    screen: [{pid: 1426, bounds: [450, 1100, 900, 200]}, {pid: 9, bounds: [0, 65, 2056, 1185]}]
+    top: 1329
+    want: "none: bridged: its pill is partly covered"
+  - name: pointing at a Claude pill nothing covers still shows it
+    files: ['{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv', rect: [0, 79, 2056, 1185], pane: [420, 79, 1636, 1185]}]
+    mouse: [425, 90]
+    screen: [{pid: 1426, bounds: [900, 100, 900, 600]}, {pid: 9, bounds: [0, 65, 2056, 1185]}]
+    top: 1329
+    want: bridged at 420,79 1636x1185
   - name: another app's window elsewhere keeps the pill shown
     files: ['{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
     live: ["45123 bridged"]
@@ -3401,3 +3417,18 @@ session_pill_drawn_words:
     state: paused
     closable: false
     want: "Paused · 2 answers waiting at 6 | Resume this session at 31 | Only this session speaks at 57"
+claude_app_folder_cache:
+  - name: a read of the app's arguments with a custom data folder is kept for that process
+    arguments: ["/Applications/Claude.app/Contents/MacOS/Claude", "--user-data-dir=/Users/me/Swoop"]
+    want: "/Users/me/Swoop/claude-code-sessions, kept"
+  - name: a failed read gives no arguments, so the default folder is used once and read again later
+    arguments: []
+    want: "/Users/me/Library/Application Support/Claude/claude-code-sessions, not kept"
+  - name: a folder kept from an earlier read is used without reading the arguments again
+    arguments: []
+    cached: "/Users/me/Swoop/claude-code-sessions"
+    want: "/Users/me/Swoop/claude-code-sessions, not kept"
+process_arguments:
+  - name: reading the arguments of a process that cannot exist fails and gives none
+    pid: 999999
+    want: "none"

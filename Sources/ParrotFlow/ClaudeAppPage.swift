@@ -45,6 +45,15 @@ enum ClaudeAppPage {
     }
 
     /// The app's data folder: `--user-data-dir`, else its default one.
+    /// Where the app keeps its session records. `keep`: a fresh read worth keeping. A read that failed gives
+    /// no arguments, not even the executable, so the default folder is used once and the read tried again.
+    static func sessionsFolder(cached: URL?, arguments: [String], home: String) -> (folder: URL, keep: Bool) {
+        if let cached { return (cached, false) }
+        let folder = URL(fileURLWithPath: dataFolder(arguments: arguments, home: home), isDirectory: true)
+            .appendingPathComponent("claude-code-sessions")
+        return (folder, !arguments.isEmpty)
+    }
+
     static func dataFolder(arguments: [String], home: String) -> String {
         let flag = "--user-data-dir"
         if let index = arguments.firstIndex(of: flag), index + 1 < arguments.count { return arguments[index + 1] }
@@ -125,11 +134,8 @@ final class ClaudeAppWindows {
     private func record(of id: String, host: pid_t) -> String? {
         guard !id.isEmpty, id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }) else { return nil }
         let arguments = folders[host] == nil ? SpeakingFrame.arguments(of: host) : []
-        let folder = folders[host] ?? URL(fileURLWithPath: ClaudeAppPage.dataFolder(
-            arguments: arguments, home: NSHomeDirectory()), isDirectory: true)
-            .appendingPathComponent("claude-code-sessions")
-        // A read that failed gives no arguments, not even the executable: try it again next time.
-        if !arguments.isEmpty { folders[host] = folder }
+        let (folder, keep) = ClaudeAppPage.sessionsFolder(cached: folders[host], arguments: arguments, home: NSHomeDirectory())
+        if keep { folders[host] = folder }
         let files = FileManager.default
         for account in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
             for group in (try? files.contentsOfDirectory(at: account, includingPropertiesForKeys: nil)) ?? [] {
