@@ -434,7 +434,7 @@ enum ClaudeHooksCommand {
         /// The app's record of a page. `want`: its `cliSessionId`, or "none".
         struct AppRecord: Decodable { var name: String; var json: String; var want: String }
         var claudeAppRecord: [AppRecord] = []
-        /// The help panel's rows, "<symbol>: <words>", after its first line. `closable`: a terminal pill.
+        /// The help panel's rows, "<symbols>: <words>", after its first line. `closable`: a terminal pill.
         struct PillHelp: Decodable { var name: String; var closable: Bool; var want: String }
         var sessionPillHelp: [PillHelp] = []
         /// Rects are [x, y, width, height], y up.
@@ -938,7 +938,8 @@ enum ClaudeHooksCommand {
             check(item.name, got: ClaudeAppPage.record(Data(item.json.utf8)) ?? "none", want: item.want)
         }
         for item in cases.sessionPillHelp {
-            check(item.name, got: SessionPill.guide(closable: item.closable).map { "\($0.symbol): \($0.text)" }
+            check(item.name, got: SessionPill.guide(closable: item.closable)
+                .map { ($0.symbols + ($0.filled ? ["filled"] : [])).joined(separator: " ") + ": " + $0.text }
                 .joined(separator: " | "), want: item.want)
         }
         for item in cases.sessionPillHelpFrame {

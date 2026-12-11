@@ -2137,8 +2137,8 @@ The Claude app's window gets the pill of the session selected in its sidebar.
 It sits in the bottom-left corner of the session's pane, right of the sidebar,
 or of the whole window when the pane is not found. It stays shown while that
 window is the one in front at that corner, and it has no ✕. A click on the ?
-of any pill opens a panel above it: what the pill is, then each button with its
-own hover words. A second click on the ? closes it, and so does the pointer
+of any pill opens a panel above it: what the pill is, then one line per icon.
+It opens below the pill when there is no room above. A second click on the ? closes it, and so does the pointer
 leaving the pill and the panel.
 Switch sessions there, and the pill follows within about a second. A terminal
 session under remote control, shown in the app as "Connected", gets this pill

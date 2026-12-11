@@ -154,9 +154,11 @@ enum SessionPill {
         var place: SessionPlace? { if case .place(let place) = self { place } else { nil } }
     }
 
-    /// The help panel: what the pill is, then each button with its own hover words.
+    /// The help panel: what the pill is, then one line per icon.
     static let about = "ParrotFlow voice controls for this session. Pause, skip or focus what ParrotFlow reads aloud from it."
     static let close = "Hide until next hover"
+
+    struct Legend: Equatable { var symbols: [String]; var filled = false; var text: String }
 
     /// Above the pill, or below it when the screen has no room above, and inside the screen.
     static func helpFrame(pill: CGRect, size: CGSize, screen: CGRect) -> CGRect {
@@ -166,9 +168,17 @@ enum SessionPill {
         return CGRect(x: x, y: max(screen.minY, y), width: size.width, height: size.height)
     }
 
-    static func guide(closable: Bool) -> [(symbol: String, text: String, filled: Bool)] {
-        let buttons: [Item] = [.pause, .resume, .skip(enabled: true), .focus, .focusHere, .endFocus(held: nil)]
-        return buttons.map { ($0.symbol, $0.hover, $0 == .endFocus(held: nil)) } + (closable ? [("xmark", close, false)] : [])
+    static func guide(closable: Bool) -> [Legend] {
+        let focus = Item.focus.symbol
+        return [
+            Legend(symbols: [Item.pause.symbol, Item.resume.symbol],
+                   text: "Pause: this session stops speaking. Its answers wait, and Resume plays them."),
+            Legend(symbols: [Item.skip(enabled: true).symbol], text: "Skip: stops the answer it is reading now."),
+            Legend(symbols: [focus], text: "Focus: only this session speaks, and the others wait. "
+                + "If another session has the focus, it moves here."),
+            Legend(symbols: [focus], filled: true,
+                   text: "End focus, the same icon filled: the others catch up, one session at a time."),
+        ] + (closable ? [Legend(symbols: ["xmark"], text: "Hide: hides the pill until you hover again.")] : [])
     }
 
     /// The widest pill, in points.
@@ -365,19 +375,24 @@ struct SessionPillHelpView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, 2)
             ForEach(SessionPill.guide(closable: model.closable), id: \.text) { row in
-                HStack(spacing: 8) {
-                    Image(systemName: row.symbol).font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(row.filled ? theme.onAccent : theme.foreground)
-                        .frame(width: 18, height: 16)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(row.filled ? theme.accent : .clear))
-                    Text(row.text)
+                HStack(alignment: .top, spacing: 8) {
+                    HStack(spacing: 2) {
+                        ForEach(row.symbols, id: \.self) { symbol in
+                            Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(row.filled ? theme.onAccent : theme.foreground)
+                                .frame(width: 18, height: 16)
+                                .background(RoundedRectangle(cornerRadius: 4).fill(row.filled ? theme.accent : .clear))
+                        }
+                    }
+                    .frame(width: 38, alignment: .leading)
+                    Text(row.text).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .font(.system(size: 11))
         .foregroundStyle(theme.foreground)
         .padding(10)
-        .frame(width: 250, alignment: .leading)
+        .frame(width: 290, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8).fill(theme.surface))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.foreground.opacity(0.40), lineWidth: 1))
         .fixedSize()
@@ -459,9 +474,10 @@ final class SessionPills {
         let top = NSScreen.screens.first?.frame.maxY
         let windows = near || known.contains(where: \.always) ? SpeakingFrame.shown()?.filter { $0.pid != own } : nil
         var result = SessionPill.Hit.none("away from every corner")
-        if let help, help.contains(mouse), let shown {
+        if help != nil, pill?.1.contains(mouse) == true, let shown,
+           let current = known.first(where: { $0.session == shown.session }) {
             // The help panel may stand past the host window, over another app.
-            result = .place(shown)
+            result = .place(current)
         } else if near, let windows, let top {
             result = SessionPill.hit(mouse, places: known, pill: pill, windows: windows, top: top)
         }

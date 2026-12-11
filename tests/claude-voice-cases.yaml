@@ -3297,12 +3297,12 @@ claude_app_folder:
     arguments: ["/Applications/Claude.app/Contents/MacOS/Claude"]
     want: /Users/me/Library/Application Support/Claude
 session_pill_help:
-  - name: a terminal pill's help lists each button and the close button
+  - name: a terminal pill's help has one line per icon and the close button
     closable: true
-    want: "pause: Pause this session | play: Resume this session | forward.end: Skip this answer | smallcircle.filled.circle: Only this session speaks | smallcircle.filled.circle: Move the focus here | smallcircle.filled.circle: In focus. Click to end. | xmark: Hide until next hover"
+    want: "pause play: Pause: this session stops speaking. Its answers wait, and Resume plays them. | forward.end: Skip: stops the answer it is reading now. | smallcircle.filled.circle: Focus: only this session speaks, and the others wait. If another session has the focus, it moves here. | smallcircle.filled.circle filled: End focus, the same icon filled: the others catch up, one session at a time. | xmark: Hide: hides the pill until you hover again."
   - name: the Claude window's help has no close button to explain
     closable: false
-    want: "pause: Pause this session | play: Resume this session | forward.end: Skip this answer | smallcircle.filled.circle: Only this session speaks | smallcircle.filled.circle: Move the focus here | smallcircle.filled.circle: In focus. Click to end."
+    want: "pause play: Pause: this session stops speaking. Its answers wait, and Resume plays them. | forward.end: Skip: stops the answer it is reading now. | smallcircle.filled.circle: Focus: only this session speaks, and the others wait. If another session has the focus, it moves here. | smallcircle.filled.circle filled: End focus, the same icon filled: the others catch up, one session at a time."
 session_pill_help_frame:
   - name: the help panel opens just above a pill with room around it
     pill: [420, 79, 180, 28]
