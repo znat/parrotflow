@@ -2341,6 +2341,11 @@ saved_pauses:
     saved: [m, z]
     limit: 2
     want: "a, m"
+  - name: a pause past the limit keeps its old place when a new one comes
+    paused: [s0, s1, s2, new]
+    saved: [s2, s1, s0]
+    limit: 2
+    want: "new, s2"
 
 # A desktop turn's question, said apart while a session hold keeps its answer.
 held_question:

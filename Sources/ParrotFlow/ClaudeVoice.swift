@@ -117,6 +117,8 @@ final class ClaudeVoice {
     private var sessionPausedAt: [String: Date] = [:]
     /// Paused before a relaunch with no saved pin: restored when the session is heard again.
     private var pausesToRestore: Set<String> = []
+    /// Every paused session, newest first. Only the first `pausesKept` are saved.
+    private var pauseOrder: [String] = []
     private var focusSince: Date?
     /// The focused session whose window breathes.
     private var breathing: String?
@@ -841,8 +843,8 @@ final class ClaudeVoice {
     }
 
     private func savePausedSessions() {
-        let saved = UserDefaults.standard.stringArray(forKey: Self.pausedSessionsKey) ?? []
-        let paused = Self.savedPauses(queue.pausedSessions.union(pausesToRestore), saved: saved)
+        pauseOrder = Self.savedPauses(queue.pausedSessions.union(pausesToRestore), saved: pauseOrder, limit: .max)
+        let paused = Array(pauseOrder.prefix(Self.pausesKept))
         if paused.isEmpty {
             UserDefaults.standard.removeObject(forKey: Self.pausedSessionsKey)
         } else {
@@ -866,6 +868,7 @@ final class ClaudeVoice {
         let known = stored.filter { savedPins[$0] != nil || sessions[$0] != nil }
         known.forEach { queue.pause(session: $0) }
         pausesToRestore = Set(stored).subtracting(known)
+        pauseOrder = stored
         savePausedSessions()
         Log.write("claude voice: restored the pause of \(known.count) session(s)"
             + (pausesToRestore.isEmpty ? "" : ", \(pausesToRestore.count) restored when heard again"))
@@ -1150,14 +1153,16 @@ final class ClaudeVoice {
                                           after: lastAnswerOpening)
         Task.detached {
             if settle > 0 { try? await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000)) }
-            // Read after the settle: a pause can come in between.
-            let (held, sessionHeld) = await MainActor.run { [weak self] in
-                (self?.keepsRaw(session) ?? false, self?.queue.sessionHold(session) != nil)
-            }
-            let (turn, question) = Self.apart(ended ?? transcript.flatMap { agent?.lastTurn(transcript: $0) },
-                                              held: sessionHeld)
+            let turn = ended ?? transcript.flatMap { agent?.lastTurn(transcript: $0) }
             guard let reply = Self.prepared(turn: turn, written: written, request: request, language: language)
             else { return }
+            // Read after the settle: a pause can come in between. A turn whose question is said apart is
+            // queued as a draft, so it gets no rewrite now.
+            let held = await MainActor.run { [weak self] in
+                guard let self else { return false }
+                return self.keepsRaw(session)
+                    || Self.apart(turn, held: self.queue.sessionHold(session) != nil).question != nil
+            }
             let spoken = held ? nil : await Self.spoken(reply, settings: settings, config: config, toned: toned,
                                                          opening: opening)
             await MainActor.run { [weak self] in
@@ -1168,9 +1173,13 @@ final class ClaudeVoice {
                 }
                 self.lastKind = nil
                 if self.sessions[session]?.language == nil { self.sessions[session]?.language = reply.language }
-                if let question {
-                    self.enqueue(ClaudeSpeakable.clean(question, language: reply.language), session: session,
-                                 writtenFor: reply.language)
+                let (kept, question) = Self.apart(turn, held: self.queue.sessionHold(session) != nil)
+                if let question, let kept = Self.prepared(turn: kept, written: written, request: request,
+                                                          language: language) {
+                    self.enqueue(ClaudeSpeakable.clean(question, language: kept.language), session: session,
+                                 writtenFor: kept.language)
+                    return self.enqueue(kept.plain, session: session, writtenFor: kept.language, reply: kept,
+                                        draft: true)
                 }
                 guard let spoken else {
                     return self.enqueue(reply.plain, session: session, writtenFor: reply.language, reply: reply,
