@@ -3319,3 +3319,24 @@ session_pill_help_frame:
     size: [250, 190]
     screen: [0, 0, 2056, 1290]
     want: "420,1006 250x190"
+session_pill_help_zone:
+  - name: the help stays open while the pointer crosses the gap above the pill
+    pill: [100, 100, 150, 28]
+    help: [100, 132, 290, 250]
+    mouse: [120, 130]
+    want: true
+  - name: the help stays open with the pointer on the help panel
+    pill: [100, 100, 150, 28]
+    help: [100, 132, 290, 250]
+    mouse: [380, 300]
+    want: true
+  - name: the help closes beside the pill, outside both panels
+    pill: [100, 100, 150, 28]
+    help: [100, 132, 290, 250]
+    mouse: [380, 110]
+    want: false
+  - name: the help stays open across the gap when it opened below the pill
+    pill: [420, 1200, 180, 28]
+    help: [420, 1006, 250, 190]
+    mouse: [500, 1198]
+    want: true

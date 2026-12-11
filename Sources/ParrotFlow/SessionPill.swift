@@ -168,6 +168,13 @@ enum SessionPill {
         return CGRect(x: x, y: max(screen.minY, y), width: size.width, height: size.height)
     }
 
+    /// On the pill, on its help, or in the gap between them above the pill.
+    static func inHelp(_ point: CGPoint, pill: CGRect, help: CGRect?) -> Bool {
+        guard let help else { return pill.contains(point) }
+        let low = min(pill.minY, help.minY), high = max(pill.maxY, help.maxY)
+        return help.contains(point) || CGRect(x: pill.minX, y: low, width: pill.width, height: high - low).contains(point)
+    }
+
     static func guide(closable: Bool) -> [Legend] {
         let focus = Item.focus.symbol
         return [
@@ -465,8 +472,9 @@ final class SessionPills {
         ticks += 1
         let mouse = NSEvent.mouseLocation
         let help = model.helpOpen ? helpPanel.map(\.frame) : nil
-        let pill = shown.flatMap { place in panel.map { (place.session, help.map($0.frame.union) ?? $0.frame) } }
-        let near = known.contains { place in
+        let pill = shown.flatMap { place in panel.map { (place.session, $0.frame) } }
+        let inHelp = model.helpOpen && pill.map { SessionPill.inHelp(mouse, pill: $0.1, help: help) } == true
+        let near = inHelp || known.contains { place in
             CGRect(origin: place.rect.origin, size: SessionPill.corner).contains(mouse)
                 || (pill?.0 == place.session && pill?.1.contains(mouse) == true)
         }
@@ -474,8 +482,8 @@ final class SessionPills {
         let top = NSScreen.screens.first?.frame.maxY
         let windows = near || known.contains(where: \.always) ? SpeakingFrame.shown()?.filter { $0.pid != own } : nil
         var result = SessionPill.Hit.none("away from every corner")
-        if help != nil, pill?.1.contains(mouse) == true, let shown,
-           let current = known.first(where: { $0.session == shown.session }) {
+        if inHelp, let shown,
+           let current = known.first(where: { $0.session == shown.session && $0.host == shown.host }) {
             // The help panel may stand past the host window, over another app.
             result = .place(current)
         } else if near, let windows, let top {
@@ -486,7 +494,7 @@ final class SessionPills {
         let pinned = windows.flatMap { windows in top.flatMap { SessionPill.pinned(known, windows: windows, top: $0) } }
         noteHover(result, dismissed: hit != nil && hit?.session == dismissed, pinned: pinned)
         show((hit?.session == dismissed ? nil : hit) ?? pinned)
-        if model.helpOpen, pill.map({ $0.1.contains(mouse) }) != true { model.helpOpen = false }
+        if model.helpOpen, !inHelp { model.helpOpen = false }
         showHelp()
     }
 

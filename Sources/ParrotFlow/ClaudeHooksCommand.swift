@@ -440,6 +440,8 @@ enum ClaudeHooksCommand {
         /// Rects are [x, y, width, height], y up.
         struct HelpFrame: Decodable { var name: String; var pill: [Double]; var size: [Double]; var screen: [Double]; var want: String }
         var sessionPillHelpFrame: [HelpFrame] = []
+        struct HelpZone: Decodable { var name: String; var pill: [Double]; var help: [Double]; var mouse: [Double]; var want: Bool }
+        var sessionPillHelpZone: [HelpZone] = []
         /// The app's data folder from its arguments, home "/Users/me". `want`: the folder.
         struct AppFolder: Decodable { var name: String; var arguments: [String]; var want: String }
         var claudeAppFolder: [AppFolder] = []
@@ -504,6 +506,7 @@ enum ClaudeHooksCommand {
             case claudeAppURL = "claude_app_url", claudeAppPill = "claude_app_pill"
             case claudeAppRecord = "claude_app_record", claudeAppFolder = "claude_app_folder"
             case sessionPillHelp = "session_pill_help", sessionPillHelpFrame = "session_pill_help_frame"
+            case sessionPillHelpZone = "session_pill_help_zone"
             case answers = "answers_menu"
             case pauseUntil = "pause_until"
             case pauseRestored = "pause_restored"
@@ -554,6 +557,7 @@ enum ClaudeHooksCommand {
             claudeAppFolder = try c.decodeIfPresent([AppFolder].self, forKey: .claudeAppFolder) ?? []
             sessionPillHelp = try c.decodeIfPresent([PillHelp].self, forKey: .sessionPillHelp) ?? []
             sessionPillHelpFrame = try c.decodeIfPresent([HelpFrame].self, forKey: .sessionPillHelpFrame) ?? []
+            sessionPillHelpZone = try c.decodeIfPresent([HelpZone].self, forKey: .sessionPillHelpZone) ?? []
             pillDock = try c.decodeIfPresent([Dock].self, forKey: .pillDock) ?? []
             answers = try c.decodeIfPresent([Answers].self, forKey: .answers) ?? []
             pauseUntil = try c.decodeIfPresent([Pause].self, forKey: .pauseUntil) ?? []
@@ -946,6 +950,11 @@ enum ClaudeHooksCommand {
             let size = rect([0, 0] + item.size).size
             check(item.name, got: SpeakingFrame.describe(SessionPill.helpFrame(
                 pill: rect(item.pill), size: size, screen: rect(item.screen))), want: item.want)
+        }
+        for item in cases.sessionPillHelpZone {
+            let mouse = CGPoint(x: item.mouse[0], y: item.mouse[1])
+            check(item.name, got: SessionPill.inHelp(mouse, pill: rect(item.pill), help: rect(item.help)) ? "open" : "closed",
+                  want: item.want ? "open" : "closed")
         }
         for item in cases.claudeAppFolder {
             check(item.name, got: ClaudeAppPage.dataFolder(arguments: item.arguments, home: "/Users/me"), want: item.want)
