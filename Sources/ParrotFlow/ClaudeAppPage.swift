@@ -100,7 +100,9 @@ final class ClaudeAppWindows {
                     url = web.flatMap(Self.url)
                 }
                 let id = url.flatMap(ClaudeAppPage.id(url:))
-                let record = id == before?.id ? before?.record : id.flatMap { record(of: $0, host: host) }
+                // A record not found yet is looked for again every 10 s, a found one only when the page changes.
+                let keep = id == before?.id && (before?.record != nil || !fresh)
+                let record = keep ? before?.record : id.flatMap { record(of: $0, host: host) }
                 next.append(Kept(window: window, web: web, id: id, record: record))
                 found.append(ClaudeAppPage.Window(host: host, rect: rect, url: url, record: record))
             }

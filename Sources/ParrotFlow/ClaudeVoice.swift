@@ -811,6 +811,15 @@ final class ClaudeVoice {
 
     var focusedSession: String? { queue.focus }
 
+    /// A session with a pill and a saved pause gets its pause back now, not at its next hook: the app
+    /// may keep its process stopped.
+    func restorePauses(of placed: [String]) {
+        for id in placed where pausesToRestore.remove(id) != nil {
+            queue.pause(session: id)
+            Log.write("claude voice: restored the pause of \(project(of: id)), its pill is shown")
+        }
+    }
+
     private func answers(of session: String) -> Int {
         queue.waiting.filter { $0.session == session }.reduce(0) { $0 + $1.replies.count }
     }

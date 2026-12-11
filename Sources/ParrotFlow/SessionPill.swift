@@ -312,6 +312,7 @@ final class SessionPills {
     /// Set by the app.
     var candidates: () -> [SessionPlace.Candidate] = { [] }
     var claudeApp: () -> ClaudeAppPage.Known? = { nil }
+    var placed: ([String]) -> Void = { _ in }
     /// The session's state, and whether it holds the focus.
     var state: (String) -> (SessionVoice, holdsFocus: Bool) = { _ in (.idle, false) }
     var act: (String, SessionPill.Action) -> Void = { _, _ in }
@@ -415,6 +416,7 @@ final class SessionPills {
                     .merging(app?.names ?? [:]) { first, _ in first }
                 self?.note(found, of: candidates, shows: shows)
                 self?.known = found
+                self?.placed(found.map(\.session))
                 self?.resolving = false
             }
         }
