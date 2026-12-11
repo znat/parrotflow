@@ -27,20 +27,20 @@ run on 'transcription:
     term_judge_ordinary_leave: true'
 printf '%s\n' "$out"
 n="$(grep -c . "$ROWS")"
-if [ "$code" != 0 ] || ! printf '%s\n' "$out" | grep -qx "$n/$n as expected"; then
+if [ "$code" != 0 ] || ! grep -qx "$n/$n as expected" <<<"$out"; then
   echo "✗ a place did not get the verdict or the reason its row wants"; exit 1
 fi
 
 run unwritten 'transcription:
   languages: [en, fr]'
-printf '%s\n' "$out" | grep -qx "$n/$n as expected" || { echo "✗ unwritten, the flag is not on"; exit 1; }
+grep -qx "$n/$n as expected" <<<"$out" || { echo "✗ unwritten, the flag is not on"; exit 1; }
 echo "unwritten: $n/$n as expected"
 
 run off 'transcription:
   languages: [en, fr]
   vocabulary:
     term_judge_ordinary_leave: false'
-printf '%s\n' "$out" | grep -qx 'moved 0' || { echo "✗ written false, the flag moved a place"; exit 1; }
+grep -qx 'moved 0' <<<"$out" || { echo "✗ written false, the flag moved a place"; exit 1; }
 echo "written false: moved 0"
 
 run step_off 'transcription:
@@ -49,5 +49,5 @@ run step_off 'transcription:
     term_judge_ordinary_leave: true
   pipeline:
     - {stage: vocabulary, term_judge_ordinary_leave: false}'
-printf '%s\n' "$out" | grep -qx 'moved 0' || { echo "✗ a step written false still moved a place"; exit 1; }
+grep -qx 'moved 0' <<<"$out" || { echo "✗ a step written false still moved a place"; exit 1; }
 echo "step written false: moved 0"

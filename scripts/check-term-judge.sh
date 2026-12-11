@@ -38,5 +38,5 @@ out="$("$BIN" --term-judge "$CUTROWS" 2>/dev/null)"; code=$?
 printf '%s\n' "$out"
 [ "$code" = 0 ] || exit 1
 n="$(grep -c . "$CUTROWS")"
-printf '%s\n' "$out" | grep -qx "$n/$n also rebuilt from a place as the vocabulary step reads it" \
+grep -qx "$n/$n also rebuilt from a place as the vocabulary step reads it" <<<"$out" \
   || { echo "✗ a clause-cut row is not rebuilt byte for byte"; exit 1; }

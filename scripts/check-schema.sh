@@ -93,7 +93,7 @@ PY
   run_config "fixtures/${name%.yaml}"
   # Warnings come after a successful decode, so a config that fails to load
   # would pass with none.
-  loaded="$(printf '%s\n' "$out" | grep -q '^  · pipeline' && echo loads || echo "does not load")"
+  loaded="$(grep -q '^  · pipeline' <<<"$out" && echo loads || echo "does not load")"
   check "tests/pipelines/$name loads, with no unknown key" "$loaded, $(warnings)" "loads, 0"
   [ "$(warnings)" = "0" ] || printf '%s\n' "$out" | grep '^  ⚠ ' | sed 's/^/    /'
 done

@@ -56,7 +56,7 @@ while IFS='|' read -r name fixture app noprompts input expect vars; do
     old="$IFS"; IFS=$'\x1f'
     for pair in $vars; do
       [ -z "$pair" ] && continue
-      printf '%s\n' "$full" | grep -qxF "var   $pair" || missing="$missing
+      grep -qxF "var   $pair" <<<"$full" || missing="$missing
       $pair"
     done
     IFS="$old"
@@ -138,7 +138,7 @@ while IFS='|' read -r name fixture problem; do
     failed="$failed
       $name"
     printf '  ✗ %s  [%s]\n      was accepted; it should have been refused\n' "$name" "$fixture"
-  elif printf '%s' "$out" | grep -qF "$problem"; then
+  elif grep -qF "$problem" <<<"$out"; then
     pass=$((pass + 1))
     printf '  ✓ %-52s [%s]\n' "$name" "$fixture"
   else

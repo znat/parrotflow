@@ -20,7 +20,7 @@ while IFS='|' read -r phrases input want; do
   [ -z "$input" ] && continue
 
   out="$("$BIN" --command "$input" --phrases "$phrases" 2>/dev/null)"
-  if printf '%s' "$out" | grep -q "not a command"; then
+  if grep -q "not a command" <<<"$out"; then
     got="NONE"
   else
     got="$(printf '%s' "$out" | sed -n 's/^command:     "\(.*\)"$/\1/p')"

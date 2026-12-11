@@ -48,7 +48,7 @@ wants() {
 
 says() {
   total=$((total + 1))
-  if printf '%s' "$2" | grep -qaF -- "$3"; then
+  if grep -qaF -- "$3" <<<"$2"; then
     pass=$((pass + 1)); printf '  ✓ %s\n' "$1"
   else
     failed="$failed

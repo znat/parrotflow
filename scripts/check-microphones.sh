@@ -21,7 +21,7 @@ pass=0; total=0; failed=""
 
 wants() {
   total=$((total + 1))
-  if printf '%s' "$2" | grep -qF -- "$3"; then
+  if grep -qF -- "$3" <<<"$2"; then
     pass=$((pass + 1))
     printf '  ✓ %s\n' "$1"
   else
@@ -46,7 +46,7 @@ counts() {
 
 rejects() {
   total=$((total + 1))
-  if printf '%s' "$2" | grep -qF -- "$3"; then
+  if grep -qF -- "$3" <<<"$2"; then
     failed="$failed
       $1"
     printf '  ✗ %s\n      unwanted  %s\n      got       %s\n' "$1" "$3" "$2"
