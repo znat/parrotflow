@@ -1174,10 +1174,11 @@ final class ClaudeVoice {
                 self.lastKind = nil
                 if self.sessions[session]?.language == nil { self.sessions[session]?.language = reply.language }
                 let (kept, question) = Self.apart(turn, held: self.queue.sessionHold(session) != nil)
-                if let question, let kept = Self.prepared(turn: kept, written: written, request: request,
-                                                          language: language) {
-                    self.enqueue(ClaudeSpeakable.clean(question, language: kept.language), session: session,
-                                 writtenFor: kept.language)
+                if let question {
+                    self.enqueue(ClaudeSpeakable.clean(question, language: reply.language), session: session,
+                                 writtenFor: reply.language)
+                    guard let kept = Self.prepared(turn: kept, written: written, request: request, language: language)
+                    else { return }
                     return self.enqueue(kept.plain, session: session, writtenFor: kept.language, reply: kept,
                                         draft: true)
                 }
