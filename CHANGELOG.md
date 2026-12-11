@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.22.0](https://github.com/znat/parrotflow/compare/v0.21.0...v0.22.0) (2026-12-11)
+
+
+### Features
+
+* a voice pill on each session's window, and a breathing focus glow ([#460](https://github.com/znat/parrotflow/issues/460)) ([7285948](https://github.com/znat/parrotflow/commit/72859484cba9cc233a078719d6f4d719cefbd255))
+* after a pause, catch up one session at a time ([#448](https://github.com/znat/parrotflow/issues/448)) ([723d2fe](https://github.com/znat/parrotflow/commit/723d2fe3818d1d3c0abcb5d315cc8962c14b9c24))
+* pause one agent session, or focus on one ([#457](https://github.com/znat/parrotflow/issues/457)) ([42d45d0](https://github.com/znat/parrotflow/commit/42d45d097d336fecb973547697592fb764d2fece))
+* skip the answer the voice is reading ([#446](https://github.com/znat/parrotflow/issues/446)) ([9613322](https://github.com/znat/parrotflow/commit/96133228f6ef712da06e2d13f60bbf5735d60281))
+* the agents' local voice speaks each line in its own language ([#455](https://github.com/znat/parrotflow/issues/455)) ([097b107](https://github.com/znat/parrotflow/commit/097b10768bd4f3feb38c2ce9b1bfcd9b23c71279))
+* **voice:** the Claude app window gets the selected session's voice pill ([#461](https://github.com/znat/parrotflow/issues/461)) ([dedfb23](https://github.com/znat/parrotflow/commit/dedfb2362c6b490d1fc7d8d36b2c9a41ebcfd7ad))
+
+
+### Fixes
+
+* one-sentence session reminders, and no "Quick update" intro ([#462](https://github.com/znat/parrotflow/issues/462)) ([e2dbc1a](https://github.com/znat/parrotflow/commit/e2dbc1ac4883f99b4c30314944b6d805f3db7338))
+* the voice no longer says a short word twice ([#458](https://github.com/znat/parrotflow/issues/458)) ([e11dd11](https://github.com/znat/parrotflow/commit/e11dd11d77d9530f36212a3d5ae61038399f1cc1))
+
 ## [0.21.0](https://github.com/znat/parrotflow/compare/v0.20.0...v0.21.0) (2026-12-08)
 
 ParrotFlow now reads the whole sentence before it touches a word. Your names and terms land where you meant them. When it can't tell, it asks. When you meant the ordinary word, it leaves it alone.
