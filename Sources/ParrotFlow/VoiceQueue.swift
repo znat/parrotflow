@@ -63,6 +63,16 @@ struct VoiceQueue {
     /// Newest first.
     private(set) var heard: [Entry] = []
     private(set) var holds: Set<Hold> = []
+    /// Sessions paused one by one.
+    private(set) var pausedSessions: Set<String> = []
+    /// The one session whose answers play. Nil: no focus.
+    private(set) var focus: String?
+
+    /// Why one session's answers wait. Its notifications and questions still play.
+    enum SessionHold: Equatable {
+        case paused
+        case focus(on: String)
+    }
     static let heardLimit = 10
     /// Samples of `heard` audio kept in all: about 30 MB of Float. Past it, the oldest lose theirs.
     var audioLimit = 7_500_000
@@ -95,14 +105,32 @@ struct VoiceQueue {
 
     /// The playing answer's place in the run, and the run's length so far.
     var place: (position: Int, count: Int)? {
-        playing == nil ? nil : (played + 1, played + 1 + waiting.count)
+        playing == nil ? nil : (played + 1, played + 1 + unheld.count)
     }
+
+    /// What waits to play: the waiting entries no session hold keeps.
+    var unheld: [Entry] { waiting.filter { !isHeld($0) } }
+
+    /// Another session's focus first: resuming alone would not let it speak.
+    func sessionHold(_ session: String) -> SessionHold? {
+        if let focus, focus != session { return .focus(on: focus) }
+        return pausedSessions.contains(session) ? .paused : nil
+    }
+
+    /// An answer whose session is held. One asked for from the menu still plays.
+    func isHeld(_ entry: Entry) -> Bool {
+        !entry.asked && !entry.replies.isEmpty && sessionHold(entry.session) != nil
+    }
+
+    /// The answer playing is held now: stop it, then `takeBack`.
+    var playingIsHeld: Bool { playing.map(isHeld) ?? false }
 
     /// The sessions whose updates wait, oldest first, past the one playing its update. Only answers
     /// count: a notification or a question plays when it comes.
     var stepsLeft: [String] {
         var sessions: [String] = []
-        for entry in waiting where !entry.replies.isEmpty && !entry.asked && !sessions.contains(entry.session) {
+        for entry in waiting where !entry.replies.isEmpty && !entry.asked && !isHeld(entry)
+            && !sessions.contains(entry.session) {
             if step?.phase == .playing && entry.session == step?.session { continue }
             sessions.append(entry.session)
         }
@@ -134,7 +162,7 @@ struct VoiceQueue {
         guard playing == nil else { return nil }
         return waiting.first { entry in
             if entry.asked { return holds.isSubset(of: [.user, .call]) }
-            guard holds.isEmpty else { return false }
+            guard holds.isEmpty, !isHeld(entry) else { return false }
             guard let step, step.phase != .caughtUp, !entry.replies.isEmpty else { return true }
             return step.phase == .playing && entry.session == step.session && step.front != .owed
         }
@@ -171,7 +199,9 @@ struct VoiceQueue {
         guard let current = step else { return }
         switch current.phase {
         case .playing:
-            let update = { (entry: Entry) in entry.session == current.session && !entry.replies.isEmpty }
+            let update = { (entry: Entry) in
+                entry.session == current.session && !entry.replies.isEmpty && !self.isHeld(entry)
+            }
             guard !waiting.contains(where: update), !(playing.map(update) ?? false) else { return }
             let phase: Step.Phase = stepsLeft.isEmpty ? .caughtUp : .waitingForNext
             step?.phase = phase
@@ -221,8 +251,10 @@ struct VoiceQueue {
         return true
     }
 
-    /// Progress lines are said only when no answer plays and nothing holds the voice.
-    var takesProgress: Bool { holds.isEmpty && playing == nil }
+    /// Progress lines are said only when no answer plays and nothing holds the voice or the session.
+    func takesProgress(from session: String) -> Bool {
+        holds.isEmpty && playing == nil && sessionHold(session) == nil
+    }
 
     /// `stoppedAt`: the sentence that was playing, counted in `remaining`, as Speaker
     /// counts the line it was given. Nil when no sound had started.
@@ -249,19 +281,80 @@ struct VoiceQueue {
     /// no window for the first step.
     mutating func release(_ cause: Hold, raise: Bool = false) {
         holds.remove(cause)
-        if !waiting.isEmpty { resumed = true }
+        if !unheld.isEmpty { resumed = true }
         guard catchUp, cause != .dictation, holds.isDisjoint(with: [.user, .call]) else { return }
-        gather()
+        let queue = self
+        gather { queue.sessionHold($0) == nil }
         step = stepsLeft.first.map { Step(session: $0, position: 1, front: raise ? .owed : .none) }
     }
 
+    /// Its answers wait. The others keep playing.
+    mutating func pause(session: String) {
+        let before = self
+        pausedSessions.insert(session)
+        heldChanged(since: before, and: session)
+    }
+
+    /// Its answers play where they wait, two or more as one catch-up. No step: you are at its window.
+    mutating func resume(session: String) {
+        guard pausedSessions.remove(session) != nil else { return }
+        gather(freed: session)
+        settle()
+    }
+
+    /// Only `session` speaks. A focus elsewhere moves here; a pause of `session` ends. The steps under way
+    /// stop: `endFocus` starts them again for the sessions held.
+    mutating func focus(on session: String) {
+        let before = self
+        focus = session
+        pausedSessions.remove(session)
+        step = nil
+        gather(freed: session)
+        heldChanged(since: before)
+    }
+
+    /// The sessions it held catch up one at a time, as after a pause. Not while a pause or a call holds the
+    /// voice: their release starts the steps. The steps under way take them at the end.
+    mutating func endFocus() {
+        guard let focused = focus else { return }
+        focus = nil
+        guard catchUp else { return }
+        let queue = self
+        gather { $0 != focused && queue.sessionHold($0) == nil }
+        if holds.isDisjoint(with: [.user, .call]), step == nil || step?.phase == .caughtUp, let first = stepsLeft.first {
+            step = Step(session: first, position: 1, front: .owed)
+        }
+        settle()
+    }
+
+    /// The answer playing goes back in front, at `stoppedAt`, as for `hold`.
+    mutating func takeBack(stoppedAt sentence: Int?) {
+        putBack(stoppedAt: sentence)
+        settle()
+    }
+
+    private mutating func gather(freed session: String) {
+        if catchUp, sessionHold(session) == nil { gather { $0 == session } }
+    }
+
+    /// A session held now, and not `before`, loses its asks, as a pause takes back every ask. So does `paused`.
+    private mutating func heldChanged(since before: VoiceQueue, and paused: String? = nil) {
+        let queue = self
+        let newly = { (session: String) in
+            session == paused || queue.sessionHold(session) != nil && before.sessionHold(session) == nil
+        }
+        for index in waiting.indices where newly(waiting[index].session) { waiting[index].asked = false }
+        if let session = playing?.session, newly(session) { playing?.asked = false }
+        settle()
+    }
+
     /// Per session, two or more answers become one draft where the oldest was, and the
-    /// answers it covers leave the list. Notifications and questions keep their place.
-    private mutating func gather() {
+    /// answers it covers leave the list. Notifications, questions and asks keep their place.
+    private mutating func gather(_ sessions: (String) -> Bool) {
         var first: [String: Int] = [:]
         var kept: [Entry] = []
         for entry in waiting {
-            guard !entry.replies.isEmpty else {
+            guard !entry.replies.isEmpty, !entry.asked, sessions(entry.session) else {
                 kept.append(entry)
                 continue
             }
@@ -303,8 +396,8 @@ struct VoiceQueue {
             if kept + size > audioLimit { heard[index].audio = nil } else { kept += size }
         }
         playing = nil
-        played = waiting.isEmpty ? 0 : played + 1
-        if waiting.isEmpty { resumed = false }
+        played = unheld.isEmpty ? 0 : played + 1
+        if unheld.isEmpty { resumed = false }
         settle()
     }
 
@@ -336,7 +429,7 @@ struct VoiceQueue {
             playing = nil
             dropped += 1
         }
-        if playing == nil, waiting.isEmpty {
+        if playing == nil, unheld.isEmpty {
             played = 0
             resumed = false
         }
@@ -438,6 +531,43 @@ enum VoicePill: Equatable {
             return ["\(name) · next update: \(next)", key, "\(left) left"].compactMap { $0 }.joined(separator: " · ")
         case .caughtUp:
             return "all caught up"
+        }
+    }
+}
+
+/// What one session's own pill shows: canvas "Voice Controls Bar", boards 6 and 7. Counts are answers,
+/// a catch-up counting each it covers, except `speaking`'s, which counts what the main pill counts.
+enum SessionVoice: Equatable {
+    case idle
+    case speaking(waiting: Int)
+    case paused(waiting: Int)
+    /// `speaking`: its answer is playing, so Skip applies.
+    case inFocus(heldElsewhere: Int, speaking: Bool)
+    case held(by: String, waiting: Int)
+
+    /// A pause of a session in focus shows as paused: Resume brings the focus back.
+    static func of(_ queue: VoiceQueue, session: String, name: (String) -> String) -> SessionVoice {
+        let answers = { (mine: Bool) in
+            queue.waiting.filter { ($0.session == session) == mine }.reduce(0) { $0 + $1.replies.count }
+        }
+        let speaking = queue.playing?.session == session
+        switch queue.sessionHold(session) {
+        case .focus(let other)?: return .held(by: name(other), waiting: answers(true))
+        case .paused?: return .paused(waiting: answers(true))
+        case nil where queue.focus == session: return .inFocus(heldElsewhere: answers(false), speaking: speaking)
+        case nil: return speaking ? .speaking(waiting: queue.waiting.count) : .idle
+        }
+    }
+
+    /// For the log and the test cases: "in focus · 3 held elsewhere · speaking", "held by b · 1 waiting".
+    var summary: String {
+        switch self {
+        case .idle: return "idle"
+        case .speaking(let waiting): return "speaking · \(waiting) waiting"
+        case .paused(let waiting): return "paused · \(waiting) waiting"
+        case .inFocus(let held, let speaking):
+            return "in focus · \(held) held elsewhere" + (speaking ? " · speaking" : "")
+        case .held(let name, let waiting): return "held by \(name) · \(waiting) waiting"
         }
     }
 }
