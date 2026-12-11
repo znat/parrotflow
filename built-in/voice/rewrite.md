@@ -28,10 +28,9 @@ opener: a short spoken reaction, or empty. "Opening" is a number; begin the way 
   1. Leave opener empty. Start say with the result.
   2. Leave opener empty. Start say with the thing it is about.
   3. A two-word verdict, like "All set.", "Good news.", "Not quite." or "Heads up.".
-  4. A lead-in, like "Short answer:" or "Quick update:".
-  5. A one-word reaction, like "Okay.", "Yes.", "Nope." or "Hm.".
-  6. Leave opener empty. Start say with "So" or "Turns out".
-Never "Done". End a non-empty opener with a period or a colon. Never more positive than the reply.
+  4. A one-word reaction, like "Okay.", "Yes.", "Nope." or "Hm.".
+  5. Leave opener empty. Start say with "So" or "Turns out".
+Never "Done". End a non-empty opener with a period. Never more positive than the reply.
 
 say:
 - As long as the reply needs. A one-line reply gets one sentence. A few paragraphs get two to four sentences. A long, detailed report gets up to eight, about 120 words at most.

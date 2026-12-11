@@ -121,10 +121,7 @@ enum ClaudeSpeakable {
     /// in 0 of 10 (alba, 2026-12-10). A comma joins them: PocketTTS cuts a text over 50 tokens at each
     /// sentence end, and with a period the short one was said twice again in 8 of 10.
     static func voiceSentences(_ text: String) -> [String] {
-        func short(_ sentence: String) -> Bool {
-            sentence.split(whereSeparator: \.isWhitespace).filter { $0.contains { $0.isLetter || $0.isNumber } }
-                .count < 3
-        }
+        func short(_ sentence: String) -> Bool { spokenWords(sentence) < 3 }
         func join(_ first: String, _ second: String) -> String {
             first.replacingOccurrences(of: #"\s*[.!?]+$"#, with: ",", options: .regularExpression) + " " + second
         }
@@ -375,6 +372,13 @@ enum ClaudeSpeakable {
         return out
     }
 
+    /// "Quick update: the build passes." → "The build passes." The voice does not open with it.
+    static func withoutQuickUpdate(_ text: String) -> String {
+        let rest = text.replacingOccurrences(of: #"^\s*quick update\s*(?:[:.!,;–—-]+\s*|$)"#, with: "",
+                                             options: [.regularExpression, .caseInsensitive])
+        return rest == text ? text : rest.prefix(1).uppercased() + rest.dropFirst()
+    }
+
     /// "Done" → "Done." so the voice pauses before the facts.
     static func spokenOpener(_ opener: String?) -> String {
         let said = clean(opener ?? "").trimmingCharacters(in: .whitespaces)
@@ -565,10 +569,32 @@ enum ClaudeSpeakable {
         return first.lowercased() + text.dropFirst()
     }
 
-    /// The request, and the session's title and latest result when known, for the reminder prompt.
+    static let reminderWords = 20
+
+    /// The reminder's first sentence, or nil when it runs over `reminderWords` words or is "SKIP":
+    /// a cut sentence would be spoken. A semicolon ends it too.
+    static func spokenReminder(_ raw: String, language: String) -> String? {
+        let said = clean(raw, language: language).trimmingCharacters(in: .whitespacesAndNewlines)
+        let first = said.firstMatch(of: #/^.*?[.!?;](?=\s|$)/#).map { String($0.0) } ?? said
+        let sentence = first.replacingOccurrences(of: #";$"#, with: ".", options: .regularExpression)
+        let words = spokenWords(sentence)
+        guard words > 0, words <= reminderWords,
+              sentence.trimmingCharacters(in: .punctuationCharacters).uppercased() != "SKIP" else { return nil }
+        return sentence.prefix(1).uppercased() + sentence.dropFirst()
+    }
+
+    static func spokenWords(_ text: String) -> Int {
+        text.split(whereSeparator: \.isWhitespace).filter { $0.contains { $0.isLetter || $0.isNumber } }.count
+    }
+
+    /// The session's title for the reminder prompt; with none, the request and the latest summary. Next to a
+    /// title, they put results and a false "we're merging …" in the reminder (2026-12-11).
     static func reminderInput(request: String, latest: String?, task: String? = nil, language: String = "en") -> String {
         var lines = ["Language: \(languageName(language))"]
-        if let task, !task.isEmpty { lines.append("Task: \(String(redacted(clean(task)).prefix(300)))") }
+        if let task = task.map({ redacted(clean($0)) }), !task.isEmpty {
+            lines.append("Task: \(String(task.prefix(300)))")
+            return lines.joined(separator: "\n")
+        }
         lines.append("Request: \(String(redacted(clean(request)).prefix(1500)))")
         if let latest, !latest.isEmpty { lines.append("Latest: \(String(redacted(clean(latest)).prefix(500)))") }
         return lines.joined(separator: "\n")

@@ -1985,10 +1985,13 @@ URL query strings. An
   ("Update from parrotflow:", "parrotflow here:"), when the line before came
   from another active session. A session that was quiet for two minutes is
   named again when its window is not in front. Coming back to a session not
-  heard for 90 seconds, a two-sentence reminder comes first: the session's
-  general task, then the current work. `model` writes it from the session's
-  title (Claude Code's, or Codex's thread name), its latest summary and its
-  latest request.
+  heard for 90 seconds, a reminder comes first: one sentence, at most 20
+  words, on what the session is working on. It never says a result or a
+  status, since the answer comes right after it. `model` writes it from the
+  session's title (Claude Code's, or Codex's thread name). With no title, it
+  uses the latest request, and the latest summary only to name the topic. A
+  reminder over 20 words is dropped, not cut, and so is one with no topic to
+  name.
 - **Which window:** with `frame`, a glow in `feedback.primary_color` sits
   around the speaking session's window and brightens with the voice. The
   window is found from the Claude process: the app it runs in (the Claude
@@ -2221,7 +2224,7 @@ The voice sends `model` four prompts. Each one is a file you can replace:
 
 | File | What the model writes |
 |---|---|
-| `rewrite.md` | the spoken answer at the end of a turn, its opener and its tone |
+| `rewrite.md` | the spoken answer at the end of a turn, its opener and its tone. The app picks one of its numbered openings at random for each answer, never the same twice in a row |
 | `explain.md` | the progress line while the agent works. The app picks one of its numbered openings at random for each line, never the same twice in a row |
 | `reminder.md` | the reminder of what a session is about |
 | `catch-up.md` | after a pause, one summary of a session's missed answers, its opener and its tone |
