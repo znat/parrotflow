@@ -927,11 +927,10 @@ enum ClaudeHooksCommand {
         check("a reverted Codex rollout is named by its thread id", got: CodingAgent.codex.title(transcript: reverted),
               want: "Reverted thread")
         try? FileManager.default.removeItem(at: home)
-        check("the reminder gets the session's task, without its secrets",
+        check("the reminder gets the session's task alone, without its secrets",
               got: ClaudeSpeakable.reminderInput(request: "how big is it?", latest: "Measured what the gate adds.",
                                                  task: "Vocab gate with token=abc123"),
-              want: "Language: English\nTask: Vocab gate with token=<redacted>\nRequest: how big is it?\n"
-                + "Latest: Measured what the gate adds.")
+              want: "Language: English\nTask: Vocab gate with token=<redacted>")
         check("an empty task is no Task line",
               got: ClaudeSpeakable.reminderInput(request: "go on", latest: nil, task: ""),
               want: "Language: English\nRequest: go on.")
@@ -1026,6 +1025,27 @@ enum ClaudeHooksCommand {
               want: "5")
         check("one opening is used every time", got: VoicePrompt.opening(from: [4], after: 4).map(String.init), want: "4")
         check("no openings, no opening", got: VoicePrompt.opening(from: [], after: nil).map(String.init), want: nil)
+        let rewrite = VoicePrompt.instructions(at: VoicePrompt.rewrite.builtIn) ?? ""
+        check("the rewrite prompt's openings run from 1, with no lead-in",
+              got: VoicePrompt.openings(in: rewrite).map(String.init).joined(separator: ",")
+                + (rewrite.localizedCaseInsensitiveContains("quick update") ? ", quick update" : ""),
+              want: "1,2,3,4,5")
+        check("an answer does not open with \"Quick update\"",
+              got: ClaudeSpeakable.withoutQuickUpdate("Quick update: the build passes."), want: "The build passes.")
+        check("an opener of \"Quick update\" alone is dropped",
+              got: ClaudeSpeakable.spokenOpener(ClaudeSpeakable.withoutQuickUpdate("Quick update")), want: "")
+        check("\"Quick update on\" is a sentence, not an opener",
+              got: ClaudeSpeakable.withoutQuickUpdate("Quick update on the library move."),
+              want: "Quick update on the library move.")
+        check("a reminder keeps its first sentence; a semicolon ends it",
+              got: ClaudeSpeakable.spokenReminder("we're on the pricing page; all four PRs are ready. CI passes.", language: "en"),
+              want: "We're on the pricing page.")
+        check("a reminder with no topic is not said", got: ClaudeSpeakable.spokenReminder("SKIP", language: "en"), want: nil)
+        check("a reminder over 20 words is not said, not cut",
+              got: ClaudeSpeakable.spokenReminder(String(repeating: "word ", count: 21), language: "en"), want: nil)
+        check("a reminder may start with \"Skipping\"",
+              got: ClaudeSpeakable.spokenReminder("Skipping the cache for the product API.", language: "en"),
+              want: "Skipping the cache for the product API.")
         let cut = ClaudeSpeakable.explainInput(
             tool: "Bash", input: [:], context: "Use token=hunter2 " + String(repeating: "ok ", count: 164)
         )
@@ -1529,6 +1549,77 @@ enum ClaudeHooksCommand {
         print(String(format: "spoken:  %@  (%.1fs)", said.map { ClaudeSpeakable.spokenRedacted($0.text) } ?? "(failed)",
                      Date().timeIntervalSince(started)))
         return said == nil ? 1 : 0
+    }
+
+    /// Each case through the reminder prompt, as the app would make it, `runs` times. A reminder fails when
+    /// it is spoken for a `want: none` case, silent for another, or matches a `never` pattern, the file's or
+    /// the case's. The model's own text is shown too, with its words and sentences, since the cut hides it.
+    static func remind(cases path: String, runs: Int, config: Config) -> Int32 {
+        struct Cases: Decodable {
+            struct Case: Decodable {
+                var name: String; var task: String?; var request: String; var latest: String?
+                var language: String?; var never: [String]?; var want: String?
+            }
+            var never: [String]?
+            var cases: [Case]
+        }
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8),
+              let file = try? YAMLDecoder().decode(Cases.self, from: text) else {
+            print("✗ \(path) is not a reminder case file")
+            return 2
+        }
+        guard let prompt = VoicePrompt.reminder.current else {
+            print("✗ \(VoicePrompt.reminder.builtIn.path) is missing")
+            return 1
+        }
+        var rules: [String: NSRegularExpression] = [:]
+        for pattern in (file.never ?? []) + file.cases.flatMap({ $0.never ?? [] }) {
+            guard let rule = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else {
+                print("✗ \(path): /\(pattern)/ is not a regular expression")
+                return 2
+            }
+            rules[pattern] = rule
+        }
+        let never = (file.never ?? []).compactMap { rules[$0] }
+        var failed = 0
+        var total = 0
+        var longest = 0
+        for item in file.cases {
+            for _ in 0..<max(runs, 1) {
+                var raw: String?
+                let done = DispatchSemaphore(value: 0)
+                Task.detached {
+                    raw = await ClaudeVoice.reminder(
+                        prompt: prompt.text, request: item.request, latest: item.latest, title: item.task,
+                        language: item.language ?? "en", settings: config.voice, config: config
+                    )
+                    done.signal()
+                }
+                done.wait()
+                let model = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let said = raw.flatMap { ClaudeSpeakable.spokenReminder($0, language: item.language ?? "en") }
+                let words = ClaudeSpeakable.spokenWords(model)
+                let sentences = model.matches(of: #/[.!?;](?=\s|$)/#).count
+                longest = max(longest, words)
+                var problems: [String] = []
+                if raw == nil { problems.append("the model failed") }
+                if item.want == "none", let said { problems.append("spoke \"\(said)\"") }
+                if item.want != "none", raw != nil, said == nil { problems.append("silent") }
+                let line = said ?? ""
+                let range = NSRange(line.startIndex..., in: line)
+                for rule in never + (item.never ?? []).compactMap({ rules[$0] }) where rule.firstMatch(in: line, range: range) != nil {
+                    problems.append("says /\(rule.pattern)/")
+                }
+                total += 1
+                if !problems.isEmpty { failed += 1 }
+                print("\(problems.isEmpty ? "✓" : "✗") \(item.name)  (model: \(words) words, \(sentences) sentences)"
+                    + (problems.isEmpty ? "" : "  " + problems.joined(separator: "; ")))
+                print("    model: \(model.isEmpty ? "(nothing)" : model)")
+                if said != model { print("    said:  \(said ?? "(nothing)")") }
+            }
+        }
+        print("\(total - failed)/\(total) pass; the model's longest: \(longest) words")
+        return failed == 0 ? 0 : 1
     }
 
     /// One `PreToolUse` payload through the explain prompt, as the app would say it.

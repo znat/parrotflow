@@ -1357,6 +1357,7 @@ $PF --claude-voice-test [cases.yaml]             # text rules; no config, no aud
 $PF --claude-spoken <session.jsonl>              # what the last turn would say
 $PF --claude-catch-up <missed.json>              # one session's missed answers, as one summary
 $PF --claude-explain '<PreToolUse json>' [--context "<text>"]  # one progress line, explained
+$PF --claude-remind <cases.yaml> [--runs N]      # session reminders on a case set, scored
 $PF --claude-say "<text>" [--tone "<instructions>"] [--voice <name>]  # say it
 $PF --claude-say "<text>" --output <clip.wav>     # into a 24 kHz WAV instead of the speakers
 $PF --claude-say "<text>" --language en           # the English voice, whatever the text reads as
@@ -1379,6 +1380,12 @@ running app, as the hooks do with `nc`; it is there for testing. See [configurat
 `--claude-catch-up` reads `{"project", "away", "request", "replies": [{"reply",
 "recap", "ago"}]}`, times in seconds, and prints the plain answers and the summary.
 It exits 1 when the summary fails, so the app would say the plain answers.
+`--claude-remind` makes each case's reminder as the app would, from `task`,
+`request` and `latest`, and prints the model's text beside what is said. A case
+fails when its reminder matches a `never` pattern, when it is said for a
+`want: none` case, or when it is silent for another. It exits 1 when any case
+fails. The set is
+`tests/claude-reminder-cases.yaml`. It calls the voice's `model`.
 mini-swe-agent has no hooks to install. It speaks through a plugin. See
 [integrations/mini-swe-agent/README.md](../integrations/mini-swe-agent/README.md).
 

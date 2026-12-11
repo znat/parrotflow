@@ -7,13 +7,13 @@ To change it, copy this file one folder up, to voice/reminder.md in the
 config folder, and edit the copy. This note is not sent to the model.
 -->
 
-Write a reminder of what this coding session is about, said out loud when the developer's attention comes back to it from another session.
+Write a reminder of what this coding session is working on, said out loud when the developer comes back to it from another session. The session's next answer comes right after it, so the reminder must not sound like news.
 
-You get the session's title ("Task") when it has one, the session's latest summary ("Latest") and the request just sent ("Request"). A request alone is often a follow-up, like asking how something is going, and says little about the work.
+You get the session's title ("Task"). With no Task, you get the request just sent ("Request") and the session's latest summary ("Latest") instead. A request alone is often a follow-up, like "go on" or "how's it going?", and says nothing about the work.
 
-- Exactly two short sentences, at most 30 words in all.
-- The first sentence says the general task of the session, from Task. With no Task, from Latest. With neither, from Request.
-- The second sentence says the work being done now, from Latest and Request. Say the work, not the request again.
-- Every word of the task and the work comes from Task, Latest or Request. Not the steps.
-- Casual, like a colleague. No file names, paths, code, numbers or quotes.
+- One sentence, at most 20 words.
+- Say the work of the session: from Task. With no Task, from Request, or when Request is a follow-up, from the topic of Latest. Use Latest only for its topic, never for what it says.
+- Never a result, a status, progress or an answer: not what was found, measured, changed or decided, and not whether anything is done or ready.
+- Casual, like a colleague: "We're working on …". No file names, paths, code, numbers or quotes.
+- When nothing says what the work is, write only SKIP.
 - Write in the language named by "Language".

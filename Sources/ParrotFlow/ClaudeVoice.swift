@@ -198,7 +198,8 @@ final class ClaudeVoice {
         /// The agent's process, from the hook's `$PPID`.
         var pid: pid_t?
         var transcript: URL?
-        /// The latest request, and the reminder made from it.
+        /// The latest request, and the reminder made from it: empty when the model had none to say,
+        /// so the transcript is not asked again on every line.
         var task: String?
         var reminder: String?
         var reminding = false
@@ -1180,7 +1181,7 @@ final class ClaudeVoice {
         let recap = turn?.recap.map {
             ClaudeSpeakable.clean([$0, turn?.ask].compactMap { $0 }.joined(separator: "\n"), language: language)
         }
-        let plain = recap ?? ClaudeSpeakable.plainAnswer(rows, language: language)
+        let plain = ClaudeSpeakable.withoutQuickUpdate(recap ?? ClaudeSpeakable.plainAnswer(rows, language: language))
         guard !plain.isEmpty else { return nil }
         return VoiceQueue.Reply(request: asked, reply: ClaudeSpeakable.clean(rows, language: language), recap: recap,
                                 earlier: turn?.earlier, language: language, written: written, plain: plain)
@@ -1280,7 +1281,7 @@ final class ClaudeVoice {
                 + (parsed.say.isEmpty ? "saying it plain" : "saying it as written"))
             if parsed.say.isEmpty { return (nil, nil, nil) }
         }
-        let said = ClaudeSpeakable.ceiling(ClaudeSpeakable.clean(parsed.say, language: language))
+        let said = ClaudeSpeakable.withoutQuickUpdate(ClaudeSpeakable.ceiling(ClaudeSpeakable.clean(parsed.say, language: language)))
         let sources = replies.flatMap { [$0.reply, $0.recap ?? "", $0.request ?? ""] }.joined(separator: " ")
         let ground = ClaudeSpeakable.grounded(said, in: sources)
         // Translated, the words cannot overlap, so the check would always say no.
@@ -1291,7 +1292,7 @@ final class ClaudeVoice {
                              model, ground))
             return (nil, parsed.task, nil)
         }
-        let opener = ClaudeSpeakable.spokenOpener(parsed.opener)
+        let opener = ClaudeSpeakable.spokenOpener(parsed.opener.map(ClaudeSpeakable.withoutQuickUpdate))
         return (Spoken(text: opener.isEmpty ? said : opener + " " + said,
                        tone: base.map { ClaudeSpeakable.instructions(base: $0, shift: parsed.tone) },
                        language: language, task: parsed.task), parsed.task, parsed.tone)
@@ -1718,22 +1719,36 @@ final class ClaudeVoice {
         guard config.llmEnabled, sessions[id]?.reminding != true,
               let prompt = VoicePrompt.reminder.current else { return }
         sessions[id]?.reminding = true
-        let named = settings.model.trimmingCharacters(in: .whitespaces)
-        let model = config.model(named: named) ?? config.model(for: .general)
+        let (settings, config) = (settings, config)
         Task.detached {
-            let raw = try? await LLM.complete(
-                system: prompt.text,
-                user: ClaudeSpeakable.reminderInput(request: request, latest: latest, task: title, language: language),
-                json: false, maxTokens: 80, config: model
-            )
-            let said = raw.map { ClaudeSpeakable.capped(ClaudeSpeakable.clean(LLM.stripThinking($0), language: language), limit: 240, count: 2) }
+            let raw = await Self.reminder(prompt: prompt.text, request: request, latest: latest, title: title,
+                                          language: language, settings: settings, config: config)
+            let said = raw.flatMap { ClaudeSpeakable.spokenReminder($0, language: language) }
             await MainActor.run { [weak self] in
                 self?.sessions[id]?.reminding = false
-                guard let said, !said.isEmpty else { return }
+                guard let said else {
+                    if raw != nil, self?.sessions[id]?.reminder == nil { self?.sessions[id]?.reminder = "" }
+                    return
+                }
                 self?.sessions[id]?.reminder = said
                 Log.write("claude voice: reminder for \(self?.sessions[id]?.project ?? id): \(said)")
             }
         }
+    }
+
+    /// The model's reminder of what a session is about, before `ClaudeSpeakable.spokenReminder`. Nil when the model fails.
+    static func reminder(
+        prompt: String, request: String, latest: String?, title: String?,
+        language: String, settings: Config.Voice, config: Config
+    ) async -> String? {
+        let named = settings.model.trimmingCharacters(in: .whitespaces)
+        let model = config.model(named: named) ?? config.model(for: .general)
+        let raw = try? await LLM.complete(
+            system: prompt,
+            user: ClaudeSpeakable.reminderInput(request: request, latest: latest, task: title, language: language),
+            json: false, maxTokens: 60, config: model
+        )
+        return raw.map(LLM.stripThinking)
     }
 
     /// A session first heard without a prompt this run: its reminder comes
@@ -1759,7 +1774,7 @@ final class ClaudeVoice {
         var lead = introduced
         let away = sessions[session]?.heard.map { Date().timeIntervalSince($0) } ?? .infinity
         if !introduced.isEmpty, lastSpokenSession != session, away >= 90,
-           let reminder = sessions[session]?.reminder {
+           let reminder = sessions[session]?.reminder, !reminder.isEmpty {
             lead = introduced + reminder + " "
         }
         if sessions[session]?.reminder == nil { remindFromTranscript(session) }

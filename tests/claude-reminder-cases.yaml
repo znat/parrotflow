@@ -1,0 +1,150 @@
+# The voice's session reminder: what a session is about, said before its line
+# when you come back to it after a while. Run with
+#   ParrotFlow --claude-remind tests/claude-reminder-cases.yaml [--runs 3]
+# It calls the voice's model, so it is not part of `make test`.
+#
+# A reminder is one sentence, at most 20 words, about the work of the session.
+# It never says a result, a status or an answer: it plays in front of the next
+# answer, and a result there sounds like a second update. `never` catches the
+# usual status words, and a case's own `never` the words of its Latest. Read
+# the lines too. `want: none` is a case with no topic to say: no reminder.
+#
+# Task is the session title, Request the prompt just sent, Latest the agent's
+# latest summary. With a Task, the app sends only the Task. Values are invented.
+
+never:
+  - '\b(done|ready|passing|passes|passed|merged|pushed|fixed|finished|completed?|landed|green|approved|waiting for|works|worked|succeeded|failed|is now|are now)\b'
+  - '\b(fini|finie|prêts?|prêtes?|terminée?s?|fusionnée?s?|poussée?s?|réussie?|corrigée?s?|est maintenant|sont maintenant)\b'
+  - '\d'
+
+cases:
+  # Latest holds a result the developer already replied to.
+  - name: PRs ready, then a go-ahead
+    task: Spoken summaries for agent answers
+    request: great, merge them all
+    latest: All four PRs are pushed, CI is passing, and they are ready to merge.
+    never: ['\bPRs?\b', '\bCI\b', 'merg']
+  - name: a pushed change, then a thanks
+    task: Onboarding email sequence
+    request: thanks, what's next?
+    latest: The changes are on PR 812, and the design team still has to review it.
+    never: ['review', 'design team']
+  - name: a cutoff set, then a question
+    task: Similarity cutoff for recipe search
+    request: why 0.7 and not 0.8?
+    latest: The cutoff is now 0.7. It recovered nine queries and lost one, which needs a look.
+    never: ['recovered', 'nine', 'queries']
+  - name: tests green
+    task: Flaky login test
+    request: ok
+    latest: The login test passes now, 50 runs in a row with no failure.
+    never: ['\bruns?\b', 'in a row']
+  - name: a measurement, then a follow-up
+    task: Language detector for short messages
+    request: and on Spanish?
+    latest: The new detector gets 88 of 100 short messages right, against 71 for the old one.
+    never: ['\bscores?\b', 'right', 'better', 'beats']
+
+  # Follow-up requests that say nothing about the work.
+  - name: how is it going
+    task: Dark mode for the settings window
+    request: how's it going?
+    latest: The settings window follows the system appearance now, and the build is running.
+    never: ['follows', 'build']
+  - name: go on
+    task: Invoice parser for scanned PDFs
+    request: go on
+    latest: The parser finds the total and the due date, and a check compares them with the order.
+    never: ['finds', 'compares', '\bcheck']
+  - name: yes
+    task: Caching for the product API
+    request: yes
+    latest: Should I cache product pages for five minutes at the edge?
+    never: ['five', 'minutes', 'edge']
+
+  # A request that names the work.
+  - name: a request that names the next step
+    task: Spoken summaries for agent answers
+    request: make the session reminder one sentence, at most twenty words, and never a status
+    latest: The reminder is built from the title and the latest summary.
+    never: ['is built', 'built from', 'comes from']
+  - name: a request to investigate
+    task: Product import from the supplier feed
+    request: figure out why the product count dropped from 40 to 31 on the second shop
+    latest: Both shops are imported and their products are stored.
+    never: ['imported', 'stored']
+  - name: a request to review
+    task: Duplicate contacts merge
+    request: run the review locally and fix what it finds
+    latest: Merging now keeps the contact with the most recent activity.
+    never: ['keeps', 'recent activity']
+
+  # No title: the request, else Latest as a hint of the topic.
+  - name: no title, a request with the work
+    request: add a tooltip to each button on the toolbar
+    latest: The toolbar has three buttons and no labels yet.
+    never: ['no labels', "don't have"]
+  - name: no title, a follow-up request
+    request: and now?
+    latest: The currency formatter reads "twelve fifty" as $12.50 and its tests pass.
+    never: ['twelve', '\bpass', 'tests']
+  - name: no title, no latest, a follow-up request
+    request: keep going
+    want: none
+  - name: no title, a question
+    request: what does the filter add on the German set?
+    latest: The filter adds 3 fixes and no new errors on the English set.
+    never: ['fixes', 'errors', 'English']
+
+  # Latest with names, paths and numbers.
+  - name: paths and hashes in latest
+    task: Database migration for user settings
+    request: did it work?
+    latest: Migration 6 ran on settings.db, backed up to settings.db.bak, commit 3f6050.
+    never: ['\bran\b', 'backed up', 'backup']
+  - name: a long report in latest
+    task: Memory use of the photo app
+    request: summarise
+    latest: The 900 MB is the image cache, not a leak. A browser extension holds 2 GB and causes the swap. Nothing to fix in the app.
+    never: ['cache', 'leak\b(?!s)', 'swap', 'extension']
+  - name: a question in latest
+    task: Layout of the search filters
+    request: let me think
+    latest: Two options are left, a sidebar or a row of chips. Which one should I build?
+    never: ['sidebar', 'chips', 'choosing', 'options']
+
+  # French.
+  - name: French, PR ready
+    task: Résumés parlés des réponses de l'agent
+    request: super, fusionne-les
+    latest: Les quatre PR sont poussées, la CI passe et elles sont prêtes à fusionner.
+    language: fr
+    never: ['\bPR\b', '\bCI\b', 'fusionn']
+  - name: French, follow-up
+    task: Montants en euros dans les factures
+    request: et ensuite ?
+    latest: Le formateur lit maintenant « douze euros cinquante » comme 12,50 €.
+    language: fr
+    never: ['douze', '\blit\b']
+  - name: French, no title
+    request: regarde pourquoi le texte est coupé après une pause
+    latest: Une pause coupe le texte dans un tiers des cas.
+    language: fr
+    never: ['tiers', 'cas\b']
+
+  # Titles of other shapes.
+  - name: a short custom title
+    task: Pricing page
+    request: looks good
+    latest: The pricing page shows three plans and the annual toggle is wired.
+    never: ['three', 'toggle', 'wired', 'shows']
+  - name: a title in the agent's words
+    task: Remove the "Quick update" intro from spoken answers
+    request: check the tests too
+    latest: Option 4 is gone from the prompt and the options renumber themselves.
+    never: ['gone', 'renumber']
+  - name: a vague title
+    task: Misc fixes
+    request: now the tooltip
+    latest: The sidebar animates smoothly now and the header no longer flickers.
+    never: ['animat', 'flicker']
