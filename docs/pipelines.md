@@ -1523,7 +1523,13 @@ rewrite, and a rewrite is kept when it wins by enough: "rewrite line" becomes
 unvoiced pair ("b" for "p", "z" for "s") counts as nearly the same, and so does
 a near vowel, unless the dictated word is an ordinary word of the dictation's
 language. A span that already holds the term as a word is not matched, so
-"Name, do you" keeps its "do". A name is said the way people say it:
+"Name, do you" keeps its "do". A name that is only English words joined by
+hyphens, such as `#thank-you`, is written English and not code: it needs the
+same gain as any exact match, so "Thank you" stays as said unless the model
+prefers the channel. A `#channel` or `@name` in the window text keeps its sigil,
+so "swoop IT support" becomes `#swoop-it-support`. Case alone never respells an
+ordinary word: "branch" stays "branch" when the screen writes "Branch". A name
+is said the way people say it:
 a separator as a space, a digit as its number word in the dictation's language,
 and a dot as "dot" ("point" in French) or as nothing. So "serve one" becomes
 `serve1` and "parrotflow dot io" `parrotflow.io`. A name made of parts is also

@@ -338,6 +338,11 @@ enum ContextSpelling {
             else { continue }
             var term = whole.substring(with: match.range(at: group))
                 .trimmingCharacters(in: .whitespacesAndNewlines)
+            // `#thank-you` on screen is the channel, not a bare `thank-you`.
+            let before = match.range.location - 1
+            if group == 2, before >= 0, [0x23, 0x40].contains(whole.character(at: before)) {
+                term = whole.substring(with: NSRange(location: before, length: 1)) + term
+            }
             let after = NSMaxRange(match.range)
             // A terminal draws `name()` without backticks.
             if group == 2, after < whole.length, whole.character(at: after) == 0x28 { term += "()" }
@@ -483,7 +488,9 @@ enum ContextSpelling {
                     want.indices.allSatisfy { said[at + $0].contains(want[$0]) }
                 }) { continue }
                 let nt = norm(term)
-                if span.text.lowercased() == term.lowercased(), !kind.isCode { continue }
+                if span.text.lowercased() == term.lowercased(), !kind.isCode || plainWord(term) {
+                    continue
+                }
                 let exact = ns == nt
                 let ratio = abs(nt.count - ns.count) <= 3 ? matchRatio(ns, nt) : 0
                 let byLetters = exact || (nt.first != nil && nt.first == ns.first && ratio >= minRatio)
@@ -505,7 +512,7 @@ enum ContextSpelling {
                     start: span.start, end: span.end, span: span.text, term: term,
                     ratio: ratio, sound: (similar * 100).rounded() / 100,
                     exact: exact && kind.isCode,
-                    code: kind == .code || shaped(term, strippingSigil: true),
+                    code: kind == .code || codeShaped(term),
                     person: persons.contains(term),
                     byword: byWord
                 ))
@@ -533,6 +540,24 @@ enum ContextSpelling {
         let bare = strippingSigil
             ? term.replacingOccurrences(of: "^[#@]", with: "", options: .regularExpression) : term
         return bare.range(of: #"[_\-./]|[a-z][A-Z]|\d"#, options: .regularExpression) != nil
+    }
+
+    /// Shaped, unless the only shape is hyphens between English words:
+    /// `thank-you` is written English. Under the code floor, live dictation
+    /// wrote `#thank-you` over "Thank you" at -24.2.
+    static func codeShaped(_ term: String) -> Bool {
+        guard shaped(term, strippingSigil: true) else { return false }
+        let parts = term.replacingOccurrences(of: "^[#@]", with: "", options: .regularExpression)
+            .split(separator: "-", omittingEmptySubsequences: false)
+        return parts.count < 2
+            || !parts.allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isLetter) && known(String($0)) }
+    }
+
+    /// An English word written lowercase or with only its first letter
+    /// capitalised. Respelling it by case alone wrote "Branch" and "Review"
+    /// mid-sentence, at -3.2 to -7.1.
+    static func plainWord(_ term: String) -> Bool {
+        known(term) && term.dropFirst().allSatisfy(\.isLowercase)
     }
 
     /// All words the same except one small word the recogniser swaps.

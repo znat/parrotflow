@@ -160,5 +160,40 @@
     "context": "",
     "roster": "Kelmeen Orrel; Vennick Hollin",
     "want": "Hi Kelmeen Orrel. Do you have a minute"
+  },
+  {
+    "note": "a #channel made of English words does not replace the phrase",
+    "text": "Thank you very much, Parsa.",
+    "context": "Parsa Ghaffari\nI pushed the fix for the export, it should work now.\nMessage #thank-you",
+    "place": "#thank-you",
+    "people": "Parsa Ghaffari",
+    "want": "Thank you very much, Parsa."
+  },
+  {
+    "note": "the same, the channel known only from Slack",
+    "text": "Thank you for the update.",
+    "context": "Rebecca Stone\nShipped the new onboarding flow today.",
+    "place": "#thank-you",
+    "people": "Rebecca Stone",
+    "want": "Thank you for the update."
+  },
+  {
+    "note": "a #channel said by its words is written with its #",
+    "text": "Let's post it into swoop IT support.",
+    "context": "Channels\n#general\n#swoop-it-support\n#random",
+    "want": "Let's post it into #swoop-it-support."
+  },
+  {
+    "note": "an ordinary word is not capitalised because the screen capitalises it",
+    "text": "They consume resources for every branch we want to save.",
+    "context": "Preview deployments",
+    "code": "list the preview Branch here",
+    "want": "They consume resources for every branch we want to save."
+  },
+  {
+    "note": "a word next to a screen word is not dropped",
+    "text": "Qodo sent me an invite for tomorrow 9am. Eastern.",
+    "context": "Invitation: Qodo intro call\nScheduled for tomorrow at 9:00 Eastern",
+    "want": "Qodo sent me an invite for tomorrow 9am. Eastern."
   }
 ]
