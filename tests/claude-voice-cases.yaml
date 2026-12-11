@@ -3135,4 +3135,74 @@ claude_app_pill:
     windows: [{url: "https://claude.ai/epitaxy", rect: [0, 0, 1400, 900]}]
     mouse: [50, 30]
     screen: [{pid: 9, bounds: [0, 100, 1400, 900]}]
+    want: "none: the window of pid 9 at 0,100 1400x900 is in front, no session's"
+  - name: a desktop session whose process the app stopped still gets the window
+    files: ['{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae', rect: [0, 0, 1400, 900], record: 64b27813-08f7-4ce6-b0d0-9ae856ad6487}]
+    want: claude:64b27813-08f7-4ce6-b0d0-9ae856ad6487 at 0,0 1400x900
+  - name: the pointer in the corner of a stopped desktop session shows its pill
+    files: []
+    live: []
+    windows: [{url: 'https://claude.ai/epitaxy/local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae', rect: [0, 79, 2056, 1185], record: 64b27813-08f7-4ce6-b0d0-9ae856ad6487}]
+    mouse: [100, 120]
+    screen: [{pid: 9, bounds: [0, 65, 2056, 1185]}]
+    top: 1329
+    want: claude:64b27813-08f7-4ce6-b0d0-9ae856ad6487 at 0,79 2056x1185
+  - name: a running process wins over the app's own record
+    files: ['{"pid": 64182, "sessionId": "142048fb-b9d7-4a06-8d76-9d6387e1eff9", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "claude-desktop", "hostSessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}']
+    live: ["64182 desk-one"]
+    windows: [{url: 'https://claude.ai/epitaxy/local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae', rect: [0, 0, 1400, 900], record: 43675095-ee96-4dfe-8260-237ae67f7828}]
+    want: desk-one at 0,0 1400x900
+  - name: the live bridged numbers from this morning show the pill
+    files: ['{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv', rect: [0, 79, 2056, 1185]}]
+    mouse: [100, 120]
+    screen: [{pid: 9, bounds: [0, 65, 2056, 1185]}, {pid: 1415, bounds: [43, 133, 2056, 1026]}]
+    top: 1329
+    want: bridged at 0,79 2056x1185
+  - name: the pointer in the middle of the window says it is not in a corner
+    files: ['{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv', rect: [0, 79, 2056, 1185]}]
+    mouse: [1000, 600]
+    screen: [{pid: 9, bounds: [0, 65, 2056, 1185]}]
+    top: 1329
+    want: "none: not in a session's corner"
+  - name: another app's window over the corner is named in the reason
+    files: ['{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv', rect: [0, 79, 2056, 1185]}]
+    mouse: [100, 120]
+    screen: [{pid: 1415, bounds: [43, 1100, 600, 200]}, {pid: 9, bounds: [0, 65, 2056, 1185]}]
+    top: 1329
+    want: "none: the window of pid 1415 at 43,1100 600x200 is in front, no session's"
+  - name: two sessions at one place are both named in the reason
+    files: ['{"pid": 45123, "sessionId": "bfcc3b5c-f725-419a-9c96-680d2ff954c0", "cwd": "/Users/me/redcrawl", "kind": "interactive", "entrypoint": "cli", "bridgeSessionId": "session_0155nXCRn7mzGkECWfNWwsmv"}']
+    live: ["45123 bridged"]
+    windows: [{url: 'https://claude.ai/epitaxy/session_0155nXCRn7mzGkECWfNWwsmv', rect: [0, 0, 1400, 900]}]
+    places: [{session: other, host: 9, rect: [0, 0, 1400, 900]}]
+    mouse: [50, 30]
+    screen: [{pid: 9, bounds: [0, 100, 1400, 900]}]
+    want: "none: other and bridged share the place"
+claude_app_record:
+  - name: the app's record names the session's Claude Code id
+    json: '{"recordKind": "ccd", "sessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae", "cliSessionId": "64b27813-08f7-4ce6-b0d0-9ae856ad6487", "title": "Podcast de release"}'
+    want: 64b27813-08f7-4ce6-b0d0-9ae856ad6487
+  - name: a record with no Claude Code id names nothing
+    json: '{"recordKind": "ccd", "sessionId": "local_261f6139-3e4b-4e75-b36d-80d4c2ca0fae"}'
     want: none
+  - name: a record whose id is not a UUID names nothing
+    json: '{"cliSessionId": "not a session id"}'
+    want: none
+claude_app_folder:
+  - name: the user data folder given with an equals sign is used
+    arguments: ["/Applications/Claude.app/Contents/MacOS/Claude", "--user-data-dir=/Users/me/Library/Application Support/Claude-Swoop"]
+    want: /Users/me/Library/Application Support/Claude-Swoop
+  - name: the user data folder given as its own argument is used
+    arguments: ["/Applications/Claude.app/Contents/MacOS/Claude", "--user-data-dir", "/tmp/claude data"]
+    want: /tmp/claude data
+  - name: with no user data folder the default one is used
+    arguments: ["/Applications/Claude.app/Contents/MacOS/Claude"]
+    want: /Users/me/Library/Application Support/Claude

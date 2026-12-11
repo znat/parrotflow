@@ -133,25 +133,40 @@ enum SessionPill {
     /// How far from a place's bottom-left corner the pointer brings its pill.
     static let corner = CGSize(width: 260, height: 90)
 
+    /// The place whose pill shows, or why none does, for the log.
+    enum Hit: Equatable {
+        case place(SessionPlace)
+        case none(String)
+
+        var place: SessionPlace? { if case .place(let place) = self { place } else { nil } }
+    }
+
     /// The session whose corner holds the pointer, on a window nothing covers there. `mouse` and the
     /// places are y up; `windows` are on screen, front to back, y down from `top`, with ParrotFlow's own
-    /// left out. `pill`: the pill shown now, whose own frame also keeps it. Nil when two sessions share
+    /// left out. `pill`: the pill shown now, whose own frame also keeps it. None when two sessions share
     /// the place, as tabs in one window do. A session can have two places: its terminal pane and the
     /// Claude app window that shows it.
     static func hit(_ mouse: CGPoint, places: [SessionPlace], pill: (session: String, frame: CGRect)?,
-                    windows: [SpeakingFrame.Shown], top: CGFloat) -> SessionPlace? {
+                    windows: [SpeakingFrame.Shown], top: CGFloat) -> Hit {
         let pointer = CGPoint(x: mouse.x, y: top - mouse.y)
-        guard let front = windows.first(where: { $0.bounds.contains(pointer) }) else { return nil }
+        guard let front = windows.first(where: { $0.bounds.contains(pointer) }) else { return .none("no window under the pointer") }
         let inFront = places.filter { place in
             place.host == front.pid && SpeakingFrame.close(front.bounds, CGRect(
                 x: place.window.minX, y: top - place.window.maxY, width: place.window.width, height: place.window.height))
         }
         if let pill, pill.frame.contains(mouse), let place = inFront.first(where: { $0.session == pill.session }),
            !inFront.contains(where: { $0.session != pill.session && SpeakingFrame.close($0.rect, place.rect) }) {
-            return place
+            return .place(place)
+        }
+        guard !inFront.isEmpty else {
+            return .none("the window of pid \(front.pid) at \(SpeakingFrame.describe(front.bounds)) is in front, no session's")
         }
         let found = inFront.filter { CGRect(origin: $0.rect.origin, size: corner).intersection($0.rect).contains(mouse) }
-        return found.count == 1 ? found[0] : nil
+        switch found.count {
+        case 1: return .place(found[0])
+        case 0: return .none("not in a session's corner")
+        default: return .none(found.map(\.session).joined(separator: " and ") + " share the place")
+        }
     }
 }
 
@@ -309,6 +324,9 @@ final class SessionPills {
     private var ticks = 0
     private var resolving = false
     private var lastNote: String?
+    private var lastHover: String?
+    /// Each session's name, for the log.
+    private var names: [String: String] = [:]
     private let reads = DispatchQueue(label: "session pill places", qos: .userInitiated)
     /// Used on `reads` only.
     private let appWindows = ClaudeAppWindows()
@@ -343,15 +361,31 @@ final class SessionPills {
             CGRect(origin: place.rect.origin, size: SessionPill.corner).contains(mouse)
                 || (pill?.0 == place.session && pill?.1.contains(mouse) == true)
         }
-        var hit: SessionPlace?
+        var result = SessionPill.Hit.none("away from every corner")
         if near, let windows = SpeakingFrame.shown(), let top = NSScreen.screens.first?.frame.maxY {
-            let clickThrough = Set(NSApp.windows.filter(\.ignoresMouseEvents).map(\.windowNumber))
-            hit = SessionPill.hit(mouse, places: known, pill: pill,
-                                  windows: SessionPill.blocking(windows, own: ProcessInfo.processInfo.processIdentifier,
-                                                                clickThrough: clickThrough), top: top)
+            let own = ProcessInfo.processInfo.processIdentifier
+            result = SessionPill.hit(mouse, places: known, pill: pill,
+                                     windows: windows.filter { $0.pid != own }, top: top)
         }
+        let hit = result.place
         if hit?.session != dismissed { dismissed = nil }
+        noteHover(result, dismissed: hit != nil && hit?.session == dismissed)
         show(hit?.session == dismissed ? nil : hit)
+    }
+
+    private func noteHover(_ result: SessionPill.Hit, dismissed: Bool) {
+        let line: String
+        switch result {
+        case .place(let place):
+            let app = NSRunningApplication(processIdentifier: place.host)?.localizedName ?? "pid \(place.host)"
+            line = "\(app) \(SpeakingFrame.describe(place.rect)) -> \(names[place.session] ?? place.session)"
+                + (dismissed ? ", closed with ✕" : "")
+        case .none(let why): line = why
+        }
+        guard line != lastHover else { return }
+        let first = lastHover == nil
+        lastHover = line
+        if !first { Log.write("session pill hover: " + line) }
     }
 
     /// Once a second, one at a time.
@@ -372,14 +406,13 @@ final class SessionPills {
             if let app {
                 let entries = ClaudeVoice.sessionFiles(in: app.folders).map(\.entry)
                     .filter { $0.app != nil && app.live[$0.pid] != nil }
-                if !entries.isEmpty {
-                    let windows = appWindows.read(app.hosts, top: top)
-                    let places = ClaudeAppPage.places(windows, entries: entries, live: app.live)
-                    shows = ClaudeAppPage.describe(windows, entries: entries, live: app.live, names: app.names)
-                    found += places
-                }
+                let windows = appWindows.read(app.hosts, top: top)
+                found += ClaudeAppPage.places(windows, entries: entries, live: app.live)
+                shows = ClaudeAppPage.describe(windows, entries: entries, live: app.live, names: app.names)
             }
             DispatchQueue.main.async {
+                self?.names = Dictionary(candidates.map { ($0.session, $0.name) }) { first, _ in first }
+                    .merging(app?.names ?? [:]) { first, _ in first }
                 self?.note(found, of: candidates, shows: shows)
                 self?.known = found
                 self?.resolving = false

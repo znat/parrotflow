@@ -2136,11 +2136,13 @@ share one place.
 The Claude app's window gets the pill of the session selected in its sidebar.
 Switch sessions there, and the pill follows within about a second. A terminal
 session under remote control, shown in the app as "Connected", gets this pill
-too, besides the one on its own pane. A cloud session, or a page that is not a
-session (New, Scheduled), gets none. The Codex app gets none. The
-`session pills:` log line ends with one part per Claude window, such as
-`Claude shows local_cb3f…: redcrawl at 0,79 2056x1185` or `Claude shows
-epitaxy, no session here`.
+too, besides the one on its own pane. A session the app started gets its pill
+even while the app has stopped its process, as it does when it relaunches. A
+cloud session, or a page that is not a session (New, Scheduled), gets none.
+The Codex app gets none. The `session pills:` log line ends with one part per
+Claude window, such as `Claude shows local_cb3f…: redcrawl at 0,79 2056x1185`
+or `Claude shows epitaxy, no session here`. When the pointer nears a corner,
+`session pill hover:` says which pill shows, or why none does.
 
 - **Pause** pauses this session only. Its answers wait, and the other
   sessions keep talking. A paused session survives a relaunch.

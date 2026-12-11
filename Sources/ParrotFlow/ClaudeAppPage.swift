@@ -11,25 +11,44 @@ enum ClaudeAppPage {
         var names: [String: String]
     }
 
-    /// A Claude app window, y up, and its web area's URL.
-    struct Window { var host: pid_t; var rect: CGRect; var url: String? }
+    /// A Claude app window, y up, its web area's URL, and the Claude Code session id the app's own record
+    /// of that page names.
+    struct Window { var host: pid_t; var rect: CGRect; var url: String?; var record: String? = nil }
 
     /// The last segment of the URL's path: `local_<uuid>` or `session_01…` on a session's page.
     static func id(url: String) -> String? {
         URLComponents(string: url)?.path.split(separator: "/").last.map(String.init)
     }
 
-    /// One place per window, for the session it shows when that session runs here. `entries`: the
-    /// session files; a file whose process is gone names no live session.
+    /// One place per window, for the session it shows. `entries`: the session files; a file whose process
+    /// is gone names no live session.
     static func places(_ windows: [Window], entries: [ClaudeVoice.IdleSession], live: [pid_t: String]) -> [SessionPlace] {
         windows.compactMap { place($0, entries: entries, live: live) }
     }
 
+    /// A running process wins, by its pid. Else the app's record: the app stops its sessions' processes when
+    /// it relaunches, and starts one again on the next prompt, under the record's id.
     private static func place(_ window: Window, entries: [ClaudeVoice.IdleSession], live: [pid_t: String]) -> SessionPlace? {
         guard let shown = window.url.flatMap(id(url:)),
               let session = entries.lazy.compactMap({ $0.app == shown ? live[$0.pid] : nil }).first
+                ?? window.record.map({ ClaudeVoice.key(.claude, $0) })
         else { return nil }
         return SessionPlace(session: session, host: window.host, rect: window.rect, window: window.rect)
+    }
+
+    /// The `cliSessionId` in the app's record of a page, `claude-code-sessions/*/*/local_<uuid>.json`.
+    static func record(_ data: Data) -> String? {
+        guard let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let id = entry["cliSessionId"] as? String, UUID(uuidString: id) != nil else { return nil }
+        return id
+    }
+
+    /// The app's data folder: `--user-data-dir`, else its default one.
+    static func dataFolder(arguments: [String], home: String) -> String {
+        let flag = "--user-data-dir"
+        if let index = arguments.firstIndex(of: flag), index + 1 < arguments.count { return arguments[index + 1] }
+        if let joined = arguments.first(where: { $0.hasPrefix(flag + "=") }) { return String(joined.dropFirst(flag.count + 1)) }
+        return home + "/Library/Application Support/Claude"
     }
 
     /// For the log: "Claude shows local_261f…: redcrawl at …", or why no pill.
@@ -40,19 +59,23 @@ enum ClaudeAppPage {
             guard let place = place(window, entries: entries, live: live) else {
                 return "Claude shows \(shown), no session here"
             }
-            return "Claude shows \(shown): \(names[place.session] ?? place.session) at \(SpeakingFrame.describe(place.rect))"
+            let name = names[place.session] ?? "\(place.session), no process"
+            return "Claude shows \(shown): \(name) at \(SpeakingFrame.describe(place.rect))"
         }
     }
 }
 
-/// Reads each Claude app window's URL. Used on one queue only: it keeps each window's web area.
+/// Reads each Claude app window's URL. Used on one queue only: it keeps each window's web area, and the
+/// app's record of the page it shows, read again when the page changes.
 final class ClaudeAppWindows {
-    private var kept: [(window: AXUIElement, web: AXUIElement)] = []
+    private struct Kept { var window: AXUIElement; var web: AXUIElement?; var id: String?; var record: String? }
+    private var kept: [Kept] = []
     private var asked: Set<pid_t> = []
+    private var folders: [pid_t: URL] = [:]
     private var reads = 0
 
     func read(_ hosts: [pid_t], top: CGFloat) -> [ClaudeAppPage.Window] {
-        var next: [(window: AXUIElement, web: AXUIElement)] = []
+        var next: [Kept] = []
         var found: [ClaudeAppPage.Window] = []
         // A kept web area followed 8 sidebar switches live. A reload was not tried: walked afresh every 10 s.
         reads += 1
@@ -69,18 +92,37 @@ final class ClaudeAppWindows {
                 // A minimized window keeps its frame and would share the place of the one shown.
                 guard SpeakingFrame.value(window, kAXMinimizedAttribute) as? Bool != true,
                       let rect = SpeakingFrame.frame(of: window, top: top) else { continue }
-                var web = fresh ? nil : kept.first { CFEqual($0.window, window) }?.web
+                let before = kept.first { CFEqual($0.window, window) }
+                var web = fresh ? nil : before?.web
                 var url = web.flatMap(Self.url)
                 if url == nil {
                     web = Self.webArea(in: window, deadline: Date() + 0.5)
                     url = web.flatMap(Self.url)
                 }
-                if let web { next.append((window, web)) }
-                found.append(ClaudeAppPage.Window(host: host, rect: rect, url: url))
+                let id = url.flatMap(ClaudeAppPage.id(url:))
+                let record = id == before?.id ? before?.record : id.flatMap { record(of: $0, host: host) }
+                next.append(Kept(window: window, web: web, id: id, record: record))
+                found.append(ClaudeAppPage.Window(host: host, rect: rect, url: url, record: record))
             }
         }
         kept = next
         return found
+    }
+
+    private func record(of id: String, host: pid_t) -> String? {
+        guard !id.isEmpty, id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }) else { return nil }
+        let folder = folders[host] ?? URL(fileURLWithPath: ClaudeAppPage.dataFolder(
+            arguments: SpeakingFrame.arguments(of: host), home: NSHomeDirectory()), isDirectory: true)
+            .appendingPathComponent("claude-code-sessions")
+        folders[host] = folder
+        let files = FileManager.default
+        for account in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+            for group in (try? files.contentsOfDirectory(at: account, includingPropertiesForKeys: nil)) ?? [] {
+                let file = group.appendingPathComponent(id + ".json")
+                if let data = try? Data(contentsOf: file) { return ClaudeAppPage.record(data) }
+            }
+        }
+        return nil
     }
 
     private static func url(of web: AXUIElement) -> String? {

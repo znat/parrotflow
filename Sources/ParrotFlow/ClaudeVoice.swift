@@ -711,7 +711,7 @@ final class ClaudeVoice {
 
     /// For the pills on the Claude app's windows: its processes, and each running Claude session by its
     /// agent's pid. The URL's id leads to a session file, and its pid to the session: a file can still
-    /// name the id its process had before a /clear. Nil while neither runs.
+    /// name the id its process had before a /clear. Nil while the app does not run.
     func claudeApp() -> ClaudeAppPage.Known? {
         guard settings.enabled, let folders = settings.folders(of: .claude), let bundle = CodingAgent.claude.desktopApp
         else { return nil }
@@ -722,7 +722,7 @@ final class ClaudeVoice {
             else { continue }
             live[pid] = (id, session.seen)
         }
-        guard !hosts.isEmpty, !live.isEmpty else { return nil }
+        guard !hosts.isEmpty else { return nil }
         return ClaudeAppPage.Known(hosts: hosts, folders: folders, live: live.mapValues(\.session),
                                    names: Dictionary(uniqueKeysWithValues: live.values.map { ($0.session, project(of: $0.session)) }))
     }
