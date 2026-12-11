@@ -843,6 +843,15 @@ enum PanelsCommand {
                         key: nil),
             .caughtUp,
         ].map { pill(.voice($0), docked: .free) }
+        let sessionPills = [
+            SessionVoice.idle, .speaking(waiting: 2), .paused(waiting: 2),
+            .inFocus(heldElsewhere: 3, speaking: true), .inFocus(heldElsewhere: 0, speaking: false),
+            .held(by: "redrock", waiting: 1),
+        ].map { state in
+            let model = SessionPillModel()
+            model.items = SessionPill.items(state)
+            return model
+        }
         // The offer before it is asked for: the bird and the key, and nothing
         // else. First because it is what every dictation now ends as — the ones
         // below are what it becomes when you rest on it.
@@ -1157,7 +1166,13 @@ enum PanelsCommand {
              pillSize(notice), nil, true),
             (AnyView(PillView().environmentObject(caution)),
              pillSize(caution), nil, true),
-        ] + voices.map { (AnyView(PillView().environmentObject($0)), pillSize($0), nil, true) } + [
+        ] + voices.map { (AnyView(PillView().environmentObject($0)), pillSize($0), nil, true) }
+          + [ColorScheme.light, .dark].flatMap { scheme in
+              sessionPills.map { model in
+                  let view = SessionPillView().environmentObject(model)
+                  return (AnyView(view), NSHostingView(rootView: view).fittingSize, scheme, true)
+              }
+          } + [
             // What every dictation now ends as, and what the rest of this
             // block is that surface opened. Next to the notices because that is
             // the comparison that matters: it has to not look like one, and at

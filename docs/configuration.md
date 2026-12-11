@@ -2120,6 +2120,34 @@ with no model. The log says `claude voice: update 1 of 3, parrotflow`,
 reason when it falls back. The time away survives a relaunch. `catch_up:
 false` plays every answer in order, with no steps.
 
+### One session's pill
+
+Each terminal session has a small pill in the bottom-left corner of its pane
+or window. It shows while the pointer is near that corner and the window is
+not covered there. It has icons only, and each says what it does on hover. ✕
+hides it until the pointer leaves the corner and comes back. A session gets a
+pill once its window is known: you typed a prompt in it, a relaunch restored
+it, or its glow found it. Sessions in the Claude or Codex app get none. Tabs in one window get
+none either, since their sessions share one place.
+
+- **Pause** pauses this session only. Its answers wait, and the other
+  sessions keep talking. A paused session survives a relaunch.
+- **Resume** plays what it kept: one answer as it is, two or more as one
+  summary.
+- **Skip** stops this session's answer. It is off while another session
+  speaks.
+- **Focus** lets only this session speak. The others are held, and their
+  answers wait. **Focus here** on a held session moves the focus there. The
+  solid Focus icon, with the held count, ends it, and the held sessions catch
+  up as after a pause. A focus does not survive a relaunch.
+
+While the focused session is silent, the glow around its window breathes: it
+rises and falls over 4 seconds. With Reduce Motion it stays still. When the
+session speaks, the glow follows the voice again. `frame: false` turns this
+glow off too. The log says `claude voice: paused parrotflow (session pill),
+2 waiting` and `claude voice: focus on parrotflow (session pill), 3 held
+elsewhere`.
+
 ### Answers
 
 The Voice section's **Answers** submenu lists the answers waiting, in the

@@ -2806,3 +2806,227 @@ session_voice:
       - {op: end_focus}
     sessions: [a, b]
     want: "a: idle | b: idle"
+
+session_pill:
+  - name: nothing playing
+    steps: []
+    session: a
+    want: "pause: Pause this session | skip off: Skip this answer | focus: Only this session speaks"
+  - name: speaking, with the queue's count
+    steps:
+      - {op: add, session: a, text: "A says the first thing.", answer: true}
+      - {op: add, session: b, text: "B says the first thing.", answer: true}
+      - {op: next}
+    session: a
+    want: "wave: Speaking · 1 waiting | pause: Pause this session | skip: Skip this answer | focus: Only this session speaks"
+  - name: another session speaking leaves this one idle
+    steps:
+      - {op: add, session: b, text: "B says the first thing.", answer: true}
+      - {op: next}
+    session: a
+    want: "pause: Pause this session | skip off: Skip this answer | focus: Only this session speaks"
+  - name: paused with one answer
+    steps:
+      - {op: pause_session, session: a}
+      - {op: add, session: a, text: "A says the first thing.", answer: true}
+    session: a
+    want: "count 1: Paused · 1 answer waiting | resume: Resume this session | focus: Only this session speaks"
+  - name: in focus and speaking
+    steps:
+      - {op: focus, session: a}
+      - {op: add, session: b, text: "B says the first thing.", answer: true}
+      - {op: add, session: c, text: "C says the first thing.", answer: true}
+      - {op: add, session: a, text: "A says the first thing.", answer: true}
+      - {op: next}
+    session: a
+    want: "end focus 2: In focus · 2 held elsewhere. Click to end. | pause: Pause this session | skip: Skip this answer"
+  - name: in focus and silent, nothing to skip
+    steps:
+      - {op: focus, session: a}
+    session: a
+    want: "end focus 0: In focus · 0 held elsewhere. Click to end. | pause: Pause this session | skip off: Skip this answer"
+  - name: held by another's focus
+    steps:
+      - {op: focus, session: a}
+      - {op: add, session: b, text: "B says the first thing.", answer: true}
+    session: b
+    want: "count 1: Held: a is in focus | focus here: Move the focus here"
+  - name: the focused session paused still ends the focus
+    steps:
+      - {op: focus, session: a}
+      - {op: pause_session, session: a}
+    session: a
+    want: "count 0: Paused · 0 answers waiting | resume: Resume this session | end focus: In focus. Click to end."
+
+session_pill_hit:
+  - name: the pointer in the corner
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: a
+  - name: the pointer in the middle of the window
+    mouse: [500, 400]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: none
+  - name: the pointer above the corner
+    mouse: [150, 200]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: none
+  - name: another app's window covers the corner
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 2, bounds: [0, 800, 400, 200]}, {pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: none
+  - name: "y is flipped: a window at the top of the screen does not cover the corner"
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 2, bounds: [0, 100, 400, 100]}, {pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: a
+  - name: another window of the same app in front
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 1, bounds: [50, 700, 300, 250]}, {pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: none
+  - name: two panes side by side, the right one's corner
+    mouse: [520, 130]
+    places:
+      - {session: a, host: 1, rect: [100, 100, 400, 600], window: [100, 100, 800, 600]}
+      - {session: b, host: 1, rect: [500, 100, 400, 600], window: [100, 100, 800, 600]}
+    windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: b
+  - name: two sessions at one place, as tabs are, get no pill
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}, {session: b, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: none
+  - name: the pill reaching past a narrow pane keeps it
+    mouse: [320, 110]
+    places:
+      - {session: a, host: 1, rect: [100, 100, 200, 600], window: [100, 100, 800, 600]}
+      - {session: b, host: 1, rect: [300, 100, 600, 600], window: [100, 100, 800, 600]}
+    pill: {session: a, frame: [100, 100, 240, 28]}
+    windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: a
+  - name: a larger window of the same app covers the session's window
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 1, bounds: [50, 250, 900, 700]}, {pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: none
+  - name: a shown pill goes once another session shares its place
+    mouse: [150, 110]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}, {session: b, host: 1, rect: [100, 100, 800, 600]}]
+    pill: {session: a, frame: [100, 100, 240, 28]}
+    windows: [{pid: 1, bounds: [100, 300, 800, 600]}]
+    top: 1000
+    want: none
+  - name: a pane of the front window, over a smaller window of the same app behind it
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 400, 600], window: [50, 50, 900, 700]}]
+    windows: [{pid: 1, bounds: [50, 250, 900, 700]}, {pid: 1, bounds: [100, 300, 400, 600]}]
+    top: 1000
+    want: a
+  - name: a setup window of our own over the corner hides the pill
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 9, bounds: [120, 750, 300, 200]}, {pid: 1, bounds: [100, 300, 800, 600]}]
+    own: 9
+    top: 1000
+    want: none
+  - name: our own glow around the window lets the pill show
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 9, bounds: [90, 290, 820, 620], click_through: true}, {pid: 1, bounds: [100, 300, 800, 600]}]
+    own: 9
+    top: 1000
+    want: a
+
+# Where a kept pane or window element puts its pill. Ghostty rebuilds pane elements as focus moves.
+pane_step:
+  - name: a pane element Ghostty rebuilt still looks for the pane at its pin
+    pinned: [1614, 120, 1028, 958]
+    want: look at 1614,120 1028x958 else none
+  - name: a pane that is still at its pin stays there
+    now: [587, 120, 1027, 958]
+    pinned: [587, 120, 1027, 958]
+    want: use 587,120 1027x958
+  - name: a pane element that reports the focused pane looks at its pin first
+    now: [587, 120, 1027, 958]
+    pinned: [1614, 120, 1028, 958]
+    want: look at 1614,120 1028x958 else 587,120 1027x958
+  - name: a pane with no pin is where it is now
+    now: [587, 120, 1027, 958]
+    want: use 587,120 1027x958
+  - name: a window that moved is where it is now
+    window: true
+    now: [300, 100, 2056, 1026]
+    pinned: [587, 50, 2056, 1026]
+    want: use 300,100 2056x1026
+  - name: an element that is gone and has no pin gets no pill
+    want: none
+  - name: a look at the pin cut short keeps the pin, not the frame the element reports
+    now: [587, 120, 1027, 958]
+    pinned: [1614, 120, 1028, 958]
+    looked: incomplete
+    want: use 1614,120 1028x958
+  - name: a look that saw every pane and none at the pin follows the element
+    now: [587, 120, 1027, 958]
+    pinned: [1614, 120, 1028, 958]
+    looked: absent
+    want: use 587,120 1027x958
+  - name: a look cut short for an element that is gone still keeps the pin
+    pinned: [1614, 120, 1028, 958]
+    looked: incomplete
+    want: use 1614,120 1028x958
+
+# Which session the focused pane belongs to, by the title Claude Code gives its terminal.
+session_title:
+  - name: the idle glyph comes before the title of the right session
+    shown: "✳ Refonte du site dialogai-website2"
+    titles: {a: Lecture des réponses de Claude, b: Refonte du site dialogai-website2}
+    want: b
+  - name: a spinner glyph comes before the title while the session works
+    shown: "◐ Lecture des réponses de Claude"
+    titles: {a: Lecture des réponses de Claude, b: Refonte du site dialogai-website2}
+    want: a
+  - name: two sessions with the same title get no pin
+    shown: "✳ Fix the login page"
+    titles: {a: Fix the login page, b: Fix the login page}
+    want: none
+  - name: a shell title names no session
+    shown: zsh
+    titles: {a: Lecture des réponses de Claude}
+    want: none
+  - name: a tab renamed to part of a title names no session
+    shown: "Refonte du site"
+    titles: {b: Refonte du site dialogai-website2}
+    want: none
+  - name: a window with no title names no session
+    titles: {a: Lecture des réponses de Claude}
+    want: none
+
+# A Claude Code session file, read to find sessions that sent no hook since launch.
+session_file:
+  - name: an interactive session in a project folder is found
+    json: '{"pid": 21443, "sessionId": "095c2001-75a3-49f1-aade-7eb66baa39f6", "cwd": "/Users/me/Documents/parrotflow", "kind": "interactive", "status": "idle"}'
+    want: 095c2001-75a3-49f1-aade-7eb66baa39f6 21443 -Users-me-Documents-parrotflow
+  - name: a worktree under a dot folder keeps one dash for each other character
+    json: '{"pid": 80191, "sessionId": "43675095-ee96-4dfe-8260-237ae67f7828", "cwd": "/Users/me/app/.claude/worktrees/fix_1", "kind": "interactive"}'
+    want: 43675095-ee96-4dfe-8260-237ae67f7828 80191 -Users-me-app--claude-worktrees-fix-1
+  - name: a session run by a script is not found
+    json: '{"pid": 5000, "sessionId": "095c2001-75a3-49f1-aade-7eb66baa39f6", "cwd": "/Users/me/x", "kind": "sdk"}'
+    want: none
+  - name: a file with no session id is not found
+    json: '{"pid": 5000, "cwd": "/Users/me/x", "kind": "interactive"}'
+    want: none

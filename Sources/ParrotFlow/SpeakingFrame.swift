@@ -17,6 +17,7 @@ final class SpeakingFrame {
     private let halo = CAShapeLayer()
     /// The voice's lift, falling slowly so the glow pulses instead of flickering.
     private var shown: CGFloat = 0
+    private var breathing = false
     private var target: AXUIElement?
     private var follow: Timer?
     private var hiding: DispatchWorkItem?
@@ -36,15 +37,22 @@ final class SpeakingFrame {
     /// Frames `window` (a window or a pane) and follows it. `rect` is where it
     /// was last seen: if the element dies or starts answering for another pane,
     /// the one still at `rect` is used instead, never the one with focus.
-    func show(window: AXUIElement, host: pid_t, rect: CGRect?) {
+    /// `breathing`: the focused session, silent. The voice's level stops it.
+    /// False when the element could not be placed, and the glow is hidden.
+    @discardableResult
+    func show(window: AXUIElement, host: pid_t, rect: CGRect?, breathing: Bool = false) -> Bool {
         hiding?.cancel()
+        breathe(breathing)
         follow?.invalidate()
         shown = 0
         target = window
         targetHost = host
         lastRect = rect
         holder = nil
-        guard let frame = resolve() else { return hide(now: true) }
+        guard let frame = resolve() else {
+            hide(now: true)
+            return false
+        }
         let panel = self.panel ?? makePanel()
         if !panel.isVisible { panel.alphaValue = 0 }
         place(panel, around: frame)
@@ -65,6 +73,7 @@ final class SpeakingFrame {
             misses = 0
             self.place(panel, around: frame)
         }
+        return true
     }
 
     /// Where the framed element is now. Ghostty rebuilds its accessibility
@@ -96,13 +105,28 @@ final class SpeakingFrame {
     }
 
     /// The host's window or pane at `rect`, looked up afresh.
-    static func element(at rect: CGRect, host pid: pid_t) -> AXUIElement? {
+    /// `top`: the main screen's top, given off the main thread.
+    static func element(at rect: CGRect, host pid: pid_t, top: CGFloat? = nil,
+                        deadline: Date = .distantFuture) -> AXUIElement? {
         var found: AXUIElement?
-        _ = walk(host: pid) { element, frame, _ in
+        _ = walk(host: pid, top: top, deadline: deadline) { element, frame, _ in
             if close(frame, rect) { found = element }
             return found != nil
         }
         return found
+    }
+
+    enum Lookup { case found(AXUIElement), absent, incomplete }
+
+    /// As `element(at:)`, but tells a walk that saw every pane and found none from one cut short.
+    static func lookup(at rect: CGRect, host pid: pid_t, top: CGFloat? = nil, deadline: Date) -> Lookup {
+        var found: AXUIElement?
+        let complete = walk(host: pid, top: top, deadline: deadline, strict: true) { element, frame, _ in
+            if close(frame, rect) { found = element }
+            return found != nil
+        }
+        if let found { return .found(found) }
+        return complete ? .absent : .incomplete
     }
 
     typealias Place = (element: AXUIElement, rect: CGRect, window: Int)
@@ -117,8 +141,9 @@ final class SpeakingFrame {
 
     /// Visits the host's windows and scroll areas, with the index of the window
     /// each sits in, until `visit` says stop. False when the budget or the time ran out,
-    /// or when a window or pane may sit where the walk did not look.
-    private static func walk(host pid: pid_t, deadline: Date = .distantFuture,
+    /// or when a window or pane may sit where the walk did not look. `strict`: also false when a pane's
+    /// frame or a group's children could not be read.
+    private static func walk(host pid: pid_t, top: CGFloat? = nil, deadline: Date = .distantFuture, strict: Bool = false,
                              visit: (AXUIElement, CGRect, Int) -> Bool) -> Bool {
         guard let windows = value(AXUIElementCreateApplication(pid), kAXWindowsAttribute) as? [AXUIElement]
         else { return false }
@@ -134,15 +159,18 @@ final class SpeakingFrame {
                 budget -= 1
                 if budget < 0 || Date() > deadline { return false }
                 let kind = role(of: element)
-                if kind == kAXWindowRole || kind == kAXScrollAreaRole, let frame = frame(of: element),
-                   visit(element, frame, window) {
-                    return true
+                if kind == kAXWindowRole || kind == kAXScrollAreaRole {
+                    if let frame = frame(of: element, top: top) {
+                        if visit(element, frame, window) { return true }
+                    } else if strict {
+                        complete = false
+                    }
                 }
                 let below = inPane || kind == kAXScrollAreaRole || kind == kAXTextAreaRole
                 if let children = value(element, kAXChildrenAttribute) as? [AXUIElement] {
                     next += children.prefix(24).map { ($0, window, below) }
                     if children.count > 24, !below { complete = false }
-                } else if kind == kAXWindowRole {
+                } else if kind == kAXWindowRole || (strict && !inPane && (kind == kAXGroupRole || kind == nil)) {
                     complete = false
                 }
             }
@@ -173,6 +201,7 @@ final class SpeakingFrame {
     /// 0 to about 0.3: the voice's loudness. Rises at once, falls over
     /// about a quarter of a second.
     func level(_ rms: Float) {
+        if breathing { breathe(false) }
         shown = max(CGFloat(min(1, rms * 10)), shown * 0.82)
         CATransaction.begin()
         CATransaction.setAnimationDuration(0.05)
@@ -182,6 +211,39 @@ final class SpeakingFrame {
         halo.lineWidth = 5 + 7 * shown
         halo.shadowRadius = 10 + 16 * shown
         CATransaction.commit()
+    }
+
+    /// Board 7 of the Voice Controls Bar canvas: low, rising and falling over 4 seconds. Still with Reduce Motion.
+    private func breathe(_ on: Bool) {
+        breathing = on
+        for layer in [core, halo] { layer.removeAnimation(forKey: "breathe") }
+        guard on else { return }
+        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        core.opacity = still ? 0.6 : 0.4
+        core.lineWidth = 2
+        halo.opacity = still ? 0.35 : 0.15
+        halo.lineWidth = 5
+        halo.shadowRadius = still ? 14 : 10
+        CATransaction.commit()
+        guard !still else { return }
+        func cycle(_ layer: CALayer, _ changes: [(String, CGFloat, CGFloat)]) {
+            let group = CAAnimationGroup()
+            group.animations = changes.map { key, from, to in
+                let change = CABasicAnimation(keyPath: key)
+                change.fromValue = from
+                change.toValue = to
+                return change
+            }
+            group.duration = 2
+            group.autoreverses = true
+            group.repeatCount = .infinity
+            group.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            layer.add(group, forKey: "breathe")
+        }
+        cycle(core, [("opacity", 0.4, 0.8)])
+        cycle(halo, [("opacity", 0.15, 0.5), ("shadowRadius", 10, 20), ("lineWidth", 5, 8)])
     }
 
     private func paint() {
@@ -261,7 +323,7 @@ final class SpeakingFrame {
         return index > 0 && windows[index - 1].id == glow ? .inPlace(id) : .above(id)
     }
 
-    private static func shown() -> [Shown]? {
+    static func shown() -> [Shown]? {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[String: Any]] else { return nil }
         return list.compactMap { window in
@@ -529,12 +591,16 @@ final class SpeakingFrame {
         role(of: element) == kAXWindowRole ? element : Self.element(element, kAXWindowAttribute)
     }
 
-    private static func title(of window: AXUIElement) -> String? {
+    static func title(of window: AXUIElement) -> String? {
         value(window, kAXTitleAttribute) as? String
     }
 
     /// Accessibility measures from the top of the main screen, AppKit from the bottom.
     static func frame(of window: AXUIElement) -> CGRect? {
+        frame(of: window, top: nil)
+    }
+
+    static func frame(of window: AXUIElement, top: CGFloat?) -> CGRect? {
         guard let position = value(window, kAXPositionAttribute), let size = value(window, kAXSizeAttribute)
         else { return nil }
         var origin = CGPoint.zero
@@ -543,7 +609,7 @@ final class SpeakingFrame {
         guard AXValueGetValue(position as! AXValue, .cgPoint, &origin),
               AXValueGetValue(size as! AXValue, .cgSize, &extent) else { return nil }
         // swiftlint:enable force_cast
-        guard let top = NSScreen.screens.first?.frame.maxY else { return nil }
+        guard let top = top ?? NSScreen.screens.first?.frame.maxY else { return nil }
         return CGRect(x: origin.x, y: top - origin.y - extent.height, width: extent.width, height: extent.height)
     }
 }

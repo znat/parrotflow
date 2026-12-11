@@ -1,0 +1,423 @@
+import AppKit
+import SwiftUI
+
+/// A session's pane or window, where its pill goes, and the window it is in. In AppKit points, y up.
+struct SessionPlace: Equatable {
+    var session: String
+    var host: pid_t
+    var rect: CGRect
+    var window: CGRect
+
+    /// A session's pane or window before its Accessibility reads. `pinned`: where it was last seen.
+    struct Candidate {
+        var session: String
+        var host: pid_t
+        var element: AXUIElement
+        var pinned: CGRect?
+        var name = ""
+    }
+
+    /// What to do with a kept element: use a rect, or look for the pane still at the pin first.
+    enum Step: Equatable { case use(CGRect), look(at: CGRect, orElse: CGRect?), none }
+
+    /// A window is where it is now. A kept pane element can report the focused pane instead, or none
+    /// once Ghostty rebuilt it, so a pane stays where it was pinned while a pane is still there. Else it
+    /// moved, with its window or a split: where it is now, as the glow does.
+    static func step(isWindow: Bool, now: CGRect?, pinned: CGRect?) -> Step {
+        guard !isWindow, let pinned else { return now.map(Step.use) ?? .none }
+        if let now, SpeakingFrame.close(now, pinned) { return .use(pinned) }
+        return .look(at: pinned, orElse: now)
+    }
+
+    /// Off the main thread: these reads can wait 0.5 s each on a busy host.
+    static func resolve(_ candidate: Candidate, top: CGFloat) -> SessionPlace? {
+        func place(_ element: AXUIElement, _ rect: CGRect) -> SessionPlace? {
+            SpeakingFrame.window(of: element).flatMap { SpeakingFrame.frame(of: $0, top: top) }.map {
+                SessionPlace(session: candidate.session, host: candidate.host, rect: rect, window: $0)
+            }
+        }
+        let now = SpeakingFrame.frame(of: candidate.element, top: top)
+        switch step(isWindow: SpeakingFrame.isWindow(candidate.element), now: now, pinned: candidate.pinned) {
+        case .none: return nil
+        case .use(let rect): return place(candidate.element, rect)
+        case .look(let pinned, let now):
+            switch SpeakingFrame.lookup(at: pinned, host: candidate.host, top: top, deadline: Date() + 0.5) {
+            case .found(let still): return place(still, pinned)
+            case .absent: return after(.absent, pinned: pinned, now: now).flatMap { place(candidate.element, $0) }
+            case .incomplete: return after(.incomplete, pinned: pinned, now: now).flatMap { place(candidate.element, $0) }
+            }
+        }
+    }
+
+    enum Looked { case absent, incomplete }
+
+    /// After a look at the pin found no pane there. Only a walk that saw every pane says it moved: one cut
+    /// short keeps the pin, never the frame the element reports, which may be the focused pane's.
+    static func after(_ looked: Looked, pinned: CGRect, now: CGRect?) -> CGRect? {
+        looked == .absent ? now : pinned
+    }
+}
+
+/// The small pill in the bottom-left corner of a session's pane or window, shown while the pointer is there.
+enum SessionPill {
+    enum Action: Equatable { case pause, resume, skip, focus, endFocus }
+
+    /// The windows that can hide a corner. Our own click-through ones, as the glow, do not; a setup or update
+    /// window does.
+    static func blocking(_ windows: [SpeakingFrame.Shown], own: pid_t, clickThrough: Set<Int>) -> [SpeakingFrame.Shown] {
+        windows.filter { $0.pid != own || !clickThrough.contains($0.id) }
+    }
+
+    /// What the pill shows, left to right, before ✕.
+    enum Item: Equatable {
+        case speaking(waiting: Int)
+        case paused(waiting: Int)
+        case held(by: String, waiting: Int)
+        /// `held`: nil while the focused session is itself paused.
+        case endFocus(held: Int?)
+        case pause, resume, focus, focusHere
+        case skip(enabled: Bool)
+
+        var hover: String {
+            switch self {
+            case .speaking(let waiting): return "Speaking · \(waiting) waiting"
+            case .paused(let waiting): return "Paused · \(waiting) \(waiting == 1 ? "answer" : "answers") waiting"
+            case .held(let name, _): return "Held: \(name) is in focus"
+            case .endFocus(let held?): return "In focus · \(held) held elsewhere. Click to end."
+            case .endFocus(nil): return "In focus. Click to end."
+            case .pause: return "Pause this session"
+            case .resume: return "Resume this session"
+            case .focus: return "Only this session speaks"
+            case .focusHere: return "Move the focus here"
+            case .skip: return "Skip this answer"
+            }
+        }
+
+        var action: Action? {
+            switch self {
+            case .speaking, .paused, .held: return nil
+            case .endFocus: return .endFocus
+            case .pause: return .pause
+            case .resume: return .resume
+            case .focus, .focusHere: return .focus
+            case .skip(let enabled): return enabled ? .skip : nil
+            }
+        }
+
+        /// For the test cases: "wave", "count 2", "end focus 3", "skip off".
+        var summary: String {
+            switch self {
+            case .speaking: return "wave"
+            case .paused(let waiting), .held(_, let waiting): return "count \(waiting)"
+            case .endFocus(let held): return "end focus" + (held.map { " \($0)" } ?? "")
+            case .pause: return "pause"
+            case .resume: return "resume"
+            case .focus: return "focus"
+            case .focusHere: return "focus here"
+            case .skip(let enabled): return enabled ? "skip" : "skip off"
+            }
+        }
+    }
+
+    /// `holdsFocus`: a focused session that is paused shows as paused, and still ends the focus.
+    static func items(_ state: SessionVoice, holdsFocus: Bool = false) -> [Item] {
+        switch state {
+        case .idle: return [.pause, .skip(enabled: false), .focus]
+        case .speaking(let waiting): return [.speaking(waiting: waiting), .pause, .skip(enabled: true), .focus]
+        case .paused(let waiting): return [.paused(waiting: waiting), .resume, holdsFocus ? .endFocus(held: nil) : .focus]
+        case .inFocus(let held, let speaking): return [.endFocus(held: held), .pause, .skip(enabled: speaking)]
+        case .held(let name, let waiting): return [.held(by: name, waiting: waiting), .focusHere]
+        }
+    }
+
+    /// How far from a place's bottom-left corner the pointer brings its pill.
+    static let corner = CGSize(width: 260, height: 90)
+
+    /// The session whose corner holds the pointer, on a window nothing covers there. `mouse` and the
+    /// places are y up; `windows` are on screen, front to back, y down from `top`, with ParrotFlow's own
+    /// left out. `pill`: the pill shown now, whose own frame also keeps it. Nil when two sessions share
+    /// the place, as tabs in one window do.
+    static func hit(_ mouse: CGPoint, places: [SessionPlace], pill: (session: String, frame: CGRect)?,
+                    windows: [SpeakingFrame.Shown], top: CGFloat) -> String? {
+        let pointer = CGPoint(x: mouse.x, y: top - mouse.y)
+        guard let front = windows.first(where: { $0.bounds.contains(pointer) }) else { return nil }
+        let inFront = places.filter { place in
+            place.host == front.pid && SpeakingFrame.close(front.bounds, CGRect(
+                x: place.window.minX, y: top - place.window.maxY, width: place.window.width, height: place.window.height))
+        }
+        if let pill, pill.frame.contains(mouse), let place = inFront.first(where: { $0.session == pill.session }),
+           !inFront.contains(where: { $0.session != pill.session && SpeakingFrame.close($0.rect, place.rect) }) {
+            return pill.session
+        }
+        let found = inFront.filter { CGRect(origin: $0.rect.origin, size: corner).intersection($0.rect).contains(mouse) }
+        return found.count == 1 ? found[0].session : nil
+    }
+}
+
+final class SessionPillModel: ObservableObject {
+    @Published var items: [SessionPill.Item] = []
+    @Published var primaryColor = ContextIdentity.defaultPrimary
+    @Published var theme: ContextAppearance = .system
+    var onAction: (SessionPill.Action) -> Void = { _ in }
+    var onClose: () -> Void = {}
+}
+
+/// Board 6 of the Voice Controls Bar canvas: flush in the corner, 28 high, a border on top and right.
+struct SessionPillView: View {
+    @EnvironmentObject private var model: SessionPillModel
+    @Environment(\.colorScheme) private var colorScheme
+
+    static let height: CGFloat = 28
+    private var theme: ContextTheme {
+        ContextTheme(scheme: model.theme.resolved(against: colorScheme), primaryHex: model.primaryColor)
+    }
+
+    var body: some View {
+        let shape = UnevenRoundedRectangle(bottomLeadingRadius: 10, topTrailingRadius: 8)
+        HStack(spacing: 0) {
+            ForEach(Array(model.items.enumerated()), id: \.offset) { index, item in
+                view(item)
+                if index == 0, leadsWithGlyph { rule.padding(.leading, 4) }
+            }
+            rule
+            Button(action: model.onClose) {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(theme.muted)
+                    .frame(width: 22, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Hide until next hover")
+            .accessibilityLabel("Hide until next hover")
+        }
+        .padding(.leading, leadsWithGlyph ? 6 : 2)
+        .padding(.trailing, 2)
+        .frame(height: Self.height)
+        .foregroundStyle(theme.foreground)
+        .background(shape.fill(theme.surface))
+        .overlay(TopAndRight().stroke(theme.foreground.opacity(0.40), lineWidth: 1))
+        .clipShape(shape)
+        .fixedSize()
+    }
+
+    private var leadsWithGlyph: Bool {
+        switch model.items.first {
+        case .speaking?, .paused?, .held?: return true
+        default: return false
+        }
+    }
+
+    private var rule: some View {
+        Rectangle().fill(theme.foreground.opacity(0.12)).frame(width: 1, height: 14).padding(.horizontal, 2)
+    }
+
+    @ViewBuilder private func view(_ item: SessionPill.Item) -> some View {
+        switch item {
+        case .speaking:
+            Image(systemName: "waveform").font(.system(size: 12, weight: .medium))
+                .foregroundStyle(theme.accent)
+                .help(item.hover).accessibilityLabel(item.hover)
+        case .paused(let waiting):
+            count(waiting, color: theme.accent, help: item.hover)
+        case .held(_, let waiting):
+            count(waiting, color: theme.muted, help: item.hover)
+        case .endFocus(let held):
+            Button { model.onAction(.endFocus) } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "smallcircle.filled.circle").font(.system(size: 11, weight: .semibold))
+                    if let held, held > 0 { Text("\(held)").font(.system(size: 10, weight: .bold)) }
+                }
+                .foregroundStyle(theme.onAccent)
+                .padding(.horizontal, 6)
+                .frame(height: 22)
+                .background(RoundedRectangle(cornerRadius: 4).fill(theme.accent))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 2)
+            .help(item.hover).accessibilityLabel(item.hover)
+        case .resume:
+            Button { model.onAction(.resume) } label: {
+                Image(systemName: "play").font(.system(size: 10, weight: .bold))
+                    .frame(width: 26, height: 22)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(theme.accent.opacity(0.12)))
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(theme.accent, lineWidth: 1))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(item.hover).accessibilityLabel(item.hover)
+        case .pause: icon("pause", item)
+        case .focus, .focusHere: icon("smallcircle.filled.circle", item)
+        case .skip: icon("forward.end", item)
+        }
+    }
+
+    private func icon(_ symbol: String, _ item: SessionPill.Item) -> some View {
+        let action = item.action
+        return Button { action.map(model.onAction) } label: {
+            Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(action == nil ? theme.muted.opacity(0.45) : theme.foreground)
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(action == nil)
+        .help(item.hover)
+        .accessibilityLabel(item.hover)
+    }
+
+    private func count(_ number: Int, color: Color, help: String) -> some View {
+        Text("\(number)")
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 4)
+            .frame(minWidth: 16, minHeight: 16)
+            .background(Capsule().fill(color.opacity(0.14)))
+            .help(help)
+            .accessibilityLabel(help)
+    }
+}
+
+/// The pill's only edges: the window's own run along the left and the bottom.
+private struct TopAndRight: Shape {
+    func path(in rect: CGRect) -> Path {
+        let edge = rect.insetBy(dx: 0.5, dy: 0.5)
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: edge.minY))
+        path.addArc(tangent1End: CGPoint(x: edge.maxX, y: edge.minY),
+                    tangent2End: CGPoint(x: edge.maxX, y: rect.maxY), radius: 7.5)
+        path.addLine(to: CGPoint(x: edge.maxX, y: rect.maxY))
+        return path
+    }
+}
+
+/// One panel: the pointer is near one corner at a time.
+final class SessionPills {
+    /// Set by the app.
+    var candidates: () -> [SessionPlace.Candidate] = { [] }
+    /// The session's state, and whether it holds the focus.
+    var state: (String) -> (SessionVoice, holdsFocus: Bool) = { _ in (.idle, false) }
+    var act: (String, SessionPill.Action) -> Void = { _, _ in }
+    let model = SessionPillModel()
+
+    private var known: [SessionPlace] = []
+    private var shown: String?
+    /// Closed with ✕: kept away until the pointer leaves its corner.
+    private var dismissed: String?
+    private var ticks = 0
+    private var resolving = false
+    private var lastNote: String?
+    private let reads = DispatchQueue(label: "session pill places", qos: .userInitiated)
+    private var timer: Timer?
+    private var panel: NSPanel?
+    private var size = NSSize.zero
+
+    func start() {
+        guard timer == nil else { return }
+        model.onAction = { [weak self] action in
+            guard let self, let session = self.shown else { return }
+            self.act(session, action)
+        }
+        model.onClose = { [weak self] in
+            self?.dismissed = self?.shown
+            self?.show(nil)
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.tick() }
+    }
+
+    /// A session's state may have changed.
+    func refresh() {
+        if let shown { show(shown) }
+    }
+
+    private func tick() {
+        if ticks % 10 == 0 { resolvePlaces() }
+        ticks += 1
+        let mouse = NSEvent.mouseLocation
+        let pill = shown.flatMap { session in panel.map { (session, $0.frame) } }
+        let near = known.contains { place in
+            CGRect(origin: place.rect.origin, size: SessionPill.corner).contains(mouse)
+                || (pill?.0 == place.session && pill?.1.contains(mouse) == true)
+        }
+        var hit: String?
+        if near, let windows = SpeakingFrame.shown(), let top = NSScreen.screens.first?.frame.maxY {
+            let clickThrough = Set(NSApp.windows.filter(\.ignoresMouseEvents).map(\.windowNumber))
+            hit = SessionPill.hit(mouse, places: known, pill: pill,
+                                  windows: SessionPill.blocking(windows, own: ProcessInfo.processInfo.processIdentifier,
+                                                                clickThrough: clickThrough), top: top)
+        }
+        if hit != dismissed { dismissed = nil }
+        show(hit == dismissed ? nil : hit)
+    }
+
+    /// Once a second, one at a time.
+    private func resolvePlaces() {
+        guard !resolving, let top = NSScreen.screens.first?.frame.maxY else { return }
+        let candidates = self.candidates()
+        guard !candidates.isEmpty else {
+            note([], of: [])
+            known = []
+            return
+        }
+        resolving = true
+        reads.async { [weak self] in
+            let found = candidates.compactMap { SessionPlace.resolve($0, top: top) }
+            DispatchQueue.main.async {
+                self?.note(found, of: candidates)
+                self?.known = found
+                self?.resolving = false
+            }
+        }
+    }
+
+    private func note(_ found: [SessionPlace], of candidates: [SessionPlace.Candidate]) {
+        let line = candidates.map { candidate in
+            let place = found.first { $0.session == candidate.session }
+            return candidate.name + (place.map { " at " + SpeakingFrame.describe($0.rect) } ?? " not found")
+        }.joined(separator: "; ")
+        guard line != lastNote else { return }
+        lastNote = line
+        Log.write("session pills: " + (line.isEmpty ? "no session has a place" : line))
+    }
+
+    private func show(_ session: String?) {
+        guard let session, let place = known.first(where: { $0.session == session }) else {
+            shown = nil
+            panel?.orderOut(nil)
+            return
+        }
+        shown = session
+        let (voice, holdsFocus) = state(session)
+        let items = SessionPill.items(voice, holdsFocus: holdsFocus)
+        let panel = self.panel ?? makePanel()
+        if items != model.items || size == .zero {
+            model.items = items
+            // The panel's own view may not have taken the new items yet.
+            size = NSHostingView(rootView: SessionPillView().environmentObject(model)).fittingSize
+        }
+        let frame = NSRect(origin: place.rect.origin, size: size)
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
+        if !panel.isVisible { panel.orderFrontRegardless() }
+    }
+
+    private func makePanel() -> NSPanel {
+        let hosting = NSHostingView(rootView: SessionPillView().environmentObject(model))
+        hosting.wantsLayer = true
+        hosting.layer?.isOpaque = false
+        hosting.layer?.backgroundColor = NSColor.clear.cgColor
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+        panel.contentView = hosting
+        panel.isFloatingPanel = true
+        // Shown only while its window is the one under the pointer, so it may float.
+        panel.level = .floating
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = false
+        panel.hidesOnDeactivate = false
+        panel.allowsToolTipsWhenApplicationIsInactive = true
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        self.panel = panel
+        return panel
+    }
+}
