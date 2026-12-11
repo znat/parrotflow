@@ -12,8 +12,8 @@ enum ClaudeAppPage {
     }
 
     /// A Claude app window, y up, its web area's URL, and the Claude Code session id the app's own record
-    /// of that page names.
-    struct Window { var host: pid_t; var rect: CGRect; var url: String?; var record: String? = nil }
+    /// of that page names. `pane`: the session's pane right of the sidebar, where the pill goes.
+    struct Window { var host: pid_t; var rect: CGRect; var url: String?; var record: String? = nil; var pane: CGRect? = nil }
 
     /// The last segment of the URL's path: `local_<uuid>` or `session_01…` on a session's page.
     static func id(url: String) -> String? {
@@ -33,7 +33,7 @@ enum ClaudeAppPage {
               let session = entries.lazy.compactMap({ $0.app == shown ? live[$0.pid] : nil }).first
                 ?? window.record.map({ ClaudeVoice.key(.claude, $0) })
         else { return nil }
-        return SessionPlace(session: session, host: window.host, rect: window.rect, window: window.rect)
+        return SessionPlace(session: session, host: window.host, rect: window.pane ?? window.rect, window: window.rect)
     }
 
     /// The `cliSessionId` in the app's record of a page, `claude-code-sessions/*/*/local_<uuid>.json`.
@@ -61,6 +61,7 @@ enum ClaudeAppPage {
             }
             let name = names[place.session] ?? "\(place.session), no process"
             return "Claude shows \(shown): \(name) at \(SpeakingFrame.describe(place.rect))"
+                + (window.pane == nil ? ", the whole window" : ", its pane")
         }
     }
 }
@@ -68,7 +69,9 @@ enum ClaudeAppPage {
 /// Reads each Claude app window's URL. Used on one queue only: it keeps each window's web area, and the
 /// app's record of the page it shows, read again when the page changes.
 final class ClaudeAppWindows {
-    private struct Kept { var window: AXUIElement; var web: AXUIElement?; var id: String?; var record: String? }
+    private struct Kept {
+        var window: AXUIElement; var web: AXUIElement?; var id: String?; var record: String?; var pane: AXUIElement?
+    }
     private var kept: [Kept] = []
     private var asked: Set<pid_t> = []
     private var folders: [pid_t: URL] = [:]
@@ -103,8 +106,15 @@ final class ClaudeAppWindows {
                 // A record not found yet is looked for again every 10 s, a found one only when the page changes.
                 let keep = id == before?.id && (before?.record != nil || !fresh)
                 let record = keep ? before?.record : id.flatMap { record(of: $0, host: host) }
-                next.append(Kept(window: window, web: web, id: id, record: record))
-                found.append(ClaudeAppPage.Window(host: host, rect: rect, url: url, record: record))
+                var pane = fresh || web == nil ? nil : before?.pane
+                var paneRect = pane.flatMap { SpeakingFrame.frame(of: $0, top: top) }
+                if paneRect == nil, let web {
+                    pane = Self.pane(in: web, deadline: Date() + 0.3)
+                    paneRect = pane.flatMap { SpeakingFrame.frame(of: $0, top: top) }
+                }
+                next.append(Kept(window: window, web: web, id: id, record: record, pane: pane))
+                found.append(ClaudeAppPage.Window(host: host, rect: rect, url: url, record: record,
+                                                  pane: paneRect.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }))
             }
         }
         kept = next
@@ -130,6 +140,27 @@ final class ClaudeAppWindows {
     private static func url(of web: AXUIElement) -> String? {
         let value = SpeakingFrame.value(web, "AXURL")
         return (value as? URL)?.absoluteString ?? value as? String
+    }
+
+    /// The session's pane: the "Primary pane" region, 8 levels under the web area, right of the sidebar.
+    /// The main landmark spans the whole window, sidebar included. Breadth first: 40 elements, 9 ms.
+    private static func pane(in web: AXUIElement, deadline: Date) -> AXUIElement? {
+        var queue = [(element: web, depth: 0)]
+        var budget = 200
+        while !queue.isEmpty, budget > 0, Date() < deadline {
+            let next = queue.removeFirst()
+            budget -= 1
+            if SpeakingFrame.value(next.element, kAXSubroleAttribute) as? String == "AXLandmarkRegion",
+               (SpeakingFrame.value(next.element, "AXDOMClassList") as? [String])?.contains("dframe-pane-primary") == true
+                || SpeakingFrame.value(next.element, kAXTitleAttribute) as? String == "Primary pane" {
+                return next.element
+            }
+            guard next.depth < 10,
+                  let children = SpeakingFrame.value(next.element, kAXChildrenAttribute) as? [AXUIElement]
+            else { continue }
+            queue += children.map { ($0, next.depth + 1) }
+        }
+        return nil
     }
 
     /// Depth first: the web area sits about 11 levels down, under one group per level.

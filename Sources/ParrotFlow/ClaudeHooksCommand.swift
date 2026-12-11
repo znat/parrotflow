@@ -423,7 +423,7 @@ enum ClaudeHooksCommand {
         /// whose pill shows among these and the terminal `places`, on `screen`, front to back. `want`:
         /// "<session> at <rect>; …", "none", or with `mouse` "none: <why>".
         struct AppPill: Decodable {
-            struct Window: Decodable { var url: String?; var rect: [Double]; var record: String? }
+            struct Window: Decodable { var url: String?; var rect: [Double]; var record: String?; var pane: [Double]? }
             var name: String; var files: [String]; var live: [String]; var windows: [Window]
             var places: [PillHit.Place]?; var mouse: [Double]?; var screen: [PillHit.Window]?; var top: Double?
             var want: String
@@ -727,7 +727,9 @@ enum ClaudeHooksCommand {
             return (pid, String(parts[1]))
         }) { $1 }
         let found = ClaudeAppPage.places(
-            item.windows.map { ClaudeAppPage.Window(host: 9, rect: rect($0.rect), url: $0.url, record: $0.record) },
+            item.windows.map {
+                ClaudeAppPage.Window(host: 9, rect: rect($0.rect), url: $0.url, record: $0.record, pane: $0.pane.map(rect))
+            },
             entries: item.files.compactMap { ClaudeVoice.idleSession(Data($0.utf8)) }, live: live)
         func line(_ place: SessionPlace) -> String { place.session + " at " + SpeakingFrame.describe(place.rect) }
         guard let mouse = item.mouse else { return found.isEmpty ? "none" : found.map(line).joined(separator: "; ") }

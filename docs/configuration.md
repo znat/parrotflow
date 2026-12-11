@@ -2134,6 +2134,8 @@ it, or its glow found it. Tabs in one window get none, since their sessions
 share one place.
 
 The Claude app's window gets the pill of the session selected in its sidebar.
+It sits in the bottom-left corner of the session's pane, right of the sidebar,
+or of the whole window when the pane is not found.
 Switch sessions there, and the pill follows within about a second. A terminal
 session under remote control, shown in the app as "Connected", gets this pill
 too, besides the one on its own pane. A session the app started gets its pill
