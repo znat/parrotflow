@@ -858,6 +858,17 @@ enum PanelsCommand {
             model.closable = false
             return model
         }
+        var pillRows: [(view: AnyView, size: NSSize)] = sessionPills.map { model in
+            let view = SessionPillView().environmentObject(model)
+            return (AnyView(view), NSHostingView(rootView: view).fittingSize)
+        }
+        for closable in [true, false] {
+            // The ? button's panel, on a terminal pill and on the Claude window's.
+            let model = SessionPillModel()
+            model.closable = closable
+            let view = SessionPillHelpView().environmentObject(model)
+            pillRows.append((AnyView(view), NSHostingView(rootView: view).fittingSize))
+        }
         // The offer before it is asked for: the bird and the key, and nothing
         // else. First because it is what every dictation now ends as — the ones
         // below are what it becomes when you rest on it.
@@ -1174,10 +1185,7 @@ enum PanelsCommand {
              pillSize(caution), nil, true),
         ] + voices.map { (AnyView(PillView().environmentObject($0)), pillSize($0), nil, true) }
           + [ColorScheme.light, .dark].flatMap { scheme in
-              sessionPills.map { model in
-                  let view = SessionPillView().environmentObject(model)
-                  return (AnyView(view), NSHostingView(rootView: view).fittingSize, scheme, true)
-              }
+              pillRows.map { ($0.view, $0.size, scheme, true) }
           } + [
             // What every dictation now ends as, and what the rest of this
             // block is that surface opened. Next to the notices because that is

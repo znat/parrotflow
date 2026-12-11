@@ -106,6 +106,17 @@ enum SessionPill {
             }
         }
 
+        var symbol: String {
+            switch self {
+            case .speaking: return "waveform"
+            case .paused, .held: return "number"
+            case .endFocus, .focus, .focusHere: return "smallcircle.filled.circle"
+            case .pause: return "pause"
+            case .resume: return "play"
+            case .skip: return "forward.end"
+            }
+        }
+
         /// For the test cases: "wave", "count 2", "end focus 3", "skip off".
         var summary: String {
             switch self {
@@ -143,8 +154,14 @@ enum SessionPill {
         var place: SessionPlace? { if case .place(let place) = self { place } else { nil } }
     }
 
-    /// What the help icon says.
+    /// The help panel: what the pill is, then each button with its own hover words.
     static let about = "ParrotFlow voice controls for this session. Pause, skip or focus what ParrotFlow reads aloud from it."
+    static let close = "Hide until next hover"
+
+    static func guide(closable: Bool) -> [(symbol: String, text: String, filled: Bool)] {
+        let buttons: [Item] = [.pause, .resume, .skip(enabled: true), .focus, .focusHere, .endFocus(held: nil)]
+        return buttons.map { ($0.symbol, $0.hover, $0 == .endFocus(held: nil)) } + (closable ? [("xmark", close, false)] : [])
+    }
 
     /// The widest pill, in points.
     static let footprint = CGSize(width: 180, height: SessionPillView.height)
@@ -196,6 +213,7 @@ final class SessionPillModel: ObservableObject {
     @Published var theme: ContextAppearance = .system
     /// The Claude app's pill stays on, with no ✕.
     @Published var closable = true
+    @Published var helpOpen = false
     var onAction: (SessionPill.Action) -> Void = { _ in }
     var onClose: () -> Void = {}
 }
@@ -218,12 +236,14 @@ struct SessionPillView: View {
                 if index == 0, leadsWithGlyph { rule.padding(.leading, 4) }
             }
             rule
-            Image(systemName: "questionmark.circle").font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(theme.muted)
-                .frame(width: 20, height: 26)
-                .contentShape(Rectangle())
-                .help(SessionPill.about)
-                .accessibilityLabel(SessionPill.about)
+            Button { model.helpOpen.toggle() } label: {
+                Image(systemName: "questionmark.circle").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(model.helpOpen ? theme.accent : theme.foreground)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("What these buttons do")
             if model.closable {
                 Button(action: model.onClose) {
                     Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
@@ -232,8 +252,8 @@ struct SessionPillView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("Hide until next hover")
-                .accessibilityLabel("Hide until next hover")
+                .help(SessionPill.close)
+                .accessibilityLabel(SessionPill.close)
             }
         }
         .padding(.leading, leadsWithGlyph ? 6 : 2)
@@ -270,7 +290,7 @@ struct SessionPillView: View {
         case .endFocus(let held):
             Button { model.onAction(.endFocus) } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "smallcircle.filled.circle").font(.system(size: 11, weight: .semibold))
+                    Image(systemName: item.symbol).font(.system(size: 11, weight: .semibold))
                     if let held, held > 0 { Text("\(held)").font(.system(size: 10, weight: .bold)) }
                 }
                 .foregroundStyle(theme.onAccent)
@@ -284,7 +304,7 @@ struct SessionPillView: View {
             .help(item.hover).accessibilityLabel(item.hover)
         case .resume:
             Button { model.onAction(.resume) } label: {
-                Image(systemName: "play").font(.system(size: 10, weight: .bold))
+                Image(systemName: item.symbol).font(.system(size: 10, weight: .bold))
                     .frame(width: 26, height: 22)
                     .background(RoundedRectangle(cornerRadius: 4).fill(theme.accent.opacity(0.12)))
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(theme.accent, lineWidth: 1))
@@ -292,16 +312,14 @@ struct SessionPillView: View {
             }
             .buttonStyle(.plain)
             .help(item.hover).accessibilityLabel(item.hover)
-        case .pause: icon("pause", item)
-        case .focus, .focusHere: icon("smallcircle.filled.circle", item)
-        case .skip: icon("forward.end", item)
+        case .pause, .focus, .focusHere, .skip: icon(item)
         }
     }
 
-    private func icon(_ symbol: String, _ item: SessionPill.Item) -> some View {
+    private func icon(_ item: SessionPill.Item) -> some View {
         let action = item.action
         return Button { action.map(model.onAction) } label: {
-            Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+            Image(systemName: item.symbol).font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(action == nil ? theme.muted.opacity(0.45) : theme.foreground)
                 .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
@@ -321,6 +339,40 @@ struct SessionPillView: View {
             .background(Capsule().fill(color.opacity(0.14)))
             .help(help)
             .accessibilityLabel(help)
+    }
+}
+
+/// Opened with the pill's ? button, above the pill.
+struct SessionPillHelpView: View {
+    @EnvironmentObject private var model: SessionPillModel
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var theme: ContextTheme {
+        ContextTheme(scheme: model.theme.resolved(against: colorScheme), primaryHex: model.primaryColor)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(SessionPill.about)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 2)
+            ForEach(SessionPill.guide(closable: model.closable), id: \.text) { row in
+                HStack(spacing: 8) {
+                    Image(systemName: row.symbol).font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(row.filled ? theme.onAccent : theme.foreground)
+                        .frame(width: 18, height: 16)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(row.filled ? theme.accent : .clear))
+                    Text(row.text)
+                }
+            }
+        }
+        .font(.system(size: 11))
+        .foregroundStyle(theme.foreground)
+        .padding(10)
+        .frame(width: 250, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.foreground.opacity(0.40), lineWidth: 1))
+        .fixedSize()
     }
 }
 
@@ -363,6 +415,7 @@ final class SessionPills {
     private let appWindows = ClaudeAppWindows()
     private var timer: Timer?
     private var panel: NSPanel?
+    private var helpPanel: NSPanel?
     private var size = NSSize.zero
 
     func start() {
@@ -388,7 +441,8 @@ final class SessionPills {
         if ticks % 10 == 0 { resolvePlaces() }
         ticks += 1
         let mouse = NSEvent.mouseLocation
-        let pill = shown.flatMap { place in panel.map { (place.session, $0.frame) } }
+        let help = model.helpOpen ? helpPanel.map(\.frame) : nil
+        let pill = shown.flatMap { place in panel.map { (place.session, help.map($0.frame.union) ?? $0.frame) } }
         let near = known.contains { place in
             CGRect(origin: place.rect.origin, size: SessionPill.corner).contains(mouse)
                 || (pill?.0 == place.session && pill?.1.contains(mouse) == true)
@@ -405,6 +459,23 @@ final class SessionPills {
         let pinned = windows.flatMap { windows in top.flatMap { SessionPill.pinned(known, windows: windows, top: $0) } }
         noteHover(result, dismissed: hit != nil && hit?.session == dismissed, pinned: pinned)
         show((hit?.session == dismissed ? nil : hit) ?? pinned)
+        if model.helpOpen, pill.map({ $0.1.contains(mouse) }) != true { model.helpOpen = false }
+        showHelp()
+    }
+
+    /// Opened and closed by the ? button; closed too when the pointer leaves the pill and the panel.
+    private func showHelp() {
+        guard model.helpOpen, let pill = panel, pill.isVisible else {
+            if model.helpOpen, panel?.isVisible != true { model.helpOpen = false }
+            helpPanel?.orderOut(nil)
+            return
+        }
+        let help = helpPanel ?? makePanel(SessionPillHelpView())
+        helpPanel = help
+        let size = help.contentView?.fittingSize ?? .zero
+        let frame = NSRect(x: pill.frame.minX, y: pill.frame.maxY + 4, width: size.width, height: size.height)
+        if help.frame != frame { help.setFrame(frame, display: true) }
+        if !help.isVisible { help.orderFrontRegardless() }
     }
 
     private func noteHover(_ result: SessionPill.Hit, dismissed: Bool, pinned: SessionPlace?) {
@@ -476,7 +547,8 @@ final class SessionPills {
         shown = place
         let (voice, holdsFocus) = state(place.session)
         let items = SessionPill.items(voice, holdsFocus: holdsFocus)
-        let panel = self.panel ?? makePanel()
+        let panel = self.panel ?? makePanel(SessionPillView())
+        self.panel = panel
         if items != model.items || model.closable == place.always || size == .zero {
             model.items = items
             model.closable = !place.always
@@ -488,8 +560,8 @@ final class SessionPills {
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
 
-    private func makePanel() -> NSPanel {
-        let hosting = NSHostingView(rootView: SessionPillView().environmentObject(model))
+    private func makePanel(_ view: some View) -> NSPanel {
+        let hosting = NSHostingView(rootView: view.environmentObject(model))
         hosting.wantsLayer = true
         hosting.layer?.isOpaque = false
         hosting.layer?.backgroundColor = NSColor.clear.cgColor
@@ -505,7 +577,6 @@ final class SessionPills {
         panel.hidesOnDeactivate = false
         panel.allowsToolTipsWhenApplicationIsInactive = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        self.panel = panel
         return panel
     }
 }

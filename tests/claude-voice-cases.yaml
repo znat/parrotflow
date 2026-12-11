@@ -3296,3 +3296,10 @@ claude_app_folder:
   - name: with no user data folder the default one is used
     arguments: ["/Applications/Claude.app/Contents/MacOS/Claude"]
     want: /Users/me/Library/Application Support/Claude
+session_pill_help:
+  - name: a terminal pill's help lists each button and the close button
+    closable: true
+    want: "pause: Pause this session | play: Resume this session | forward.end: Skip this answer | smallcircle.filled.circle: Only this session speaks | smallcircle.filled.circle: Move the focus here | smallcircle.filled.circle: In focus. Click to end. | xmark: Hide until next hover"
+  - name: the Claude window's help has no close button to explain
+    closable: false
+    want: "pause: Pause this session | play: Resume this session | forward.end: Skip this answer | smallcircle.filled.circle: Only this session speaks | smallcircle.filled.circle: Move the focus here | smallcircle.filled.circle: In focus. Click to end."

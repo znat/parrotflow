@@ -434,6 +434,9 @@ enum ClaudeHooksCommand {
         /// The app's record of a page. `want`: its `cliSessionId`, or "none".
         struct AppRecord: Decodable { var name: String; var json: String; var want: String }
         var claudeAppRecord: [AppRecord] = []
+        /// The help panel's rows, "<symbol>: <words>", after its first line. `closable`: a terminal pill.
+        struct PillHelp: Decodable { var name: String; var closable: Bool; var want: String }
+        var sessionPillHelp: [PillHelp] = []
         /// The app's data folder from its arguments, home "/Users/me". `want`: the folder.
         struct AppFolder: Decodable { var name: String; var arguments: [String]; var want: String }
         var claudeAppFolder: [AppFolder] = []
@@ -497,6 +500,7 @@ enum ClaudeHooksCommand {
             case paneStep = "pane_step", sessionTitle = "session_title", sessionFile = "session_file"
             case claudeAppURL = "claude_app_url", claudeAppPill = "claude_app_pill"
             case claudeAppRecord = "claude_app_record", claudeAppFolder = "claude_app_folder"
+            case sessionPillHelp = "session_pill_help"
             case answers = "answers_menu"
             case pauseUntil = "pause_until"
             case pauseRestored = "pause_restored"
@@ -545,6 +549,7 @@ enum ClaudeHooksCommand {
             claudeAppPill = try c.decodeIfPresent([AppPill].self, forKey: .claudeAppPill) ?? []
             claudeAppRecord = try c.decodeIfPresent([AppRecord].self, forKey: .claudeAppRecord) ?? []
             claudeAppFolder = try c.decodeIfPresent([AppFolder].self, forKey: .claudeAppFolder) ?? []
+            sessionPillHelp = try c.decodeIfPresent([PillHelp].self, forKey: .sessionPillHelp) ?? []
             pillDock = try c.decodeIfPresent([Dock].self, forKey: .pillDock) ?? []
             answers = try c.decodeIfPresent([Answers].self, forKey: .answers) ?? []
             pauseUntil = try c.decodeIfPresent([Pause].self, forKey: .pauseUntil) ?? []
@@ -927,6 +932,10 @@ enum ClaudeHooksCommand {
         for item in cases.claudeAppPill { check(item.name, got: appPill(item), want: item.want) }
         for item in cases.claudeAppRecord {
             check(item.name, got: ClaudeAppPage.record(Data(item.json.utf8)) ?? "none", want: item.want)
+        }
+        for item in cases.sessionPillHelp {
+            check(item.name, got: SessionPill.guide(closable: item.closable).map { "\($0.symbol): \($0.text)" }
+                .joined(separator: " | "), want: item.want)
         }
         for item in cases.claudeAppFolder {
             check(item.name, got: ClaudeAppPage.dataFolder(arguments: item.arguments, home: "/Users/me"), want: item.want)
