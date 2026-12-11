@@ -1,6 +1,7 @@
 import CoreML
 import FluidAudio
 import Foundation
+import SwiftUI
 import Yams
 
 /// The terminal side of `ClaudeVoice`.
@@ -442,6 +443,18 @@ enum ClaudeHooksCommand {
         var sessionPillHelpFrame: [HelpFrame] = []
         struct HelpZone: Decodable { var name: String; var pill: [Double]; var help: [Double]; var mouse: [Double]; var want: Bool }
         var sessionPillHelpZone: [HelpZone] = []
+        /// `words`: each item's words and frame in the pill, y down. `point` too. Want the words or "none".
+        struct PillHovered: Decodable { var name: String; var words: [String: [Double]]; var point: [Double]; var want: String }
+        var sessionPillHovered: [PillHovered] = []
+        /// Rects are [x, y, width, height], y up. `help` is the open help panel, if any.
+        struct LabelFrame: Decodable {
+            var name: String; var item: [Double]; var pill: [Double]; var size: [Double]
+            var help: [Double]?; var screen: [Double]; var want: String
+        }
+        var sessionPillLabelFrame: [LabelFrame] = []
+        /// The real pill view, laid out: each item's words at its x, left to right.
+        struct DrawnWords: Decodable { var name: String; var state: String; var closable: Bool; var want: String }
+        var sessionPillDrawnWords: [DrawnWords] = []
         /// The app's data folder from its arguments, home "/Users/me". `want`: the folder.
         struct AppFolder: Decodable { var name: String; var arguments: [String]; var want: String }
         var claudeAppFolder: [AppFolder] = []
@@ -507,6 +520,8 @@ enum ClaudeHooksCommand {
             case claudeAppRecord = "claude_app_record", claudeAppFolder = "claude_app_folder"
             case sessionPillHelp = "session_pill_help", sessionPillHelpFrame = "session_pill_help_frame"
             case sessionPillHelpZone = "session_pill_help_zone"
+            case sessionPillHovered = "session_pill_hovered", sessionPillLabelFrame = "session_pill_label_frame"
+            case sessionPillDrawnWords = "session_pill_drawn_words"
             case answers = "answers_menu"
             case pauseUntil = "pause_until"
             case pauseRestored = "pause_restored"
@@ -558,6 +573,9 @@ enum ClaudeHooksCommand {
             sessionPillHelp = try c.decodeIfPresent([PillHelp].self, forKey: .sessionPillHelp) ?? []
             sessionPillHelpFrame = try c.decodeIfPresent([HelpFrame].self, forKey: .sessionPillHelpFrame) ?? []
             sessionPillHelpZone = try c.decodeIfPresent([HelpZone].self, forKey: .sessionPillHelpZone) ?? []
+            sessionPillHovered = try c.decodeIfPresent([PillHovered].self, forKey: .sessionPillHovered) ?? []
+            sessionPillLabelFrame = try c.decodeIfPresent([LabelFrame].self, forKey: .sessionPillLabelFrame) ?? []
+            sessionPillDrawnWords = try c.decodeIfPresent([DrawnWords].self, forKey: .sessionPillDrawnWords) ?? []
             pillDock = try c.decodeIfPresent([Dock].self, forKey: .pillDock) ?? []
             answers = try c.decodeIfPresent([Answers].self, forKey: .answers) ?? []
             pauseUntil = try c.decodeIfPresent([Pause].self, forKey: .pauseUntil) ?? []
@@ -950,6 +968,28 @@ enum ClaudeHooksCommand {
             let size = rect([0, 0] + item.size).size
             check(item.name, got: SpeakingFrame.describe(SessionPill.helpFrame(
                 pill: rect(item.pill), size: size, screen: rect(item.screen))), want: item.want)
+        }
+        for item in cases.sessionPillHovered {
+            let point = CGPoint(x: item.point[0], y: item.point[1])
+            check(item.name, got: SessionPill.hovered(point, in: item.words.mapValues { rect($0) }) ?? "none", want: item.want)
+        }
+        for item in cases.sessionPillLabelFrame {
+            let frame = SessionPill.labelFrame(item: rect(item.item), pill: rect(item.pill), size: rect([0, 0] + item.size).size,
+                                               help: item.help.map { rect($0) }, screen: rect(item.screen))
+            check(item.name, got: SpeakingFrame.describe(frame), want: item.want)
+        }
+        for item in cases.sessionPillDrawnWords {
+            let states: [String: SessionVoice] = ["idle": .idle, "speaking": .speaking(waiting: 2), "paused": .paused(waiting: 2),
+                                                  "focus": .inFocus(heldElsewhere: 3, speaking: false)]
+            let model = SessionPillModel()
+            model.items = SessionPill.items(states[item.state] ?? .idle)
+            model.closable = item.closable
+            let view = NSHostingView(rootView: SessionPillView().environmentObject(model))
+            view.frame = NSRect(origin: .zero, size: view.fittingSize)
+            view.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            check(item.name, got: model.words.sorted { $0.value.minX < $1.value.minX }
+                .map { "\($0.key) at \(Int($0.value.minX))" }.joined(separator: " | "), want: item.want)
         }
         for item in cases.sessionPillHelpZone {
             let mouse = CGPoint(x: item.mouse[0], y: item.mouse[1])

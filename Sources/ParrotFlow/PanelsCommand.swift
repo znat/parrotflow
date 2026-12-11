@@ -869,6 +869,11 @@ enum PanelsCommand {
             let view = SessionPillHelpView().environmentObject(model)
             pillRows.append((AnyView(view), NSHostingView(rootView: view).fittingSize))
         }
+        // The words a pill draws over a button after a rest.
+        let labelModel = SessionPillModel()
+        labelModel.label = SessionPill.Item.pause.hover
+        let label = SessionPillLabelView().environmentObject(labelModel)
+        pillRows.append((AnyView(label), NSHostingView(rootView: label).fittingSize))
         // The offer before it is asked for: the bird and the key, and nothing
         // else. First because it is what every dictation now ends as — the ones
         // below are what it becomes when you rest on it.

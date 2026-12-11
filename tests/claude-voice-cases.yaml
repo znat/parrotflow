@@ -3340,3 +3340,46 @@ session_pill_help_zone:
     help: [420, 1006, 250, 190]
     mouse: [500, 1198]
     want: true
+session_pill_hovered:
+  - name: resting on the pause button gives its own hover words
+    words: {"Pause this session": [6, 1, 26, 26], "Skip this answer": [32, 1, 26, 26], "Only this session speaks": [58, 1, 26, 26]}
+    point: [18, 14]
+    want: "Pause this session"
+  - name: resting on the focus button gives its own hover words
+    words: {"Pause this session": [6, 1, 26, 26], "Skip this answer": [32, 1, 26, 26], "Only this session speaks": [58, 1, 26, 26]}
+    point: [70, 10]
+    want: "Only this session speaks"
+  - name: the gap and the question mark have no hover words
+    words: {"Pause this session": [6, 1, 26, 26], "Skip this answer": [32, 1, 26, 26]}
+    point: [100, 14]
+    want: "none"
+session_pill_label_frame:
+  - name: the hover words open just above the item under the pointer
+    item: [452, 80, 26, 26]
+    pill: [420, 79, 180, 28]
+    size: [120, 22]
+    screen: [0, 0, 2056, 1290]
+    want: "452,111 120x22"
+  - name: with the help legend open the hover words sit beside the pill instead
+    item: [452, 80, 26, 26]
+    pill: [420, 79, 180, 28]
+    size: [120, 22]
+    help: [420, 111, 290, 220]
+    screen: [0, 0, 2056, 1290]
+    want: "604,82 120x22"
+  - name: beside a pill at the right edge the hover words go to its left
+    item: [1932, 80, 26, 26]
+    pill: [1900, 79, 150, 28]
+    size: [120, 22]
+    help: [1766, 111, 290, 220]
+    screen: [0, 0, 2056, 1290]
+    want: "1776,82 120x22"
+session_pill_drawn_words:
+  - name: an idle terminal pill reports where each button's hover words belong
+    state: idle
+    closable: true
+    want: "Pause this session at 2 | Skip this answer at 28 | Only this session speaks at 54 | Hide until next hover at 111"
+  - name: a paused Claude window pill reports its count and its resume button
+    state: paused
+    closable: false
+    want: "Paused · 2 answers waiting at 6 | Resume this session at 31 | Only this session speaks at 57"

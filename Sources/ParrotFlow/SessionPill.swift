@@ -168,6 +168,27 @@ enum SessionPill {
         return CGRect(x: x, y: max(screen.minY, y), width: size.width, height: size.height)
     }
 
+    /// SwiftUI's `.help` never shows in this panel: ParrotFlow is not the active app.
+    static let restBeforeLabel: TimeInterval = 0.5
+
+    /// The words of the item under `point`, in the pill's own space, y down.
+    static func hovered(_ point: CGPoint, in words: [String: CGRect]) -> String? {
+        words.first { $0.value.contains(point) }?.key
+    }
+
+    /// Above the item, or beside the pill while its help is open, and inside the screen.
+    static func labelFrame(item: CGRect, pill: CGRect, size: CGSize, help: CGRect?, screen: CGRect) -> CGRect {
+        if help != nil {
+            var x = pill.maxX + 4
+            if x + size.width > screen.maxX { x = pill.minX - 4 - size.width }
+            return CGRect(x: x, y: pill.midY - size.height / 2, width: size.width, height: size.height)
+        }
+        var y = pill.maxY + 4
+        if y + size.height > screen.maxY { y = pill.minY - 4 - size.height }
+        let x = max(screen.minX, min(item.minX, screen.maxX - size.width))
+        return CGRect(x: x, y: y, width: size.width, height: size.height)
+    }
+
     /// On the pill, on its help, or in the gap between them above the pill.
     static func inHelp(_ point: CGPoint, pill: CGRect, help: CGRect?) -> Bool {
         guard let help else { return pill.contains(point) }
@@ -239,6 +260,9 @@ final class SessionPillModel: ObservableObject {
     /// The Claude app's pill stays on, with no ✕.
     @Published var closable = true
     @Published var helpOpen = false
+    @Published var label = ""
+    /// Each item's hover words and frame, in the pill's own space.
+    var words: [String: CGRect] = [:]
     var onAction: (SessionPill.Action) -> Void = { _ in }
     var onClose: () -> Void = {}
 }
@@ -277,8 +301,7 @@ struct SessionPillView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(SessionPill.close)
-                .accessibilityLabel(SessionPill.close)
+                .hoverWords(SessionPill.close)
             }
         }
         .padding(.leading, leadsWithGlyph ? 6 : 2)
@@ -289,6 +312,8 @@ struct SessionPillView: View {
         .overlay(TopAndRight().stroke(theme.foreground.opacity(0.40), lineWidth: 1))
         .clipShape(shape)
         .fixedSize()
+        .coordinateSpace(name: SessionPillWords.space)
+        .onPreferenceChange(SessionPillWords.self) { model.words = $0 }
     }
 
     private var leadsWithGlyph: Bool {
@@ -307,7 +332,7 @@ struct SessionPillView: View {
         case .speaking:
             Image(systemName: "waveform").font(.system(size: 12, weight: .medium))
                 .foregroundStyle(theme.accent)
-                .help(item.hover).accessibilityLabel(item.hover)
+                .hoverWords(item.hover)
         case .paused(let waiting):
             count(waiting, color: theme.accent, help: item.hover)
         case .held(_, let waiting):
@@ -326,7 +351,7 @@ struct SessionPillView: View {
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 2)
-            .help(item.hover).accessibilityLabel(item.hover)
+            .hoverWords(item.hover)
         case .resume:
             Button { model.onAction(.resume) } label: {
                 Image(systemName: item.symbol).font(.system(size: 10, weight: .bold))
@@ -336,7 +361,7 @@ struct SessionPillView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(item.hover).accessibilityLabel(item.hover)
+            .hoverWords(item.hover)
         case .pause, .focus, .focusHere, .skip: icon(item)
         }
     }
@@ -351,8 +376,7 @@ struct SessionPillView: View {
         }
         .buttonStyle(.plain)
         .disabled(action == nil)
-        .help(item.hover)
-        .accessibilityLabel(item.hover)
+        .hoverWords(item.hover)
     }
 
     private func count(_ number: Int, color: Color, help: String) -> some View {
@@ -362,8 +386,44 @@ struct SessionPillView: View {
             .padding(.horizontal, 4)
             .frame(minWidth: 16, minHeight: 16)
             .background(Capsule().fill(color.opacity(0.14)))
-            .help(help)
-            .accessibilityLabel(help)
+            .hoverWords(help)
+    }
+}
+
+struct SessionPillWords: PreferenceKey {
+    static let space = "session pill"
+    static var defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+extension View {
+    /// The pill draws these words itself after a rest; see `SessionPill.restBeforeLabel`.
+    func hoverWords(_ words: String) -> some View {
+        background(GeometryReader { geometry in
+            Color.clear.preference(key: SessionPillWords.self,
+                                   value: [words: geometry.frame(in: .named(SessionPillWords.space))])
+        })
+        .accessibilityLabel(words)
+    }
+}
+
+/// The hover words of the item under the pointer.
+struct SessionPillLabelView: View {
+    @EnvironmentObject private var model: SessionPillModel
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let theme = ContextTheme(scheme: model.theme.resolved(against: colorScheme), primaryHex: model.primaryColor)
+        Text(model.label)
+            .font(.system(size: 11))
+            .foregroundStyle(theme.foreground)
+            .padding(.horizontal, 8)
+            .frame(height: 22)
+            .background(RoundedRectangle(cornerRadius: 6).fill(theme.surface))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(theme.foreground.opacity(0.40), lineWidth: 1))
+            .fixedSize()
     }
 }
 
@@ -446,6 +506,9 @@ final class SessionPills {
     private var timer: Timer?
     private var panel: NSPanel?
     private var helpPanel: NSPanel?
+    private var labelPanel: NSPanel?
+    private var resting: (words: String, since: Date)?
+    private var labelSize = NSSize.zero
     private var size = NSSize.zero
 
     func start() {
@@ -496,6 +559,40 @@ final class SessionPills {
         show((hit?.session == dismissed ? nil : hit) ?? pinned)
         if model.helpOpen, !inHelp { model.helpOpen = false }
         showHelp()
+        showLabel(mouse)
+    }
+
+    private func showLabel(_ mouse: CGPoint) {
+        guard let pill = panel, pill.isVisible, let place = shown,
+              let words = SessionPill.hovered(CGPoint(x: mouse.x - pill.frame.minX, y: pill.frame.maxY - mouse.y),
+                                              in: model.words),
+              let item = model.words[words] else {
+            resting = nil
+            labelPanel?.orderOut(nil)
+            return
+        }
+        guard let resting, resting.words == words else {
+            self.resting = (words, Date())
+            labelPanel?.orderOut(nil)
+            return
+        }
+        guard Date().timeIntervalSince(resting.since) >= SessionPill.restBeforeLabel else { return }
+        let label = labelPanel ?? makePanel(SessionPillLabelView())
+        label.ignoresMouseEvents = true
+        labelPanel = label
+        if model.label != words || !label.isVisible {
+            model.label = words
+            labelSize = NSHostingView(rootView: SessionPillLabelView().environmentObject(model)).fittingSize
+            Log.write("session pill label: \"\(words)\" on \(names[place.session] ?? place.session)")
+        }
+        let size = labelSize
+        let onScreen = CGRect(x: pill.frame.minX + item.minX, y: pill.frame.maxY - item.maxY,
+                              width: item.width, height: item.height)
+        let help = model.helpOpen ? helpPanel?.frame : nil
+        let screen = (pill.screen ?? NSScreen.main)?.visibleFrame ?? .infinite
+        let frame = SessionPill.labelFrame(item: onScreen, pill: pill.frame, size: size, help: help, screen: screen)
+        if label.frame != frame { label.setFrame(frame, display: true) }
+        if !label.isVisible { label.orderFrontRegardless() }
     }
 
     /// Opened and closed by the ? button; closed too when the pointer leaves the pill and the panel.

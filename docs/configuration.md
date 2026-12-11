@@ -2127,7 +2127,8 @@ false` plays every answer in order, with no steps.
 
 Each terminal session has a small pill in the bottom-left corner of its pane
 or window. It shows while the pointer is near that corner and the window is
-not covered there. It has icons only, and each says what it does on hover. ✕
+not covered there. It has icons only. Rest the pointer on one for half a
+second, and its words show above it, such as "Pause this session". ✕
 hides it until the pointer leaves the corner and comes back. A session gets a
 pill once its window is known: you typed a prompt in it, a relaunch restored
 it, or its glow found it. Tabs in one window get none, since their sessions
@@ -2149,6 +2150,9 @@ The Codex app gets none. The `session pills:` log line ends with one part per
 Claude window, such as `Claude shows local_cb3f…: redcrawl at 0,79 2056x1185`
 or `Claude shows epitaxy, no session here`. When the pointer nears a corner,
 `session pill hover:` says which pill shows, or why none does.
+`session pill label: "Pause this session" on parrotflow` says which words
+showed. They show beside the pill while its help is open, so they never
+cover it.
 
 - **Pause** pauses this session only. Its answers wait, and the other
   sessions keep talking. A paused session survives a relaunch.
