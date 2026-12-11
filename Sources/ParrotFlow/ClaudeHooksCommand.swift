@@ -388,15 +388,25 @@ enum ClaudeHooksCommand {
         struct PillHit: Decodable {
             /// `window`: the window the place is in, y up. The place itself when left out.
             struct Place: Decodable { var session: String; var host: Int32; var rect: [Double]; var window: [Double]? }
-            struct Window: Decodable { var pid: Int32; var bounds: [Double] }
+            /// `click_through`: one of our own windows that lets clicks through, as the glow.
+            struct Window: Decodable {
+                var pid: Int32; var bounds: [Double]; var clickThrough: Bool?
+                enum CodingKeys: String, CodingKey { case pid, bounds, clickThrough = "click_through" }
+            }
             struct Shown: Decodable { var session: String; var frame: [Double] }
             var name: String; var mouse: [Double]; var places: [Place]; var windows: [Window]
             var pill: Shown?; var top: Double; var want: String
+            /// Our pid, when `windows` holds our own.
+            var own: Int32?
         }
         var sessionPillHit: [PillHit] = []
         /// Where a kept element's pill goes. Rects are [x, y, width, height]; `now` left out: the element is gone.
-        /// `want`: "use <rect>", "look at <rect> else <rect or none>", or "none".
-        struct PaneStep: Decodable { var name: String; var window: Bool?; var now: [Double]?; var pinned: [Double]?; var want: String }
+        /// `want`: "use <rect>", "look at <rect> else <rect or none>", or "none". With `looked` ("absent": every
+        /// pane seen, none at the pin; "incomplete": the walk was cut short), the rect used after that look.
+        struct PaneStep: Decodable {
+            var name: String; var window: Bool?; var now: [Double]?; var pinned: [Double]?; var looked: String?
+            var want: String
+        }
         var paneStep: [PaneStep] = []
         /// Which session a focused pane's title names. `want`: a session, or "none".
         struct SessionTitle: Decodable { var name: String; var shown: String?; var titles: [String: String]; var want: String }
@@ -665,8 +675,11 @@ enum ClaudeHooksCommand {
                 SessionPlace(session: $0.session, host: $0.host, rect: rect($0.rect), window: rect($0.window ?? $0.rect))
             },
             pill: item.pill.map { ($0.session, rect($0.frame)) },
-            windows: item.windows.enumerated().map { SpeakingFrame.Shown(id: $0.offset, pid: $0.element.pid,
-                                                                         bounds: rect($0.element.bounds)) },
+            windows: SessionPill.blocking(
+                item.windows.enumerated().map { SpeakingFrame.Shown(id: $0.offset, pid: $0.element.pid,
+                                                                    bounds: rect($0.element.bounds)) },
+                own: item.own ?? -1,
+                clickThrough: Set(item.windows.indices.filter { item.windows[$0].clickThrough == true })),
             top: item.top)
         return hit ?? "none"
     }
@@ -678,6 +691,9 @@ enum ClaudeHooksCommand {
         switch SessionPlace.step(isWindow: item.window == true, now: rect(item.now), pinned: rect(item.pinned)) {
         case .none: return "none"
         case .use(let at): return "use " + SpeakingFrame.describe(at)
+        case .look(let at, let orElse) where item.looked != nil:
+            let looked: SessionPlace.Looked = item.looked == "absent" ? .absent : .incomplete
+            return SessionPlace.after(looked, pinned: at, now: orElse).map { "use " + SpeakingFrame.describe($0) } ?? "none"
         case .look(let at, let orElse):
             return "look at \(SpeakingFrame.describe(at)) else \(orElse.map(SpeakingFrame.describe) ?? "none")"
         }

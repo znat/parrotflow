@@ -38,7 +38,9 @@ final class SpeakingFrame {
     /// was last seen: if the element dies or starts answering for another pane,
     /// the one still at `rect` is used instead, never the one with focus.
     /// `breathing`: the focused session, silent. The voice's level stops it.
-    func show(window: AXUIElement, host: pid_t, rect: CGRect?, breathing: Bool = false) {
+    /// False when the element could not be placed, and the glow is hidden.
+    @discardableResult
+    func show(window: AXUIElement, host: pid_t, rect: CGRect?, breathing: Bool = false) -> Bool {
         hiding?.cancel()
         breathe(breathing)
         follow?.invalidate()
@@ -47,7 +49,10 @@ final class SpeakingFrame {
         targetHost = host
         lastRect = rect
         holder = nil
-        guard let frame = resolve() else { return hide(now: true) }
+        guard let frame = resolve() else {
+            hide(now: true)
+            return false
+        }
         let panel = self.panel ?? makePanel()
         if !panel.isVisible { panel.alphaValue = 0 }
         place(panel, around: frame)
@@ -68,6 +73,7 @@ final class SpeakingFrame {
             misses = 0
             self.place(panel, around: frame)
         }
+        return true
     }
 
     /// Where the framed element is now. Ghostty rebuilds its accessibility
@@ -108,6 +114,19 @@ final class SpeakingFrame {
             return found != nil
         }
         return found
+    }
+
+    enum Lookup { case found(AXUIElement), absent, incomplete }
+
+    /// As `element(at:)`, but tells a walk that saw every pane and found none from one cut short.
+    static func lookup(at rect: CGRect, host pid: pid_t, top: CGFloat? = nil, deadline: Date) -> Lookup {
+        var found: AXUIElement?
+        let complete = walk(host: pid, top: top, deadline: deadline) { element, frame, _ in
+            if close(frame, rect) { found = element }
+            return found != nil
+        }
+        if let found { return .found(found) }
+        return complete ? .absent : .incomplete
     }
 
     typealias Place = (element: AXUIElement, rect: CGRect, window: Int)

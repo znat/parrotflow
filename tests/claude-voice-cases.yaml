@@ -2937,6 +2937,20 @@ session_pill_hit:
     windows: [{pid: 1, bounds: [50, 250, 900, 700]}, {pid: 1, bounds: [100, 300, 400, 600]}]
     top: 1000
     want: a
+  - name: a setup window of our own over the corner hides the pill
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 9, bounds: [120, 750, 300, 200]}, {pid: 1, bounds: [100, 300, 800, 600]}]
+    own: 9
+    top: 1000
+    want: none
+  - name: our own glow around the window lets the pill show
+    mouse: [150, 130]
+    places: [{session: a, host: 1, rect: [100, 100, 800, 600]}]
+    windows: [{pid: 9, bounds: [90, 290, 820, 620], click_through: true}, {pid: 1, bounds: [100, 300, 800, 600]}]
+    own: 9
+    top: 1000
+    want: a
 
 # Where a kept pane or window element puts its pill. Ghostty rebuilds pane elements as focus moves.
 pane_step:
@@ -2961,6 +2975,20 @@ pane_step:
     want: use 300,100 2056x1026
   - name: an element that is gone and has no pin gets no pill
     want: none
+  - name: a look at the pin cut short keeps the pin, not the frame the element reports
+    now: [587, 120, 1027, 958]
+    pinned: [1614, 120, 1028, 958]
+    looked: incomplete
+    want: use 1614,120 1028x958
+  - name: a look that saw every pane and none at the pin follows the element
+    now: [587, 120, 1027, 958]
+    pinned: [1614, 120, 1028, 958]
+    looked: absent
+    want: use 587,120 1027x958
+  - name: a look cut short for an element that is gone still keeps the pin
+    pinned: [1614, 120, 1028, 958]
+    looked: incomplete
+    want: use 1614,120 1028x958
 
 # Which session the focused pane belongs to, by the title Claude Code gives its terminal.
 session_title:

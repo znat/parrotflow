@@ -121,10 +121,11 @@ final class ClaudeVoice {
     /// The focused session whose window breathes.
     private var breathing: String?
     private var lastUnplaced: String?
+    private var breathMisses: (session: String, count: Int)?
     private var lookedForIdle = Date.distantPast
     private var readingTitles = false
     /// Per terminal: the focused title and the sessions to place, when the transcripts were last read.
-    private var titlesSeen: [pid_t: String] = [:]
+    private var titlesSeen: [pid_t: (key: String, at: Date)] = [:]
     private let titleReads = DispatchQueue(label: "parrotflow.session-titles", qos: .utility)
     /// The last pause or call, as long as it lasted. Nil when its start is not known.
     private var away: TimeInterval?
@@ -248,7 +249,11 @@ final class ClaudeVoice {
             breatheIfSilent()
         }
         speaker.onSpeakingSession = { [weak self] id in self?.frameSession(id) }
-        speaker.onLevel = { [weak self] rms in self?.frame.level(rms) }
+        // A buffer queued before a stop, or the idle engine's silence, would end the breathing.
+        speaker.onLevel = { [weak self] rms in
+            guard let self, self.speaker.speakingSession != nil else { return }
+            self.frame.level(rms)
+        }
         speaker.onLineDone = { [weak self] line in self?.lineDone(line) }
         speaker.onSentence = { [weak self] line, sentence, samples in
             guard let self, line == self.answerLine, self.take?.indices.contains(sentence) == true else { return }
@@ -642,6 +647,7 @@ final class ClaudeVoice {
             if !line.isEmpty { Log.write("claude voice: no pane or window known yet for \(line), no session pill") }
         }
         pinByTitle(unplaced)
+        retryBreath()
         return found
     }
 
@@ -668,10 +674,15 @@ final class ClaudeVoice {
                 let transcript = folder.appendingPathComponent("projects")
                     .appendingPathComponent(Self.projectFolder(idle.cwd))
                     .appendingPathComponent(idle.id + ".jsonl")
-                session.transcript = FileManager.default.fileExists(atPath: transcript.path) ? transcript : nil
+                // Kept even before the file exists: no hook will name it.
+                session.transcript = transcript
                 session.idle = true
                 sessions[id] = session
                 Log.write("claude voice: found \(session.project) (claude pid \(pid)), idle since launch")
+                if pausesToRestore.remove(id) != nil {
+                    queue.pause(session: id)
+                    Log.write("claude voice: restored the pause of \(session.project)")
+                }
             }
         }
     }
@@ -724,7 +735,9 @@ final class ClaudeVoice {
             for host in hosts {
                 guard let shown = focused(host) else { continue }
                 let key = shown.title + "\n" + unplacedKey
-                if seen[host] != key { fresh[host] = (key, shown.title, shown.element, shown.rect) }
+                // A transcript may not have been readable: read again after 30 s.
+                if let last = seen[host], last.key == key, Date().timeIntervalSince(last.at) < 30 { continue }
+                fresh[host] = (key, shown.title, shown.element, shown.rect)
             }
             var titles: [String: String] = [:]
             if !fresh.isEmpty {
@@ -746,7 +759,7 @@ final class ClaudeVoice {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.readingTitles = false
-                self.titlesSeen.merge(settled) { $1 }
+                for (host, key) in settled { self.titlesSeen[host] = (key, Date()) }
                 for pin in found {
                     let held = self.sessions.values.contains { other in
                         other.hostPid == pin.host && other.pid.map(SavedPin.running) == true
@@ -1372,6 +1385,7 @@ final class ClaudeVoice {
         // A glow still fading out must not write over a window pinned since.
         frame.onRetarget = nil
         breathing = id == nil ? queue.focus : nil
+        let breathe = breathing
         guard let id = id ?? queue.focus else { return frame.hide() }
         findByTitle(id, prompted: false)
         // Another session speaks now: the old window's glow goes at once.
@@ -1395,10 +1409,28 @@ final class ClaudeVoice {
         }
         guard let place = place(of: id, host: host) else {
             note("no pin and no safe guess, hidden", nil)
+            breathMissed(breathe)
             return frame.hide(now: true)
         }
         note((place.guessed ? "guessed" : "pinned") + (breathing == nil ? "" : ", breathing"), sessions[id]?.rect)
-        frame.show(window: place.element, host: host, rect: sessions[id]?.rect, breathing: breathing != nil)
+        if frame.show(window: place.element, host: host, rect: sessions[id]?.rect, breathing: breathe != nil) {
+            if breathe != nil { breathMisses = nil }
+        } else {
+            breathMissed(breathe)
+        }
+    }
+
+    /// The focused session's glow could not be placed: tried again each second, 10 times at most.
+    private func breathMissed(_ session: String?) {
+        guard let session, breathing == session else { return }
+        breathing = nil
+        let count = breathMisses?.session == session ? (breathMisses?.count ?? 0) + 1 : 1
+        breathMisses = (session, count)
+    }
+
+    private func retryBreath() {
+        guard let missed = breathMisses, missed.session == queue.focus, missed.count < 10, breathing == nil else { return }
+        breatheIfSilent()
     }
 
     /// A focus that starts, moves or ends while nothing speaks.

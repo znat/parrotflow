@@ -41,17 +41,32 @@ struct SessionPlace: Equatable {
         case .none: return nil
         case .use(let rect): return place(candidate.element, rect)
         case .look(let pinned, let now):
-            if let still = SpeakingFrame.element(at: pinned, host: candidate.host, top: top, deadline: Date() + 0.5) {
-                return place(still, pinned)
+            switch SpeakingFrame.lookup(at: pinned, host: candidate.host, top: top, deadline: Date() + 0.5) {
+            case .found(let still): return place(still, pinned)
+            case .absent: return after(.absent, pinned: pinned, now: now).flatMap { place(candidate.element, $0) }
+            case .incomplete: return after(.incomplete, pinned: pinned, now: now).flatMap { place(candidate.element, $0) }
             }
-            return now.flatMap { place(candidate.element, $0) }
         }
+    }
+
+    enum Looked { case absent, incomplete }
+
+    /// After a look at the pin found no pane there. Only a walk that saw every pane says it moved: one cut
+    /// short keeps the pin, never the frame the element reports, which may be the focused pane's.
+    static func after(_ looked: Looked, pinned: CGRect, now: CGRect?) -> CGRect? {
+        looked == .absent ? now : pinned
     }
 }
 
 /// The small pill in the bottom-left corner of a session's pane or window, shown while the pointer is there.
 enum SessionPill {
     enum Action: Equatable { case pause, resume, skip, focus, endFocus }
+
+    /// The windows that can hide a corner. Our own click-through ones, as the glow, do not; a setup or update
+    /// window does.
+    static func blocking(_ windows: [SpeakingFrame.Shown], own: pid_t, clickThrough: Set<Int>) -> [SpeakingFrame.Shown] {
+        windows.filter { $0.pid != own || !clickThrough.contains($0.id) }
+    }
 
     /// What the pill shows, left to right, before ✕.
     enum Item: Equatable {
@@ -326,9 +341,10 @@ final class SessionPills {
         }
         var hit: String?
         if near, let windows = SpeakingFrame.shown(), let top = NSScreen.screens.first?.frame.maxY {
-            let own = ProcessInfo.processInfo.processIdentifier
+            let clickThrough = Set(NSApp.windows.filter(\.ignoresMouseEvents).map(\.windowNumber))
             hit = SessionPill.hit(mouse, places: known, pill: pill,
-                                  windows: windows.filter { $0.pid != own }, top: top)
+                                  windows: SessionPill.blocking(windows, own: ProcessInfo.processInfo.processIdentifier,
+                                                                clickThrough: clickThrough), top: top)
         }
         if hit != dismissed { dismissed = nil }
         show(hit == dismissed ? nil : hit)
