@@ -1189,9 +1189,7 @@ enum PanelsCommand {
             (AnyView(PillView().environmentObject(caution)),
              pillSize(caution), nil, true),
         ] + voices.map { (AnyView(PillView().environmentObject($0)), pillSize($0), nil, true) }
-          + [ColorScheme.light, .dark].flatMap { scheme in
-              pillRows.map { ($0.view, $0.size, scheme, true) }
-          } + [
+          + pillRows.map { ($0.view, $0.size, nil, true) } + [
             // What every dictation now ends as, and what the rest of this
             // block is that surface opened. Next to the notices because that is
             // the comparison that matters: it has to not look like one, and at

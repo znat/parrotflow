@@ -971,6 +971,7 @@ enum ClaudeHooksCommand {
                 pill: rect(item.pill), size: size, screen: rect(item.screen))), want: item.want)
         }
         for item in cases.sessionPillHovered {
+            guard item.point.count == 2 else { check(item.name, got: "point needs x and y", want: item.want); continue }
             let point = CGPoint(x: item.point[0], y: item.point[1])
             check(item.name, got: SessionPill.hovered(point, in: item.words.mapValues { rect($0) }) ?? "none", want: item.want)
         }
@@ -993,6 +994,9 @@ enum ClaudeHooksCommand {
                 .map { "\($0.key) at \(Int($0.value.minX))" }.joined(separator: " | "), want: item.want)
         }
         for item in cases.sessionPillHelpZone {
+            guard item.mouse.count == 2 else {
+                check(item.name, got: "mouse needs x and y", want: item.want ? "open" : "closed"); continue
+            }
             let mouse = CGPoint(x: item.mouse[0], y: item.mouse[1])
             check(item.name, got: SessionPill.inHelp(mouse, pill: rect(item.pill), help: rect(item.help)) ? "open" : "closed",
                   want: item.want ? "open" : "closed")

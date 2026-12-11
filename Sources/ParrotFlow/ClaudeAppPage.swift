@@ -124,10 +124,12 @@ final class ClaudeAppWindows {
 
     private func record(of id: String, host: pid_t) -> String? {
         guard !id.isEmpty, id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }) else { return nil }
+        let arguments = folders[host] == nil ? SpeakingFrame.arguments(of: host) : []
         let folder = folders[host] ?? URL(fileURLWithPath: ClaudeAppPage.dataFolder(
-            arguments: SpeakingFrame.arguments(of: host), home: NSHomeDirectory()), isDirectory: true)
+            arguments: arguments, home: NSHomeDirectory()), isDirectory: true)
             .appendingPathComponent("claude-code-sessions")
-        folders[host] = folder
+        // A read that failed gives no arguments, not even the executable: try it again next time.
+        if !arguments.isEmpty { folders[host] = folder }
         let files = FileManager.default
         for account in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
             for group in (try? files.contentsOfDirectory(at: account, includingPropertiesForKeys: nil)) ?? [] {

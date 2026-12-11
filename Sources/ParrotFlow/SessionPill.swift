@@ -215,12 +215,16 @@ enum SessionPill {
     /// The place whose pill stays shown: the first that is always on, while its own window is the one in
     /// front at each corner of the pill, and no other session shares the place.
     static func pinned(_ places: [SessionPlace], windows: [SpeakingFrame.Shown], top: CGFloat) -> SessionPlace? {
-        places.first { place in
-            let pill = CGRect(origin: place.rect.origin, size: footprint).intersection(place.rect).insetBy(dx: 2, dy: 2)
-            let corners = [(pill.minX, pill.minY), (pill.maxX, pill.minY), (pill.minX, pill.maxY), (pill.maxX, pill.maxY)]
-            return place.always && !pill.isEmpty && corners.allSatisfy { x, y in
-                hit(CGPoint(x: x, y: y), places: places, pill: nil, windows: windows, top: top).place == place
-            }
+        places.first { $0.always && exposed($0, among: places, windows: windows, top: top) }
+    }
+
+    /// No window covers any corner of the pill at `place`.
+    static func exposed(_ place: SessionPlace, among places: [SessionPlace], windows: [SpeakingFrame.Shown],
+                        top: CGFloat) -> Bool {
+        let pill = CGRect(origin: place.rect.origin, size: footprint).intersection(place.rect).insetBy(dx: 2, dy: 2)
+        let corners = [(pill.minX, pill.minY), (pill.maxX, pill.minY), (pill.minX, pill.maxY), (pill.maxX, pill.maxY)]
+        return !pill.isEmpty && corners.allSatisfy { x, y in
+            hit(CGPoint(x: x, y: y), places: places, pill: nil, windows: windows, top: top).place == place
         }
     }
 
@@ -549,7 +553,9 @@ final class SessionPills {
         } : nil
         var result = SessionPill.Hit.none("away from every corner")
         if inHelp, let shown,
-           let current = known.first(where: { $0.session == shown.session && $0.host == shown.host }) {
+           let current = known.first(where: { $0.session == shown.session && $0.host == shown.host }),
+           windows.flatMap({ windows in top.map { SessionPill.exposed(current, among: known, windows: windows, top: $0) } })
+               ?? true {
             // The help panel may stand past the host window, over another app.
             result = .place(current)
         } else if near, let windows, let top {
