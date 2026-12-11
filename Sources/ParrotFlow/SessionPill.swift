@@ -652,6 +652,7 @@ final class SessionPills {
         guard !candidates.isEmpty || app != nil else {
             note([], of: [])
             known = []
+            placed([])
             return
         }
         resolving = true

@@ -2155,7 +2155,9 @@ showed. They show beside the pill while its help is open, so they never
 cover it.
 
 - **Pause** pauses this session only. Its answers wait, and the other
-  sessions keep talking. A paused session survives a relaunch.
+  sessions keep talking. Its questions still play. When a desktop recap
+  ends with a question, the question plays at once and the recap waits.
+  The 100 latest paused sessions survive a relaunch.
 - **Resume** plays what it kept: one answer as it is, two or more as one
   summary.
 - **Skip** stops this session's answer. It is off while another session
@@ -2163,7 +2165,9 @@ cover it.
 - **Focus** lets only this session speak. The others are held, and their
   answers wait. **Focus here** on a held session moves the focus there. The
   solid Focus icon, with the held count, ends it, and the held sessions catch
-  up as after a pause. A focus does not survive a relaunch.
+  up as after a pause. A focus does not survive a relaunch. When the focused
+  session ends and has no pill left, the focus ends too. The held sessions
+  catch up, and no window comes to the front.
 
 While the focused session is silent, the glow around its window breathes: it
 rises and falls over 4 seconds. With Reduce Motion it stays still. When the
