@@ -117,6 +117,8 @@ final class ClaudeVoice {
     private var sessionPausedAt: [String: Date] = [:]
     /// Paused before a relaunch with no saved pin: restored when the session is heard again.
     private var pausesToRestore: Set<String> = []
+    /// Every paused session, newest first. Only the first `pausesKept` are saved.
+    private var pauseOrder: [String] = []
     private var focusSince: Date?
     /// The focused session whose window breathes.
     private var breathing: String?
@@ -610,12 +612,12 @@ final class ClaudeVoice {
         playNext()
     }
 
-    /// The sessions it held catch up one at a time, as after a pause.
-    func endFocus(by cause: String = "session pill") {
+    /// The sessions it held catch up one at a time, as after a pause. `raise`: false when nobody asked.
+    func endFocus(by cause: String = "session pill", raise: Bool = true) {
         guard settings.enabled, let focused = queue.focus else { return }
         away = focusSince.map { Date().timeIntervalSince($0) }
         focusSince = nil
-        queue.endFocus()
+        queue.endFocus(raise: raise)
         Log.write("claude voice: focus on \(project(of: focused)) ended (\(cause)), \(queue.waiting.count) waiting")
         playNext()
     }
@@ -733,13 +735,14 @@ final class ClaudeVoice {
     }
 
     /// The session whose title the focused pane or window shows, when exactly one has it. Claude Code
-    /// titles its terminal "✳ <title>", with a spinner in place of ✳ while it works.
-    static func titled(_ shown: String?, titles: [String: String]) -> String? {
+    /// titles its terminal "✳ <title>", with a spinner in place of ✳ while it works. `ended`: sessions whose
+    /// agent no longer runs, so they show in no window.
+    static func titled(_ shown: String?, titles: [String: String], ended: Set<String> = []) -> String? {
         func bare(_ title: String) -> String {
             String(title.drop { !$0.isLetter && !$0.isNumber }).trimmingCharacters(in: .whitespaces)
         }
         guard let shown = shown.map(bare), !shown.isEmpty else { return nil }
-        let owners = titles.filter { bare($0.value) == shown }.map(\.key)
+        let owners = titles.filter { !ended.contains($0.key) && bare($0.value) == shown }.map(\.key)
         return owners.count == 1 ? owners[0] : nil
     }
 
@@ -750,6 +753,7 @@ final class ClaudeVoice {
         let hosts = Set(unplaced.compactMap { id in sessions[id]?.byTitle == false ? sessions[id]?.hostPid : nil })
         guard !readingTitles, !hosts.isEmpty, let top = NSScreen.screens.first?.frame.maxY else { return }
         let transcripts = sessions.compactMap { id, session in session.transcript.map { (id, session.agent, $0) } }
+        let ended = Set(sessions.compactMap { id, session in session.pid.map(SavedPin.running) == false ? id : nil })
         let unplacedKey = unplaced.sorted().joined(separator: ",")
         let seen = titlesSeen
         readingTitles = true
@@ -775,7 +779,7 @@ final class ClaudeVoice {
             var settled: [pid_t: String] = [:]
             var found: [(id: String, host: pid_t, element: AXUIElement, rect: CGRect)] = []
             for (host, shown) in fresh {
-                guard let id = Self.titled(shown.title, titles: titles) else {
+                guard let id = Self.titled(shown.title, titles: titles, ended: ended) else {
                     settled[host] = shown.key
                     continue
                 }
@@ -811,12 +815,17 @@ final class ClaudeVoice {
 
     var focusedSession: String? { queue.focus }
 
-    /// A session with a pill and a saved pause gets its pause back now, not at its next hook: the app
-    /// may keep its process stopped.
-    func restorePauses(of placed: [String]) {
+    /// The sessions with a pill now. One with a saved pause gets it back now, not at its next hook: the app
+    /// may keep its process stopped. A focus on a session whose agent ended and that has no pill ends: no
+    /// pill is left to end it.
+    func placed(_ placed: [String]) {
         for id in placed where pausesToRestore.remove(id) != nil {
             queue.pause(session: id)
             Log.write("claude voice: restored the pause of \(project(of: id)), its pill is shown")
+        }
+        if let focused = queue.focus, !placed.contains(focused), let pid = sessions[focused]?.pid,
+           !SavedPin.running(pid) {
+            endFocus(by: "its session ended", raise: false)
         }
     }
 
@@ -834,7 +843,8 @@ final class ClaudeVoice {
     }
 
     private func savePausedSessions() {
-        let paused = queue.pausedSessions.union(pausesToRestore).sorted()
+        pauseOrder = Self.savedPauses(queue.pausedSessions.union(pausesToRestore), saved: pauseOrder, limit: .max)
+        let paused = Array(pauseOrder.prefix(Self.pausesKept))
         if paused.isEmpty {
             UserDefaults.standard.removeObject(forKey: Self.pausedSessionsKey)
         } else {
@@ -842,14 +852,23 @@ final class ClaudeVoice {
         }
     }
 
-    /// A session with a saved pin whose agent still runs is known now. The others, as many as pins are kept,
-    /// wait for their next hook event.
+    /// The paused sessions to save, newest first: those not in `saved` go in front. Past `limit` the oldest go,
+    /// as a session that ended while paused is never heard again.
+    static func savedPauses(_ paused: Set<String>, saved: [String], limit: Int = pausesKept) -> [String] {
+        Array((paused.subtracting(saved).sorted() + saved.filter(paused.contains)).prefix(limit))
+    }
+
+    static let pausesKept = 100
+
+    /// A session with a saved pin whose agent still runs is known now. The others wait for their next hook event.
     private func restoreSessionPauses() {
-        let stored = UserDefaults.standard.stringArray(forKey: Self.pausedSessionsKey) ?? []
+        let saved = UserDefaults.standard.stringArray(forKey: Self.pausedSessionsKey) ?? []
+        let stored = Array(saved.prefix(Self.pausesKept))
         guard !stored.isEmpty else { return }
         let known = stored.filter { savedPins[$0] != nil || sessions[$0] != nil }
         known.forEach { queue.pause(session: $0) }
-        pausesToRestore = Set(stored.filter { !known.contains($0) }.prefix(SavedPin.limit))
+        pausesToRestore = Set(stored).subtracting(known)
+        pauseOrder = stored
         savePausedSessions()
         Log.write("claude voice: restored the pause of \(known.count) session(s)"
             + (pausesToRestore.isEmpty ? "" : ", \(pausesToRestore.count) restored when heard again"))
@@ -1137,8 +1156,13 @@ final class ClaudeVoice {
             let turn = ended ?? transcript.flatMap { agent?.lastTurn(transcript: $0) }
             guard let reply = Self.prepared(turn: turn, written: written, request: request, language: language)
             else { return }
-            // Read after the settle: a pause can come in between.
-            let held = await MainActor.run { [weak self] in self?.keepsRaw(session) ?? false }
+            // Read after the settle: a pause can come in between. A turn whose question is said apart is
+            // queued as a draft, so it gets no rewrite now.
+            let held = await MainActor.run { [weak self] in
+                guard let self else { return false }
+                return self.keepsRaw(session)
+                    || Self.apart(turn, held: self.queue.sessionHold(session) != nil).question != nil
+            }
             let spoken = held ? nil : await Self.spoken(reply, settings: settings, config: config, toned: toned,
                                                          opening: opening)
             await MainActor.run { [weak self] in
@@ -1149,6 +1173,15 @@ final class ClaudeVoice {
                 }
                 self.lastKind = nil
                 if self.sessions[session]?.language == nil { self.sessions[session]?.language = reply.language }
+                let (kept, question) = Self.apart(turn, held: self.queue.sessionHold(session) != nil)
+                if let question {
+                    self.enqueue(ClaudeSpeakable.clean(question, language: reply.language), session: session,
+                                 writtenFor: reply.language)
+                    guard let kept = Self.prepared(turn: kept, written: written, request: request, language: language)
+                    else { return }
+                    return self.enqueue(kept.plain, session: session, writtenFor: kept.language, reply: kept,
+                                        draft: true)
+                }
                 guard let spoken else {
                     return self.enqueue(reply.plain, session: session, writtenFor: reply.language, reply: reply,
                                         draft: true)
@@ -1159,6 +1192,16 @@ final class ClaudeVoice {
                              reply: reply)
             }
         }
+    }
+
+    /// A session hold keeps answers, not questions: the question a held answer ends with is said apart, now.
+    static func apart(
+        _ turn: ClaudeSpeakable.TurnEnd?, held: Bool
+    ) -> (turn: ClaudeSpeakable.TurnEnd?, question: String?) {
+        guard held, var turn, turn.recap != nil, let ask = turn.ask?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !ask.isEmpty else { return (turn, nil) }
+        turn.ask = nil
+        return (turn, ask)
     }
 
     /// A pause, a call or a session hold keeps an answer raw for the catch-up.

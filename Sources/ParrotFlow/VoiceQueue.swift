@@ -314,15 +314,16 @@ struct VoiceQueue {
     }
 
     /// The sessions it held catch up one at a time, as after a pause. Not while a pause or a call holds the
-    /// voice: their release starts the steps. The steps under way take them at the end.
-    mutating func endFocus() {
+    /// voice: their release starts the steps. The steps under way take them at the end. `raise`: false when
+    /// nobody asked, so no window moves.
+    mutating func endFocus(raise: Bool = true) {
         guard let focused = focus else { return }
         focus = nil
         guard catchUp else { return }
         let queue = self
         gather { $0 != focused && queue.sessionHold($0) == nil }
         if holds.isDisjoint(with: [.user, .call]), step == nil || step?.phase == .caughtUp, let first = stepsLeft.first {
-            step = Step(session: first, position: 1, front: .owed)
+            step = Step(session: first, position: 1, front: raise ? .owed : .none)
         }
         settle()
     }
@@ -345,7 +346,15 @@ struct VoiceQueue {
         }
         for index in waiting.indices where newly(waiting[index].session) { waiting[index].asked = false }
         if let session = playing?.session, newly(session) { playing?.asked = false }
+        endRunIfIdle()
         settle()
+    }
+
+    /// Nothing plays and nothing left can: the next answer starts a new run.
+    private mutating func endRunIfIdle() {
+        guard playing == nil, unheld.isEmpty else { return }
+        played = 0
+        resumed = false
     }
 
     /// Per session, two or more answers become one draft where the oldest was, and the
@@ -396,8 +405,8 @@ struct VoiceQueue {
             if kept + size > audioLimit { heard[index].audio = nil } else { kept += size }
         }
         playing = nil
-        played = unheld.isEmpty ? 0 : played + 1
-        if unheld.isEmpty { resumed = false }
+        played += 1
+        endRunIfIdle()
         settle()
     }
 
@@ -429,10 +438,7 @@ struct VoiceQueue {
             playing = nil
             dropped += 1
         }
-        if playing == nil, unheld.isEmpty {
-            played = 0
-            resumed = false
-        }
+        endRunIfIdle()
         settle()
         return dropped
     }

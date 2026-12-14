@@ -355,7 +355,8 @@ enum ClaudeHooksCommand {
         }
         /// `ago`: an add's age in seconds. `samples`: a finish made each sentence whole, this long.
         /// `answer`: an agent's answer, not a notification; `draft` too: kept raw. `catch_up` turns it on.
-        /// `raise`: a release by Resume. `raised`: the step's window came to the front.
+        /// `raise`: a release by Resume; `false` on `end_focus`, an end nobody asked for.
+        /// `raised`: the step's window came to the front.
         /// `pause_session`, `resume_session`, `focus`, `end_focus`: one session's controls; `at` as for a hold.
         struct QueueStep: Decodable {
             enum Operation: String, Decodable {
@@ -409,9 +410,22 @@ enum ClaudeHooksCommand {
             var want: String
         }
         var paneStep: [PaneStep] = []
-        /// Which session a focused pane's title names. `want`: a session, or "none".
-        struct SessionTitle: Decodable { var name: String; var shown: String?; var titles: [String: String]; var want: String }
+        /// Which session a focused pane's title names. `ended`: sessions whose agent stopped.
+        /// `want`: a session, or "none".
+        struct SessionTitle: Decodable {
+            var name: String; var shown: String?; var titles: [String: String]; var ended: [String]?; var want: String
+        }
         var sessionTitle: [SessionTitle] = []
+        /// The paused sessions saved, newest first, joined by ", ". `saved`: the list saved before.
+        struct SavedPauses: Decodable {
+            var name: String; var paused: [String]; var saved: [String]; var limit: Int?; var want: String
+        }
+        var savedPauses: [SavedPauses] = []
+        /// A desktop turn's recap and question. `held`: a session hold keeps it. `want`: "reply: … | question: …".
+        struct HeldQuestion: Decodable {
+            var name: String; var recap: String; var ask: String?; var held: Bool; var want: String
+        }
+        var heldQuestion: [HeldQuestion] = []
         /// A Claude Code `sessions/<pid>.json`. `want`: "<id> <pid> <transcript folder>", then "app <id>"
         /// when the Claude app shows it, or "none".
         struct SessionFile: Decodable { var name: String; var json: String; var want: String }
@@ -534,6 +548,7 @@ enum ClaudeHooksCommand {
             case answers = "answers_menu"
             case pauseUntil = "pause_until"
             case pauseRestored = "pause_restored"
+            case savedPauses = "saved_pauses", heldQuestion = "held_question"
             case pauseMenu = "pause_menu"
             case calls
             case codexTurns = "codex_turns"
@@ -591,6 +606,8 @@ enum ClaudeHooksCommand {
             answers = try c.decodeIfPresent([Answers].self, forKey: .answers) ?? []
             pauseUntil = try c.decodeIfPresent([Pause].self, forKey: .pauseUntil) ?? []
             pauseRestored = try c.decodeIfPresent([Pause].self, forKey: .pauseRestored) ?? []
+            savedPauses = try c.decodeIfPresent([SavedPauses].self, forKey: .savedPauses) ?? []
+            heldQuestion = try c.decodeIfPresent([HeldQuestion].self, forKey: .heldQuestion) ?? []
             pauseMenu = try c.decodeIfPresent([Pause].self, forKey: .pauseMenu) ?? []
             calls = try c.decodeIfPresent([Call].self, forKey: .calls) ?? []
             spokenLanguage = try c.decodeIfPresent([SpokenLanguage].self, forKey: .spokenLanguage) ?? []
@@ -870,7 +887,7 @@ enum ClaudeHooksCommand {
             case .pauseSession: queue.pause(session: step.session ?? "")
             case .resumeSession: queue.resume(session: step.session ?? "")
             case .focus: queue.focus(on: step.session ?? "")
-            case .endFocus: queue.endFocus()
+            case .endFocus: queue.endFocus(raise: step.raise != false)
             }
             if queue.playingIsHeld { queue.takeBack(stoppedAt: step.at) }
         }
@@ -965,7 +982,8 @@ enum ClaudeHooksCommand {
         for item in cases.sessionPillHit { check(item.name, got: pillHit(item), want: item.want) }
         for item in cases.paneStep { check(item.name, got: paneStep(item), want: item.want) }
         for item in cases.sessionTitle {
-            check(item.name, got: ClaudeVoice.titled(item.shown, titles: item.titles) ?? "none", want: item.want)
+            check(item.name, got: ClaudeVoice.titled(item.shown, titles: item.titles, ended: Set(item.ended ?? []))
+                ?? "none", want: item.want)
         }
         for item in cases.sessionFile { check(item.name, got: sessionFile(item), want: item.want) }
         for item in cases.claudeAppURL {
@@ -1029,6 +1047,19 @@ enum ClaudeHooksCommand {
         for item in cases.pillDock { check(item.name, got: dock(item), want: item.want) }
         for item in cases.pauseUntil { check(item.name, got: pause(item, .until), want: item.want) }
         for item in cases.pauseRestored { check(item.name, got: pause(item, .restored), want: item.want) }
+        for item in cases.savedPauses {
+            check(item.name, got: ClaudeVoice.savedPauses(Set(item.paused), saved: item.saved,
+                                                          limit: item.limit ?? ClaudeVoice.pausesKept)
+                .joined(separator: ", "), want: item.want)
+        }
+        for item in cases.heldQuestion {
+            let ended = ClaudeSpeakable.TurnEnd(answer: "", recap: item.recap, ask: item.ask)
+            let (turn, question) = ClaudeVoice.apart(ended, held: item.held)
+            let reply = ClaudeVoice.prepared(turn: turn, written: nil)
+            check(item.name, got: "reply: " + (reply?.plain ?? "none") + " | question: "
+                + (question.map { ClaudeSpeakable.clean($0, language: reply?.language ?? "en") } ?? "none"),
+                  want: item.want)
+        }
         for item in cases.pauseMenu { check(item.name, got: pause(item, .menu), want: item.want) }
         for item in cases.calls { check(item.name, got: calls(item), want: item.want) }
         for item in cases.spokenLanguage {
