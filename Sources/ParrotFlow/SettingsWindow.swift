@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// The settings window. Every control writes `config.yaml` through
@@ -100,6 +101,7 @@ final class SettingsModel: ObservableObject {
 final class SettingsWindowController {
     let model: SettingsModel
     private var window: NSWindow?
+    private var themeWatch: AnyCancellable?
 
     init(config: Config, openFile: @escaping () -> Void, openFolder: @escaping () -> Void,
          openRecordings: @escaping () -> Void, askForKeys: @escaping () -> Void) {
@@ -126,6 +128,13 @@ final class SettingsWindowController {
                 self?.model.capturing = false
             }
             self.window = window
+            themeWatch = model.$config.map(\.feedback.theme).removeDuplicates().sink { [weak window] theme in
+                switch theme {
+                case .system: window?.appearance = nil
+                case .light: window?.appearance = NSAppearance(named: .aqua)
+                case .dark: window?.appearance = NSAppearance(named: .darkAqua)
+                }
+            }
         }
         if window?.isVisible != true { model.opened() }
         NSApp.activate(ignoringOtherApps: true)
@@ -197,6 +206,7 @@ struct SettingsView: View {
         .background(Ink.window)
         .foregroundStyle(Ink.text)
         .font(.system(size: 14))
+        .environment(\.contextPrimaryColor, model.config.feedback.primaryColor)
     }
 }
 
@@ -276,51 +286,81 @@ private struct WarningBanner: View {
 
 // MARK: - Colors
 
-/// The design's palette, with a dark counterpart for each.
+/// The design's palette. Each color is picked when drawn, from the window's
+/// appearance and `feedback.primary_color`, so both follow the config.
 enum Ink {
-    static let window = dyn(0xF6F6F7, 0x1C1C1F)
-    static let surface = dyn(0xFFFFFF, 0x232327)
-    static let aside = dyn(0xFBFBFC, 0x202024)
-    static let panel = dyn(0xF6F6F7, 0x2A2A2F)
-    static let line = dyn(0xE3E3E6, 0x3A3A40)
-    static let text = dyn(0x16161A, 0xF2F2F4)
-    static let secondary = dyn(0x55555E, 0xB4B4BD)
-    static let tertiary = dyn(0x6B6B75, 0x8E8E99)
-    static let lineNumber = dyn(0x8A8A94, 0x6B6B75)
-    static let accent = dyn(0x5F46CA, 0x8B78E6)
-    static let accentText = dyn(0x4A35A8, 0xC3B8F7)
-    static let accentSoft = dyn(0xF1EEFB, 0x2E2753)
-    static let accentBorder = dyn(0xD9D2F5, 0x4A3F86)
-    static let well = dyn(0xF2F2F4, 0x2F2F34)
-    static let wellOn = dyn(0xFFFFFF, 0x4A4A52)
-    static let field = dyn(0xCFCFD4, 0x4A4A52)
-    static let off = dyn(0xCFCFD4, 0x55555E)
-    static let ok = dyn(0x0A7F5F, 0x4CC59E)
-    static let okText = dyn(0x0A6B50, 0x7FDCBC)
-    static let okSoft = dyn(0xEAF6F1, 0x1D3A31)
-    static let warnText = dyn(0x9A3412, 0xF5B48A)
-    static let warnSoft = dyn(0xFFF4ED, 0x3A2418)
-    static let danger = dyn(0xB42318, 0xF2877B)
-    static let dangerText = dyn(0x7A271A, 0xF5B0A6)
-    static let dangerSoft = dyn(0xFEF3F2, 0x3D1F1C)
-    static let dangerLine = dyn(0xF3C7B4, 0x6B3227)
-    static let bannerSoft = dyn(0xFDF6E7, 0x3A3018)
-    static let bannerLine = dyn(0xF0D9A8, 0x5C4A22)
-    static let bannerText = dyn(0x6B4A00, 0xF0D28F)
-    static let bannerIcon = dyn(0xA86B00, 0xE0A93A)
-    static let ink = dyn(0x16161A, 0xF2F2F4)
-    static let inkText = dyn(0xFFFFFF, 0x16161A)
+    static let window = InkStyle(0xF6F6F7, 0x1C1C1F)
+    static let surface = InkStyle(0xFFFFFF, 0x232327)
+    static let aside = InkStyle(0xFBFBFC, 0x202024)
+    static let panel = InkStyle(0xF6F6F7, 0x2A2A2F)
+    static let line = InkStyle(0xE3E3E6, 0x3A3A40)
+    static let text = InkStyle(0x16161A, 0xF2F2F4)
+    static let secondary = InkStyle(0x55555E, 0xB4B4BD)
+    static let tertiary = InkStyle(0x6B6B75, 0x8E8E99)
+    static let lineNumber = InkStyle(0x8A8A94, 0x6B6B75)
+    static let accent = InkStyle(0x5F46CA, 0x8B78E6, role: .accent)
+    static let accentText = InkStyle(0x4A35A8, 0xC3B8F7, role: .tinted)
+    static let accentSoft = InkStyle(0xF1EEFB, 0x2E2753, role: .tinted)
+    static let accentBorder = InkStyle(0xD9D2F5, 0x4A3F86, role: .tinted)
+    static let well = InkStyle(0xF2F2F4, 0x2F2F34)
+    static let wellOn = InkStyle(0xFFFFFF, 0x4A4A52)
+    static let field = InkStyle(0xCFCFD4, 0x4A4A52)
+    static let off = InkStyle(0xCFCFD4, 0x55555E)
+    static let ok = InkStyle(0x0A7F5F, 0x4CC59E)
+    static let okText = InkStyle(0x0A6B50, 0x7FDCBC)
+    static let okSoft = InkStyle(0xEAF6F1, 0x1D3A31)
+    static let warnText = InkStyle(0x9A3412, 0xF5B48A)
+    static let warnSoft = InkStyle(0xFFF4ED, 0x3A2418)
+    static let danger = InkStyle(0xB42318, 0xF2877B)
+    static let dangerText = InkStyle(0x7A271A, 0xF5B0A6)
+    static let dangerSoft = InkStyle(0xFEF3F2, 0x3D1F1C)
+    static let dangerLine = InkStyle(0xF3C7B4, 0x6B3227)
+    static let bannerSoft = InkStyle(0xFDF6E7, 0x3A3018)
+    static let bannerLine = InkStyle(0xF0D9A8, 0x5C4A22)
+    static let bannerText = InkStyle(0x6B4A00, 0xF0D28F)
+    static let bannerIcon = InkStyle(0xA86B00, 0xE0A93A)
+    static let ink = InkStyle(0x16161A, 0xF2F2F4)
+    static let inkText = InkStyle(0xFFFFFF, 0x16161A)
+    static let white = InkStyle(0xFFFFFF, 0xFFFFFF)
+}
 
-    private static func dyn(_ light: UInt32, _ dark: UInt32) -> Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            return rgb(isDark ? dark : light)
-        })
+struct InkStyle: ShapeStyle {
+    /// `accent` is the configured color itself; `tinted` is drawn for the
+    /// default purple and turned to the configured hue.
+    enum Role { case fixed, accent, tinted }
+
+    var light: UInt32
+    var dark: UInt32
+    var role = Role.fixed
+    var alpha = 1.0
+
+    init(_ light: UInt32, _ dark: UInt32, role: Role = .fixed, alpha: Double = 1) {
+        self.light = light
+        self.dark = dark
+        self.role = role
+        self.alpha = alpha
     }
 
-    private static func rgb(_ value: UInt32) -> NSColor {
-        NSColor(srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
-                blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    static let clear = InkStyle(0, 0, alpha: 0)
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        let isDark = environment.colorScheme == .dark
+        let hex = environment.contextPrimaryColor
+        let value = isDark ? dark : light
+        let color: NSColor
+        switch role {
+        case .fixed: color = NSColor(srgbRed: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+                                     blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+        case .accent: color = ContextIdentity.accent(hex, dark: isDark)
+        case .tinted: color = ContextIdentity.tinted(value, hex)
+        }
+        return Color(nsColor: color).opacity(alpha)
+    }
+
+    func opacity(_ value: Double) -> InkStyle {
+        var copy = self
+        copy.alpha *= value
+        return copy
     }
 }
 
@@ -538,16 +578,16 @@ struct PFButton: ButtonStyle {
                 .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
         }
 
-        private var foreground: Color {
+        private var foreground: InkStyle {
             switch kind {
             case .normal: return Ink.text
             case .soft, .outlineAccent: return Ink.accentText
             case .danger: return Ink.danger
-            case .dangerFill: return .white
+            case .dangerFill: return Ink.white
             }
         }
 
-        private var background: Color {
+        private var background: InkStyle {
             switch kind {
             case .normal, .danger, .outlineAccent: return Ink.surface
             case .soft: return Ink.accentSoft
@@ -555,7 +595,7 @@ struct PFButton: ButtonStyle {
             }
         }
 
-        private var border: Color {
+        private var border: InkStyle {
             switch kind {
             case .normal: return Ink.field
             case .soft, .outlineAccent: return Ink.accentBorder
