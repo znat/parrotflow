@@ -534,8 +534,16 @@ private struct ShortcutCapture: NSViewRepresentable {
             return true
         }
 
+        private var windowWatch: [NSObjectProtocol] = []
+
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             if newWindow == nil { stop() }
+            windowWatch.forEach(NotificationCenter.default.removeObserver)
+            windowWatch = newWindow == nil ? [] : [NSWindow.didResignKeyNotification, NSWindow.didMiniaturizeNotification].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: newWindow, queue: .main) { [weak self] _ in
+                    self?.stop()
+                }
+            }
             super.viewWillMove(toWindow: newWindow)
         }
 

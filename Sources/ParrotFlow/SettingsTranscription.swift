@@ -5,12 +5,15 @@ import SwiftUI
 private struct StepInfo {
     let id: String
     let transform: Config.Transform?
+    /// `prompt:` written in the step itself rather than as a transform.
+    var inline = false
 
     init(_ text: String, in config: Config) {
-        let raw = text.hasPrefix("transform:") ? String(text.dropFirst("transform:".count)) : text
-        let name = raw.trimmingCharacters(in: CharacterSet(charactersIn: " \"'"))
+        let target = ConfigEdit.stepTarget(text)
+        inline = target.kind == "prompt"
+        let name = inline ? "prompt" : target.name
         id = name
-        transform = config.transforms.first { $0.name == name }
+        transform = target.kind == "transform" || target.kind.isEmpty ? config.transforms.first { $0.name == name } : nil
     }
 
     init(transform: Config.Transform) {
@@ -19,6 +22,7 @@ private struct StepInfo {
     }
 
     var kind: String {
+        if inline { return "Prompt" }
         guard let transform else { return id == "input" ? "Reads the field" : "Built-in" }
         switch transform.body {
         case .prompt: return "Prompt"
@@ -112,7 +116,10 @@ struct TranscriptionPage: View {
                     .font(.system(size: 13)).foregroundStyle(Ink.secondary)
             }
             if steps.isEmpty {
-                Text("No `transcription.pipeline` in config.yaml: the built-in steps run.").font(.system(size: 13)).foregroundStyle(Ink.tertiary)
+                Text(ConfigEdit.has(["transcription", "pipeline"], in: model.text)
+                     ? "The pipeline is empty: only vocabulary matching and the passes turned on elsewhere run."
+                     : "No `transcription.pipeline` in config.yaml: the built-in steps run.")
+                    .font(.system(size: 13)).foregroundStyle(Ink.tertiary)
             }
             VStack(spacing: 4) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in stepRow(index, step) }
@@ -399,6 +406,7 @@ struct TransformAside: View {
 private struct BlockEditor: View {
     let value: String
     let commit: (String) -> Void
+    @EnvironmentObject private var settings: SettingsModel
     @State private var text = ""
     @FocusState private var focused: Bool
 
@@ -413,6 +421,7 @@ private struct BlockEditor: View {
             .focused($focused)
             .onAppear { text = value }
             .onChange(of: value) { _, now in if !focused { text = now } }
+            .onChange(of: settings.revision) { _, _ in text = value }
             .onChange(of: focused) { _, now in
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !now, trimmed != value.trimmingCharacters(in: .whitespacesAndNewlines) { commit(trimmed) }

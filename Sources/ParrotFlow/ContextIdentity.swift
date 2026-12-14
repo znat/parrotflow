@@ -85,13 +85,18 @@ enum ContextIdentity {
     /// appearance's readable pole.
     static func accent(_ hex: String, dark: Bool) -> NSColor {
         let base = nsColor(hex).usingColorSpace(.sRGB) ?? nsColor(defaultPrimary)
-        let ground = surface(hex, dark: dark)
-        if contrast(base, ground) >= 3 { return base }
+        return readable(base, on: surface(hex, dark: dark), ratio: 3, dark: dark)
+    }
+
+    /// `color` unchanged when it already has `ratio` against `ground`, else moved
+    /// toward the appearance's readable pole until it does.
+    static func readable(_ color: NSColor, on ground: NSColor, ratio: CGFloat, dark: Bool) -> NSColor {
+        if contrast(color, ground) >= ratio { return color }
         let pole = dark ? NSColor.white : NSColor.black
         for step in 1 ... 20 {
             let amount = CGFloat(step) / 20
-            if let candidate = base.blended(withFraction: amount, of: pole),
-               contrast(candidate, ground) >= 3 {
+            if let candidate = color.blended(withFraction: amount, of: pole),
+               contrast(candidate, ground) >= ratio {
                 return candidate
             }
         }
@@ -128,7 +133,12 @@ struct ContextTheme {
 
     var dark: Bool { scheme == .dark }
     var foreground: Color { Color(nsColor: ContextIdentity.tinted(dark ? 0xEEEDFA : 0x2D2848, primaryHex)) }
-    var muted: Color { Color(nsColor: ContextIdentity.tinted(dark ? 0xB3AEC9 : 0x6B6481, primaryHex)) }
+    /// 12-point text, so held at 4.5:1 against the tinted surface whatever the accent.
+    var muted: Color {
+        Color(nsColor: ContextIdentity.readable(ContextIdentity.tinted(dark ? 0xB3AEC9 : 0x6B6481, primaryHex),
+                                                on: ContextIdentity.surface(primaryHex, dark: dark),
+                                                ratio: 4.5, dark: dark))
+    }
     var surface: Color { Color(nsColor: ContextIdentity.surface(primaryHex, dark: dark)) }
     var accent: Color { Color(nsColor: ContextIdentity.accent(primaryHex, dark: dark)) }
     /// Revision 09: a light graphic offset on charcoal, the original black

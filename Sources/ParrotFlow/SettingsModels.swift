@@ -10,12 +10,23 @@ struct ModelsPage: View {
 
     private var names: [String] {
         models.keys.sorted { a, b in
-            let da = models[a]?.isDefault == true, db = models[b]?.isDefault == true
+            let da = isDefault(a), db = isDefault(b)
             return da != db ? da : a < b
         }
     }
 
-    private var defaultName: String { names.first { models[$0]?.isDefault == true } ?? names.first ?? "the default" }
+    private var defaultName: String { models.isEmpty ? "the default" : model.config.defaultModelName }
+
+    /// A lone model is the default without the flag, as `Config.defaultModelName` reads it.
+    private func isDefault(_ name: String) -> Bool {
+        models[name]?.isDefault == true || models.count == 1
+    }
+
+    /// Before a second model exists, the lone one gets its flag written down.
+    private var claimDefault: [ConfigEdit.Change] {
+        guard models.count == 1, let only = models.first, !only.value.isDefault else { return [] }
+        return [.set(["models", only.key, "default"], "true")]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -51,7 +62,7 @@ struct ModelsPage: View {
                 HStack(spacing: 8) {
                     Text(name).font(.system(size: 14, weight: .semibold, design: .monospaced))
                     Spacer(minLength: 0)
-                    if spec.isDefault {
+                    if isDefault(name) {
                         Text("Default").font(.system(size: 11.5)).foregroundStyle(.white)
                             .padding(.horizontal, 7).padding(.vertical, 2)
                             .background(RoundedRectangle(cornerRadius: 5).fill(Ink.accent))
@@ -103,19 +114,19 @@ struct ModelsPage: View {
                 Spacer()
                 Button("Duplicate") { duplicate(name) }.buttonStyle(PFButton(kind: .normal))
                 Tip(text: "The default runs whatever names no model: commands, prompts and the voice. One model carries it. Written to `models.NAME.default`.")
-                Button(spec.isDefault ? "Default model" : "Make default") { makeDefault(name) }
+                Button(isDefault(name) ? "Default model" : "Make default") { makeDefault(name) }
                     .buttonStyle(PFButton(kind: .soft))
-                    .disabled(spec.isDefault)
+                    .disabled(isDefault(name))
                 Button("Delete") { confirming = true }
                     .buttonStyle(PFButton(kind: .danger))
-                    .disabled(spec.isDefault)
-                    .help(spec.isDefault ? "Make another model the default first." : "Delete this model.")
+                    .disabled(isDefault(name))
+                    .help(isDefault(name) ? "Make another model the default first." : "Delete this model.")
             }
-            if spec.isDefault {
+            if isDefault(name) {
                 Text("The default can’t be deleted. Make another model the default first.")
                     .font(.system(size: 12.5)).foregroundStyle(Ink.tertiary).padding(.top, -4)
             }
-            if confirming && !spec.isDefault { deleteConfirm(name, spec) }
+            if confirming && !isDefault(name) { deleteConfirm(name, spec) }
 
             HStack(alignment: .top, spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -284,14 +295,14 @@ struct ModelsPage: View {
         var lines = ["api: \(api.rawValue)", "model: \"\""]
         if api.isLocal { lines.append("keep_loaded: true") }
         if models.isEmpty { lines.append("default: true") }
-        model.write([.add(["models", name], lines: lines)])
+        model.write(claimDefault + [.add(["models", name], lines: lines)])
         selected = name
     }
 
     private func duplicate(_ name: String) {
         let copy = unique(name + "-copy")
         if let failure = copyKey(name, to: copy) { model.writeError = failure; return }
-        model.write([.copy(["models", name], as: copy), .remove(["models", copy, "default"])])
+        model.write(claimDefault + [.copy(["models", name], as: copy), .remove(["models", copy, "default"])])
         selected = copy
     }
 
@@ -300,6 +311,7 @@ struct ModelsPage: View {
         if model.config.commands.router == name { changes.append(.remove(["commands", "router"])) }
         if model.config.commands.catchAll?.use == name { changes.append(.remove(["commands", "catch_all"])) }
         if model.config.commands.spelling == name { changes.append(.remove(["commands", "spelling"])) }
+        if model.config.voice.model == name { changes.append(.remove(["voice", "model"])) }
         model.write(changes)
         confirming = false
     }
@@ -318,6 +330,7 @@ struct ModelsPage: View {
         var changes: [ConfigEdit.Change] = [.rename(["models", old], to: new)]
         if commands.router == old { changes.append(.set(["commands", "router"], value)) }
         if commands.spelling == old { changes.append(.set(["commands", "spelling"], value)) }
+        if model.config.voice.model == old { changes.append(.set(["voice", "model"], value)) }
         if let ref = commands.catchAll, ref.use == old {
             changes.append(ref.isPlain ? .set(["commands", "catch_all"], value) : .use(["commands", "catch_all"], value: value))
         }

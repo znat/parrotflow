@@ -43,6 +43,29 @@ enum ConfigEdit {
         let lines: Range<Int>
     }
 
+    /// What a pipeline step names, its comment dropped: `transform: x` gives
+    /// ("transform", "x"), `{stage: vocabulary, …}` ("stage", "vocabulary"), a bare `input` ("", "input").
+    static func stepTarget(_ text: String) -> (kind: String, name: String) {
+        let body = String(text.dropLast(Doc.trailingComment(text).count)).trimmingCharacters(in: .whitespaces)
+        let unquote = { (value: Substring) in value.trimmingCharacters(in: CharacterSet(charactersIn: " \"'")) }
+        if body.hasPrefix("{") {
+            for kind in ["transform", "stage", "prompt"] {
+                if let match = body.range(of: #"(?<=[{,]\s{0,8})"# + kind + #":\s*[^,}]*"#, options: .regularExpression) {
+                    return (kind, unquote(body[match].dropFirst(kind.count + 1)))
+                }
+            }
+            return ("", body)
+        }
+        guard let colon = body.range(of: ": ") ?? (body.hasSuffix(":") ? body.range(of: ":", options: .backwards) : nil)
+        else { return ("", unquote(Substring(body))) }
+        return (String(body[..<colon.lowerBound]), unquote(body[colon.upperBound...]))
+    }
+
+    /// Whether the key at `path` is in the file, commented-out lines not counted.
+    static func has(_ path: [String], in yaml: String) -> Bool {
+        Doc(yaml).find(path) != nil
+    }
+
     static func steps(in yaml: String) -> [Step] {
         Doc(yaml).steps().map { $0.step }
     }
@@ -118,6 +141,7 @@ enum ConfigEdit {
 
         mutating func set(_ path: [String], _ value: String) {
             guard let key = path.last else { return }
+            if path.count > 1, let parent = find(Array(path.dropLast())) { blockify(parent) }
             if let at = find(path) {
                 let indent = Self.indent(lines[at])
                 let comment = Self.trailingComment(lines[at])
@@ -189,19 +213,35 @@ enum ConfigEdit {
                 let trimmed = line.trimmingCharacters(in: .whitespaces)
                 let own = Self.indent(line) == indent
                 if own, Self.isContent(line), trimmed.hasPrefix("- ") {
-                    var j = i + 1
-                    while j < range.upperBound, Self.isContent(lines[j]), Self.indent(lines[j]) > indent { j += 1 }
-                    spans.append(span(i..<j, lead: lead ?? i, indent: indent, on: true))
+                    // Comments and blank lines inside the item belong to it; those after its
+                    // last option lead the next one.
+                    var end = i + 1
+                    var j = end
+                    while j < range.upperBound {
+                        if Self.isContent(lines[j]) {
+                            guard Self.indent(lines[j]) > indent else { break }
+                            end = j + 1
+                        }
+                        j += 1
+                    }
+                    spans.append(span(i..<end, lead: lead ?? i, indent: indent, on: true))
                     lead = nil
-                    i = j
+                    i = end
                 } else if own, trimmed.hasPrefix("# - ") {
-                    var j = i + 1
-                    while j < range.upperBound, Self.indent(lines[j]) == indent,
-                          lines[j].trimmingCharacters(in: .whitespaces)
-                            .range(of: #"^#  +[^\s-]"#, options: .regularExpression) != nil { j += 1 }
-                    spans.append(span(i..<j, lead: lead ?? i, indent: indent, on: false))
+                    var end = i + 1
+                    var j = end
+                    while j < range.upperBound, Self.indent(lines[j]) == indent {
+                        let rest = lines[j].trimmingCharacters(in: .whitespaces)
+                        if rest.range(of: #"^#  +[^\s-]"#, options: .regularExpression) != nil {
+                            end = j + 1
+                        } else if rest != "#", !rest.hasPrefix("# #") {
+                            break
+                        }
+                        j += 1
+                    }
+                    spans.append(span(i..<end, lead: lead ?? i, indent: indent, on: false))
                     lead = nil
-                    i = j
+                    i = end
                 } else {
                     let prose = trimmed.isEmpty || (trimmed.hasPrefix("#") && Self.indent(line) >= indent)
                     lead = prose ? (lead ?? i) : nil
@@ -218,14 +258,15 @@ enum ConfigEdit {
                 return text
             }
             let first = body.first.map { String($0.dropFirst(2)) } ?? ""
-            let condition = body.dropFirst().map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
+            let condition = body.dropFirst().map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty && !$0.hasPrefix("#") }.joined(separator: " ")
             return Span(step: Step(text: first, condition: condition, on: on, lines: item), full: lead..<item.upperBound)
         }
 
         mutating func moveStep(_ index: Int, by offset: Int) {
             let spans = steps()
             let other = index + offset
-            guard spans.indices.contains(index), spans.indices.contains(other) else { return }
+            guard offset != 0, spans.indices.contains(index), spans.indices.contains(other) else { return }
             let (a, b) = index < other ? (spans[index], spans[other]) : (spans[other], spans[index])
             let between = Array(lines[a.full.upperBound..<b.full.lowerBound])
             let swapped = Array(lines[b.full]) + between + Array(lines[a.full])
@@ -241,9 +282,9 @@ enum ConfigEdit {
             for i in spans[index].step.lines {
                 let rest = lines[i].dropFirst(indent)
                 if on {
-                    lines[i] = pad + (rest.hasPrefix("# ") ? String(rest.dropFirst(2)) : String(rest))
+                    lines[i] = rest == "#" ? "" : pad + (rest.hasPrefix("# ") ? String(rest.dropFirst(2)) : String(rest))
                 } else {
-                    lines[i] = pad + "# " + rest
+                    lines[i] = pad + (lines[i].trimmingCharacters(in: .whitespaces).isEmpty ? "#" : "# " + rest)
                 }
             }
         }
@@ -395,8 +436,15 @@ enum ConfigEdit {
         /// The line of `path`, made if missing. -1 stands for the file itself.
         mutating func ensure(_ path: [String]) -> Int {
             guard let key = path.last else { return -1 }
-            if let at = find(path) { return at }
+            if let at = find(path) {
+                blockify(at)
+                return at
+            }
             let parent = ensure(Array(path.dropLast()))
+            if let at = find(path) {
+                blockify(at)
+                return at
+            }
             if parent == -1 {
                 while lines.last?.isEmpty == true { lines.removeLast() }
                 lines.append(contentsOf: ["", "\(key):", ""])
@@ -406,6 +454,43 @@ enum ConfigEdit {
             let at = insertionPoint(in: parent)
             lines.insert("\(pad)\(key):", at: at)
             return at
+        }
+
+        /// `key: {a: 1, b: [x, y]}` on one line becomes a block, so children can go under it.
+        /// A flow mapping over several lines is left alone.
+        mutating func blockify(_ at: Int) {
+            let line = lines[at]
+            let comment = Self.trailingComment(line)
+            let body = String(line.dropLast(comment.count))
+            guard let colon = body.firstIndex(of: ":") else { return }
+            let value = body[body.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            guard value.hasPrefix("{"), value.hasSuffix("}") else { return }
+            var items: [String] = []
+            var depth = 0
+            var quote: Character?
+            var current = ""
+            for char in value.dropFirst().dropLast() {
+                if let open = quote {
+                    if char == open { quote = nil }
+                } else if char == "\"" || char == "'" {
+                    quote = char
+                } else if char == "[" || char == "{" {
+                    depth += 1
+                } else if char == "]" || char == "}" {
+                    depth -= 1
+                } else if char == ",", depth == 0 {
+                    items.append(current)
+                    current = ""
+                    continue
+                }
+                current.append(char)
+            }
+            items.append(current)
+            let pairs = items.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            guard pairs.allSatisfy({ $0.contains(": ") || $0.hasSuffix(":") }) else { return }
+            let pad = String(repeating: " ", count: Self.indent(line) + 2)
+            lines[at] = String(body[...colon]) + comment
+            lines.insert(contentsOf: pairs.map { pad + $0 }, at: at + 1)
         }
 
         /// The lines under `parent`, up to its last content line.

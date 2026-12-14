@@ -16,6 +16,8 @@ final class SettingsModel: ObservableObject {
     @Published var writeError: String?
     /// The shortcut field is listening, so the hotkey must not start a dictation.
     @Published var capturing = false
+    /// Bumped by Revert, so a field drops a draft it has not written yet.
+    @Published private(set) var revision = 0
     private var baseline = ""
     /// False when the file could not be read at open: Revert would write an empty file.
     @Published private(set) var canRevert = false
@@ -56,12 +58,18 @@ final class SettingsModel: ObservableObject {
         refreshText()
     }
 
+    /// The file changed but did not load: show its lines, keep the last good config.
+    func reread() {
+        refreshText()
+    }
+
     func set(_ path: String, _ value: String) {
         write([.set(path.split(separator: ".").map(String.init), value)])
     }
 
     func revert() {
         guard canRevert else { return }
+        revision += 1
         do {
             try baseline.write(to: ConfigStore.fileURL, atomically: true, encoding: .utf8)
             writeError = nil
@@ -626,6 +634,7 @@ struct InputField: View {
     var mono = false
     var invalid = false
     let commit: (String) -> Void
+    @EnvironmentObject private var settings: SettingsModel
     @State private var text = ""
     @FocusState private var focused: Bool
 
@@ -643,6 +652,7 @@ struct InputField: View {
             .onChange(of: focused) { _, now in if !now { send() } }
             .onAppear { text = value }
             .onChange(of: value) { _, now in if !focused { text = now } }
+            .onChange(of: settings.revision) { _, _ in text = value }
     }
 
     private func send() {

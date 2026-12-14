@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import AVFoundation
 import Carbon.HIToolbox
 
@@ -7,6 +8,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var config = Config()
     private var configWatcher: FileWatcher?
     private var settingsWindow: SettingsWindowController?
+    private var settingsCapture: AnyCancellable?
+    /// Kept so a settings window opened after a failed reload still shows why.
+    private var configLoadError: String?
     private var vocabularyWatcher: FileWatcher?
     private var transformWatchers: [FileWatcher] = []
 
@@ -753,7 +757,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             config = try ConfigStore.load()
         } catch {
+            configLoadError = error.localizedDescription
             settingsWindow?.model.loadError = error.localizedDescription
+            settingsWindow?.model.reread()
             if announceErrors {
                 Log.write("config: could not reload — \(error.localizedDescription)")
                 armConfigReloadNotice()
@@ -762,6 +768,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         configReloadNotice?.cancel()
         configReloadNotice = nil
+        configLoadError = nil
         applyConfig()
         settingsWindow?.model.update(config)
         // A reload that adds `parse: true`. At launch `warmModels` does it, after speech.
@@ -7514,6 +7521,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                       openFolder: { [weak self] in self?.openConfigFolder() },
                                                       openRecordings: { [weak self] in self?.openRecordingsFolder() },
                                                       askForKeys: { [weak self] in self?.addMissingKeys() })
+            settingsWindow?.model.loadError = configLoadError
+            // Unregistered while the shortcut field listens: the field gets the keys, and a
+            // pending tap of the old key cannot summon the offer once it is put back.
+            settingsCapture = settingsWindow?.model.$capturing.removeDuplicates().dropFirst()
+                .sink { [weak self] capturing in
+                    guard let self else { return }
+                    if capturing {
+                        hotKeys.unregister()
+                    } else {
+                        _ = try? hotKeys.register(key: config.hotkey.key, modifiers: config.hotkey.modifiers,
+                                                  pressDelay: config.hotkey.pressDelaySeconds)
+                    }
+                }
         }
         settingsWindow?.show()
     }
