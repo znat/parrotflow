@@ -1771,7 +1771,8 @@ ParrotFlow --trace-spans    # spans survive being closed from many tasks at once
 Both are in `make test`, as `check-trace-edits`. The first is the one that
 matters: a stage stores what it changed rather than both versions of the
 sentence, so the corpus is only worth anything if applying the edits in order
-to `asr.text` gives `final`. It is checked on written cases and several
+to the text the pipeline was handed (`cohere.fused`, or `asr.text` without
+`cohere`) gives `final`. It is checked on written cases and several
 thousand fuzzed pairs, because the pairs that break a diff are never the ones
 anybody thinks to write down.
 

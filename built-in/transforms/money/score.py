@@ -181,8 +181,8 @@ def corpus(modules: dict[str, Language]) -> None:
         if not line.strip():
             continue
         record: dict[str, Any] = json.loads(line)
-        if (record.get("asr") or {}).get("text"):
-            text = (record.get("cohere") or {}).get("fused") or record["asr"]["text"]
+        text = (record.get("cohere") or {}).get("fused") or (record.get("asr") or {}).get("text")
+        if text:
             seen[record["wav"]] = (text, record.get("lang"))
 
     changed = 0
