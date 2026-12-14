@@ -51,7 +51,8 @@ enum TranscriptFusion {
         guard !cohereText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let segments = segments.isEmpty ? [(start: 0.0, end: Double.infinity)] : segments
         guard !cohere.isEmpty, parakeet.count * cohere.count <= cells else { return Fused(text: cohereText, taken: 0) }
-        let cohere = withSigns(cohere, from: cohereText)
+        // Words that do not cover the text would rebuild it short.
+        guard let cohere = withSigns(cohere, from: cohereText) else { return Fused(text: cohereText, taken: 0) }
         var out: [Word] = []
         var taken = 0
         for op in opcodes(parakeet.map { key($0.text) }, cohere.map { key($0.text) }) {
@@ -87,9 +88,9 @@ enum TranscriptFusion {
 
     /// French text spaces "?", "!" and "%" off the word, and Cohere's word list
     /// leaves those signs out: 15 of 344 dictations. Each goes back on the word
-    /// before it. Case and punctuation on a word may differ. If the text and
-    /// the words disagree on anything else, the words stay as they are.
-    static func withSigns(_ words: [Word], from text: String) -> [Word] {
+    /// before it. Case and punctuation on a word may differ. Nil when the text
+    /// and the words disagree on anything else.
+    static func withSigns(_ words: [Word], from text: String) -> [Word]? {
         var out = words
         var next = 0
         for token in text.split(whereSeparator: \.isWhitespace).map(String.init) {
@@ -100,10 +101,10 @@ enum TranscriptFusion {
                 if word.text.hasSuffix(token) { continue }
                 out[next - 1] = Word(text: word.text + " " + token, start: word.start, end: word.end, confidence: word.confidence)
             } else {
-                return words
+                return nil
             }
         }
-        return next == out.count ? out : words
+        return next == out.count ? out : nil
     }
 
     static func key(_ word: String) -> String {

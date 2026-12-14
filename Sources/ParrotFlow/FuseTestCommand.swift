@@ -33,8 +33,8 @@ enum FuseTestCommand {
             if let d = try? c.decode(Double.self) { self = .number(d) } else { self = .text(try c.decode(String.self)) }
         }
 
-        var text: String { if case .text(let s) = self { return s }; return "" }
-        var number: Double { if case .number(let d) = self { return d }; return 0 }
+        var text: String? { if case .text(let s) = self { return s }; return nil }
+        var number: Double? { if case .number(let d) = self { return d }; return nil }
     }
 
     static func run(casesPath: String?) -> Int32 {
@@ -46,12 +46,16 @@ enum FuseTestCommand {
             print("✗ \(path): \(error.localizedDescription)")
             return 2
         }
-        let short = cases.firstIndex {
-            $0.parakeet.contains { $0.count < 4 } || $0.cohere.contains { $0.count < 3 } || $0.segments.contains { $0.count < 2 }
+        func valid(_ row: [Value], numbers: Int) -> Bool {
+            row.count == 1 + numbers && row[0].text != nil && row.dropFirst().allSatisfy { $0.number != nil }
         }
-        if let short {
-            print("✗ \(path): case \(short) has a short row. Rows are [word, start, end, confidence],"
-                + " [word, start, end] and [start, end].")
+        let malformed = cases.firstIndex {
+            !$0.parakeet.allSatisfy { valid($0, numbers: 3) } || !$0.cohere.allSatisfy { valid($0, numbers: 2) }
+                || $0.segments.contains { $0.count != 2 }
+        }
+        if let malformed {
+            print("✗ \(path): case \(malformed) has a malformed row. Rows are [word, start, end, confidence],"
+                + " [word, start, end] and [start, end], words as strings and the rest as numbers.")
             return 2
         }
         var failed = 0
@@ -59,9 +63,9 @@ enum FuseTestCommand {
         for (index, c) in cases.enumerated() {
             let got = TranscriptFusion.fuse(
                 parakeet: c.parakeet.map {
-                    .init(text: $0[0].text, start: $0[1].number, end: $0[2].number, confidence: Float($0[3].number))
+                    .init(text: $0[0].text ?? "", start: $0[1].number ?? 0, end: $0[2].number ?? 0, confidence: Float($0[3].number ?? 0))
                 },
-                cohere: c.cohere.map { .init(text: $0[0].text, start: $0[1].number, end: $0[2].number, confidence: nil) },
+                cohere: c.cohere.map { .init(text: $0[0].text ?? "", start: $0[1].number ?? 0, end: $0[2].number ?? 0, confidence: nil) },
                 cohereText: c.cohereText,
                 segments: c.segments.map { (start: $0[0], end: $0[1]) }
             )

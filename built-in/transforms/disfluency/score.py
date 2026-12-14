@@ -225,7 +225,7 @@ def corpus() -> None:
             continue
         record: TraceLine = json.loads(line)
         if (record.get("asr") or {}).get("text"):
-            by_wav[record["wav"]] = record["asr"]["text"]
+            by_wav[record["wav"]] = (record.get("cohere") or {}).get("fused") or record["asr"]["text"]
 
     changed = 0
     for wav, text in sorted(by_wav.items()):

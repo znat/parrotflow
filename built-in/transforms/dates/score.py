@@ -152,7 +152,7 @@ def corpus(modules: dict[str, ModuleType]) -> None:
             continue
         record: dict[str, Any] = json.loads(line)
         if (record.get("asr") or {}).get("text"):
-            seen[record["wav"]] = record["asr"]["text"]
+            seen[record["wav"]] = (record.get("cohere") or {}).get("fused") or record["asr"]["text"]
 
     changed = 0
     for wav, text in sorted(seen.items()):

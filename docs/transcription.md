@@ -1004,5 +1004,6 @@ the first pass. With one entry in `transcription.languages` that language is
 passed to Cohere. Otherwise it detects the language itself.
 
 The trace records Cohere's text, the text kept, and `taken`, the number of
-Parakeet words put back. Clips too long to fit one decoder window with the
-padding on are left to Parakeet.
+Parakeet words put back. Cohere reads long clips too, in windows. Past about
+2,000 words a side, or when Cohere's word times do not cover its text, nothing
+is put back and Cohere's text is kept as it is.
