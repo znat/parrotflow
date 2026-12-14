@@ -48,6 +48,11 @@ if arguments.contains("--envelope-schema") {
     exit(EnvelopeSchemaCommand.run())
 }
 
+// Above the config: it edits the file it is given and prints the result.
+if let index = arguments.firstIndex(of: "--config-edit-test") {
+    exit(ConfigEditTestCommand.run(Array(arguments[(index + 1)...])))
+}
+
 // The first line of every run, app or command, and above the config for the
 // same reason: loading the config already logs — a transform it refused, a
 // vocabulary.yaml it wrote — and those lines need the stamp above them to say

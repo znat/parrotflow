@@ -59,6 +59,21 @@ enum Keychain {
 
     static func has(_ account: String) -> Bool { read(account) != nil }
 
+    /// Like `read`, but a key that is there and cannot be read throws instead of reading as none.
+    static func readOrThrow(_ account: String) throws -> String? {
+        var q = query(account)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(q as CFDictionary, &item)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = item as? Data, let text = String(data: data, encoding: .utf8) else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+        let key = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return key.isEmpty ? nil : key
+    }
+
     /// Write the key for a model, replacing whatever was there.
     ///
     /// `AfterFirstUnlockThisDeviceOnly`: never synced to iCloud, and readable

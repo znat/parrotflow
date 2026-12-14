@@ -32,6 +32,30 @@ enum ContextIdentity {
         srgbRed: 0x28 / 255, green: 0x26 / 255, blue: 0x36 / 255, alpha: 1
     )
 
+    /// A neutral drawn for the default purple, turned to the accent's hue.
+    /// The default gives the neutral back unchanged; a greyer accent gives a
+    /// greyer neutral.
+    static func tinted(_ neutral: NSColor, _ hex: String) -> NSColor {
+        guard let base = nsColor(defaultPrimary).usingColorSpace(.sRGB),
+              let chosen = nsColor(hex).usingColorSpace(.sRGB),
+              let color = neutral.usingColorSpace(.sRGB)
+        else { return neutral }
+        var hue = color.hueComponent + chosen.hueComponent - base.hueComponent
+        hue -= hue.rounded(.down)
+        let saturation = color.saturationComponent * min(1, chosen.saturationComponent / base.saturationComponent)
+        return NSColor(hue: hue, saturation: saturation, brightness: color.brightnessComponent, alpha: 1)
+            .usingColorSpace(.sRGB) ?? neutral
+    }
+
+    static func tinted(_ rgb: UInt32, _ hex: String) -> NSColor {
+        tinted(NSColor(srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255,
+                       blue: CGFloat(rgb & 0xFF) / 255, alpha: 1), hex)
+    }
+
+    static func surface(_ hex: String, dark: Bool) -> NSColor {
+        tinted(dark ? darkSurface : lightSurface, hex)
+    }
+
     /// `#RRGGBB`, normalised for display and comparison.
     static func normalised(_ value: String) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -61,13 +85,18 @@ enum ContextIdentity {
     /// appearance's readable pole.
     static func accent(_ hex: String, dark: Bool) -> NSColor {
         let base = nsColor(hex).usingColorSpace(.sRGB) ?? nsColor(defaultPrimary)
-        let surface = dark ? darkSurface : lightSurface
-        if contrast(base, surface) >= 3 { return base }
+        return readable(base, on: surface(hex, dark: dark), ratio: 3, dark: dark)
+    }
+
+    /// `color` unchanged when it already has `ratio` against `ground`, else moved
+    /// toward the appearance's readable pole until it does.
+    static func readable(_ color: NSColor, on ground: NSColor, ratio: CGFloat, dark: Bool) -> NSColor {
+        if contrast(color, ground) >= ratio { return color }
         let pole = dark ? NSColor.white : NSColor.black
         for step in 1 ... 20 {
             let amount = CGFloat(step) / 20
-            if let candidate = base.blended(withFraction: amount, of: pole),
-               contrast(candidate, surface) >= 3 {
+            if let candidate = color.blended(withFraction: amount, of: pole),
+               contrast(candidate, ground) >= ratio {
                 return candidate
             }
         }
@@ -103,14 +132,19 @@ struct ContextTheme {
     let primaryHex: String
 
     var dark: Bool { scheme == .dark }
-    var foreground: Color { dark ? Color(hex: 0xEEEDFA) : Color(hex: 0x2D2848) }
-    var muted: Color { dark ? Color(hex: 0xB3AEC9) : Color(hex: 0x6B6481) }
-    var surface: Color { Color(nsColor: dark ? ContextIdentity.darkSurface : ContextIdentity.lightSurface) }
+    var foreground: Color { Color(nsColor: ContextIdentity.tinted(dark ? 0xEEEDFA : 0x2D2848, primaryHex)) }
+    /// 12-point text, so held at 4.5:1 against the tinted surface whatever the accent.
+    var muted: Color {
+        Color(nsColor: ContextIdentity.readable(ContextIdentity.tinted(dark ? 0xB3AEC9 : 0x6B6481, primaryHex),
+                                                on: ContextIdentity.surface(primaryHex, dark: dark),
+                                                ratio: 4.5, dark: dark))
+    }
+    var surface: Color { Color(nsColor: ContextIdentity.surface(primaryHex, dark: dark)) }
     var accent: Color { Color(nsColor: ContextIdentity.accent(primaryHex, dark: dark)) }
     /// Revision 09: a light graphic offset on charcoal, the original black
     /// offset on platinum. Both are opaque shapes with no blur.
     var hardShadow: Color {
-        dark ? Color(red: 0.56, green: 0.54, blue: 0.65) : .black.opacity(0.8)
+        dark ? Color(nsColor: ContextIdentity.tinted(0x8F8AA6, primaryHex)) : .black.opacity(0.8)
     }
     var edge: Color { foreground.opacity(0.65) }
     var controlFill: Color { foreground.opacity(dark ? 0.045 : 0.025) }

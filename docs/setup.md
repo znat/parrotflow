@@ -451,8 +451,9 @@ mention but notifies nobody — tell them that.
 >
 > Settings are in `~/.config/parrotflow/config.yaml`, and the names it has
 > learnt are in `vocabulary.yaml` beside it. Both reload on save. The menu bar
-> icon has *Settings* — *Edit Config…* and *View Transforms* — and *Finish
-> Setup…* while something is still missing.
+> icon has *Settings…* (the settings window) and *Finish Setup…* while something
+> is still missing. The settings window opens the file, its folder, the
+> recordings and the log.
 
 ---
 

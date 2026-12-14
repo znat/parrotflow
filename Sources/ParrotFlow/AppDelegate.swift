@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import AVFoundation
 import Carbon.HIToolbox
 
@@ -6,6 +7,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var config = Config()
     private var configWatcher: FileWatcher?
+    private var settingsWindow: SettingsWindowController?
+    private var settingsCapture: AnyCancellable?
+    /// Kept so a settings window opened after a failed reload still shows why.
+    private var configLoadError: String?
     private var vocabularyWatcher: FileWatcher?
     private var transformWatchers: [FileWatcher] = []
 
@@ -752,6 +757,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             config = try ConfigStore.load()
         } catch {
+            configLoadError = error.localizedDescription
+            settingsWindow?.model.loadError = error.localizedDescription
+            settingsWindow?.model.reread()
             if announceErrors {
                 Log.write("config: could not reload — \(error.localizedDescription)")
                 armConfigReloadNotice()
@@ -760,7 +768,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         configReloadNotice?.cancel()
         configReloadNotice = nil
+        configLoadError = nil
         applyConfig()
+        settingsWindow?.model.update(config)
         // A reload that adds `parse: true`. At launch `warmModels` does it, after speech.
         if announceErrors, config.readsParse, #available(macOS 14, *) {
             Task.detached(priority: .background) { await SyrinxParser.shared.warm() }
@@ -1066,6 +1076,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // somebody to hold. Set on every reload, because the hotkey is one
             // of the things a reload can change.
             pill.model.hotkey = binding.displayName
+            // A reload while the shortcut field listens; the capture sink registers it when that ends.
+            if settingsWindow?.model.capturing == true { hotKeys.unregister() }
         } catch {
             hotkeyError = error.localizedDescription
             Log.write("hotkey registration FAILED: \(error.localizedDescription)")
@@ -1410,6 +1422,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Hotkey handling
 
     private func handleHotKeyPress(downAt: Date = Date()) {
+        if settingsWindow?.model.capturing == true { return }
         // First, before the selection snapshot and the caret read below. Those
         // run between the key going down and the microphone opening, and this
         // is the only measurement that can say what they cost the speaker.
@@ -7302,43 +7315,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         voiceSeparator.isHidden = true
         menu.addItem(voiceSeparator)
 
-        let revealItem = NSMenuItem(
-            title: "Open Recordings Folder",
-            action: #selector(openRecordingsFolder),
-            keyEquivalent: ""
-        )
-        revealItem.target = self
-        menu.addItem(revealItem)
-
-        menu.addItem(.separator())
-
-        // One row for the two doors you configure this app by: the config file,
-        // and the folder it sits in. A submenu rather than two lines
-        // because they are the same errand, and this menu is mostly state —
-        // every row spent on a door is a row not spent saying what is happening.
-        let settingsItem = NSMenuItem(title: "Settings", action: nil, keyEquivalent: "")
-        let settingsMenu = NSMenu()
-
-        // Keeps ⌘, — the shortcut belongs to the thing it opens, not to the
-        // row that only unfolds.
-        let editConfigItem = NSMenuItem(
-            title: "Edit Config…",
-            action: #selector(openSettings),
+        let settingsWindowItem = NSMenuItem(
+            title: "Settings…",
+            action: #selector(showSettingsWindow),
             keyEquivalent: ","
         )
-        editConfigItem.target = self
-        settingsMenu.addItem(editConfigItem)
-
-        let folderItem = NSMenuItem(
-            title: "Open Config Folder",
-            action: #selector(openConfigFolder),
-            keyEquivalent: ""
-        )
-        folderItem.target = self
-        settingsMenu.addItem(folderItem)
-
-        settingsItem.submenu = settingsMenu
-        menu.addItem(settingsItem)
+        settingsWindowItem.target = self
+        menu.addItem(settingsWindowItem)
 
         permissionsItem = NSMenuItem(
             title: "Finish Setup…",
@@ -7374,8 +7357,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         quitItem.target = self
         menu.addItem(quitItem)
 
-        // Submenus too: "Edit Config…" is a settings row by any name the system
-        // recognises, and it earns the same gear if nobody says otherwise.
+        // Submenus too: the system gives a settings row a gear if nobody says otherwise.
         for item in menu.items {
             Self.hideAutomaticImage(item)
             for child in item.submenu?.items ?? [] { Self.hideAutomaticImage(child) }
@@ -7518,7 +7500,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    @objc private func openRecordingsFolder() {
+    private func openRecordingsFolder() {
         let dir = config.resolvedOutputDir
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         if let last = lastRecording?.url, FileManager.default.fileExists(atPath: last.path) {
@@ -7528,11 +7510,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Settings are the config file — there is no second copy of them in a
-    /// window to drift out of sync with it.
-    @objc private func openSettings() {
+    /// The settings window writes this same file, so there is no second copy to drift.
+    private func openSettings() {
         try? ConfigStore.createIfMissing()
         Self.openInEditor(ConfigStore.fileURL)
+    }
+
+    @objc private func showSettingsWindow() {
+        if settingsWindow == nil {
+            settingsWindow = SettingsWindowController(config: config,
+                                                      openFile: { [weak self] in self?.openSettings() },
+                                                      openFolder: { [weak self] in self?.openConfigFolder() },
+                                                      openRecordings: { [weak self] in self?.openRecordingsFolder() },
+                                                      askForKeys: { [weak self] in self?.addMissingKeys() })
+            settingsWindow?.model.loadError = configLoadError
+            // Unregistered while the shortcut field listens: the field gets the keys, and a
+            // pending tap of the old key cannot summon the offer once it is put back.
+            settingsCapture = settingsWindow?.model.$capturing.removeDuplicates().dropFirst()
+                .sink { [weak self] capturing in
+                    guard let self else { return }
+                    if capturing {
+                        hotKeys.unregister()
+                    } else {
+                        _ = try? hotKeys.register(key: config.hotkey.key, modifiers: config.hotkey.modifiers,
+                                                  pressDelay: config.hotkey.pressDelaySeconds)
+                    }
+                }
+        }
+        settingsWindow?.show()
     }
 
     /// The config folder, not the transforms folder inside it.
@@ -7544,7 +7549,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///
     /// Created if it is not there, because an empty folder is an answer ("this
     /// is where they go") and a window that never opened is not.
-    @objc private func openConfigFolder() {
+    private func openConfigFolder() {
         let dir = ConfigStore.directory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         Self.openInEditor(dir)
