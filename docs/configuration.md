@@ -6,7 +6,13 @@ replace the whole configuration to change one behavior.
 
 ## Start with one change
 
-1. Open **Settings → Edit Config…** from the menu bar.
+The common settings are in **Settings…** (⌘,) in the menu bar: the hotkey,
+microphones, chime, theme and accent color, logging, models, commands,
+languages and activation phrases. Each control writes `config.yaml` when it
+changes, and keeps its comments. A problem in the file shows as a warning at
+the top of the window. Everything else is edited in the file:
+
+1. Open **Settings…** from the menu bar and click the `config.yaml` path at the top.
 2. Change the relevant setting in your existing file. Keep unrelated settings.
 3. Save. The app reloads the file without a restart.
 4. Validate what the app actually accepts:
@@ -53,7 +59,7 @@ its full path, and suggests the closest key:
 It is a warning, not an error. The config still loads and runs, and the key
 does nothing.
 
-**Autocomplete in VS Code.** *Edit Config…* opens VS Code when it is installed.
+**Autocomplete in VS Code.** The `config.yaml` path in the settings window opens VS Code when it is installed.
 With Red Hat's YAML extension, VS Code completes and checks keys against a
 schema. Write the schema next to the config, and again after an update:
 
@@ -213,13 +219,14 @@ holds, an older build still downloading into it, is left for the next launch.
 The log names each folder removed and its size. A failure is logged and the
 launch goes on.
 
-The menu bar item shows the current state and offers *Open Recordings
-Folder* — the wavs, if `logging.audio` is on, and `trace.jsonl` — *Settings*,
-which holds *Edit Config…* (`config.yaml`) and *Open Config Folder* —
-everything you own, so `vocabulary.yaml`, `transforms/` and `voice/` too —
-and *Finish Setup…*, which is there while a permission is missing or eSpeak
-NG is not installed. Both open in VS Code if it is installed, and in whatever
-the system would otherwise use if it is not. See [`logging`](#logging).
+The menu bar item shows the current state and offers *Settings…*, the
+settings window, and *Finish Setup…*, which is there while a permission is
+missing or eSpeak NG is not installed. The settings window opens the files:
+the `config.yaml` path at its top opens the file, and **General → Files** has
+the config folder (`vocabulary.yaml`, `transforms/` and `voice/` too), the
+recordings (the wavs, if `logging.audio` is on, and `trace.jsonl`) and the log.
+The file and the config folder open in VS Code if it is installed, and in
+whatever the system would otherwise use if it is not. See [`logging`](#logging).
 
 ### A folder per transform
 

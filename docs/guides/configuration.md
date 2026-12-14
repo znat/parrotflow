@@ -5,7 +5,7 @@ with one setting or one transform. Keep the rest of your working setup intact.
 
 ## Edit safely
 
-1. Open **Settings → Edit Config…** from the menu bar.
+1. Open **Settings…** from the menu bar and click the `config.yaml` path at the top.
 2. Back up the file before making a substantial change.
 3. Edit the existing setting rather than creating a duplicate YAML key.
 4. Save; the app reloads the file.
@@ -28,7 +28,7 @@ programs and model backends so you can see what will execute.
 | `~/.config/parrotflow/transforms/<name>/` | Your transform's script, supporting data, and test cases. |
 | `~/.config/parrotflow/transforms/built-in/` | App-managed examples, refreshed on launch. |
 
-Use **Settings → Open Config Folder** to find them. Put custom work in your own
+Use **Settings… → General → Files → Config folder** to find them. Put custom work in your own
 transform folder; editing the app-managed built-in copy can lose changes on a
 later launch. Development builds use a separate config directory.
 

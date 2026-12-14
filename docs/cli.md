@@ -200,6 +200,36 @@ cannot be read, or when the upgraded file would not load; the file is then
 untouched. `scripts/check-upgrade-config.sh` runs it on every fixture in
 `tests/upgrade-config/`, in CI.
 
+### `--config-edit-test`
+
+Runs one edit the settings window makes on a copy of a YAML file and prints
+the result. It writes nothing and reads no config.
+
+```sh
+$PF --config-edit-test config.yaml set feedback.theme dark
+$PF --config-edit-test config.yaml set hotkey.modifiers '[control, option]'
+$PF --config-edit-test config.yaml remove commands.router
+$PF --config-edit-test config.yaml rename models.gemma local
+$PF --config-edit-test config.yaml copy models.gemma gemma-copy
+$PF --config-edit-test config.yaml add models.gpt 'api: openai;model: gpt-6'
+$PF --config-edit-test config.yaml steps x                  # list the pipeline
+$PF --config-edit-test config.yaml move-step 1 +1
+$PF --config-edit-test config.yaml switch-step 2 off
+$PF --config-edit-test config.yaml transform grammar.offer true
+$PF --config-edit-test config.yaml transform grammar.failed -    # remove the key
+$PF --config-edit-test config.yaml transform-block translate.prompt 'Line one\nLine two'
+```
+
+`set` writes the value as given, so quote a string that needs it. A key that
+is commented out where it belongs (`# router: gemma`) is uncommented in place.
+A missing key goes after the last setting of its block, and a missing block
+at the end of the file.
+
+Pipeline steps count from 0, commented-out steps included. A step moves with
+the comment lines above it. `switch-step off` comments the step out, and `on`
+uncomments it. `transform` and `transform-block` edit one key of the
+`- name:` item in `transforms:`.
+
 ### `--bug-report`
 
 Prints what the bug form asks for: the version, macOS and the chip, the

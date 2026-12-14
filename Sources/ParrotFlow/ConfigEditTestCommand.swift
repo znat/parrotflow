@@ -1,0 +1,45 @@
+import Foundation
+
+/// `--config-edit-test <file.yaml> <op> <a.b.c> [value]`: one `ConfigEdit`
+/// change on a copy of the file, printed. Writes nothing.
+///
+/// Ops: `set` (value written as is), `remove`, `rename` (value is the new
+/// name), `copy` (value is the new name), `add` (value is `k: v;k: v`),
+/// `steps` (lists the pipeline), `move-step <i> <+1|-1>`, `switch-step <i> on|off`,
+/// `transform <name>.<key> <value|->` and `transform-block <name>.<key> <text, \n for lines>`.
+enum ConfigEditTestCommand {
+    static func run(_ args: [String]) -> Int32 {
+        guard args.count >= 3, let text = try? String(contentsOfFile: args[0], encoding: .utf8) else {
+            print("usage: ParrotFlow --config-edit-test <file.yaml> <op> <a.b.c> [value]")
+            return 2
+        }
+        let path = args[2].split(separator: ".").map(String.init)
+        let value = args.count > 3 ? args[3] : ""
+        let change: ConfigEdit.Change
+        switch args[1] {
+        case "set": change = .set(path, value)
+        case "remove": change = .remove(path)
+        case "rename": change = .rename(path, to: value)
+        case "copy": change = .copy(path, as: value)
+        case "add": change = .add(path, lines: value.split(separator: ";").map(String.init))
+        case "move-step": change = .moveStep(Int(args[2]) ?? 0, by: Int(value) ?? 1)
+        case "switch-step": change = .switchStep(Int(args[2]) ?? 0, on: value == "on")
+        case "transform":
+            change = .transform(path.first ?? "", key: path.dropFirst().joined(separator: "."),
+                                value: value == "-" ? nil : value)
+        case "transform-block":
+            change = .transformBlock(path.first ?? "", key: path.dropFirst().joined(separator: "."),
+                                     text: value.replacingOccurrences(of: "\\n", with: "\n"))
+        case "steps":
+            for step in ConfigEdit.steps(in: text) {
+                print("\(step.on ? "on " : "off") \(step.text)\(step.condition.isEmpty ? "" : "  [\(step.condition)]")")
+            }
+            return 0
+        default:
+            print("unknown op \(args[1])")
+            return 2
+        }
+        print(ConfigEdit.applying([change], to: text), terminator: "")
+        return 0
+    }
+}

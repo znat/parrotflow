@@ -39,6 +39,12 @@ enum KeyCodes {
         "f19": kVK_F19, "f20": kVK_F20,
     ]
 
+    /// The config name for a key code, the inverse of `code(for:)`.
+    static func name(forCode code: Int) -> String? {
+        let aliases: Set = ["enter", "esc", "backspace"]
+        return table.first { $0.value == code && !aliases.contains($0.key) }?.key
+    }
+
     static func code(for name: String) -> UInt32? {
         let key = name.lowercased().replacingOccurrences(of: "_", with: "")
         guard let code = table[key] else { return nil }
