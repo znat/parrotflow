@@ -381,7 +381,7 @@ struct TransformAside: View {
                   on: transform.offer) {
             var changes: [ConfigEdit.Change] = [.transform(name, key: "offer", value: transform.offer ? "false" : "true")]
             if !transform.offer, transform.offerKey.isEmpty, let first = name.first {
-                changes.append(.transform(name, key: "key", value: String(first).lowercased()))
+                changes.append(.transform(name, key: "key", value: ConfigEdit.scalar(String(first).lowercased())))
             }
             model.write(changes)
         }

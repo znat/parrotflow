@@ -6,7 +6,8 @@ import Foundation
 /// Ops: `set` (value written as is), `remove`, `rename` (value is the new
 /// name), `copy` (value is the new name), `add` (value is `k: v;k: v`),
 /// `steps` (lists the pipeline), `move-step <i> <+1|-1>`, `switch-step <i> on|off`,
-/// `transform <name>.<key> <value|->` and `transform-block <name>.<key> <text, \n for lines>`.
+/// `transform <name>.<key> <value|->`, `transform-block <name>.<key> <text, \n for lines>`,
+/// `use <a.b> <value>` and `transform-use <name> <value>` (the `use:` inside a mapping).
 enum ConfigEditTestCommand {
     static func run(_ args: [String]) -> Int32 {
         guard args.count >= 3, let text = try? String(contentsOfFile: args[0], encoding: .utf8) else {
@@ -30,6 +31,8 @@ enum ConfigEditTestCommand {
         case "transform-block":
             change = .transformBlock(path.first ?? "", key: path.dropFirst().joined(separator: "."),
                                      text: value.replacingOccurrences(of: "\\n", with: "\n"))
+        case "use": change = .use(path, value: value)
+        case "transform-use": change = .transformUse(path.first ?? "", value: value)
         case "steps":
             for step in ConfigEdit.steps(in: text) {
                 print("\(step.on ? "on " : "off") \(step.text)\(step.condition.isEmpty ? "" : "  [\(step.condition)]")")

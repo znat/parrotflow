@@ -17,6 +17,8 @@ final class SettingsModel: ObservableObject {
     /// The shortcut field is listening, so the hotkey must not start a dictation.
     @Published var capturing = false
     private var baseline = ""
+    /// False when the file could not be read at open: Revert would write an empty file.
+    @Published private(set) var canRevert = false
     var openFile: () -> Void = {}
     var openFolder: () -> Void = {}
     var openRecordings: () -> Void = {}
@@ -25,7 +27,7 @@ final class SettingsModel: ObservableObject {
     init(config: Config) {
         self.config = config
         problems = config.problems()
-        refreshText()
+        canRevert = refreshText()
         baseline = text
         diff()
     }
@@ -39,7 +41,7 @@ final class SettingsModel: ObservableObject {
 
     /// What counts as a change starts again each time the window opens.
     func opened() {
-        refreshText()
+        canRevert = refreshText()
         baseline = text
         diff()
     }
@@ -59,6 +61,7 @@ final class SettingsModel: ObservableObject {
     }
 
     func revert() {
+        guard canRevert else { return }
         do {
             try baseline.write(to: ConfigStore.fileURL, atomically: true, encoding: .utf8)
             writeError = nil
@@ -77,9 +80,12 @@ final class SettingsModel: ObservableObject {
 
     var lines: [String] { text.components(separatedBy: "\n") }
 
-    private func refreshText() {
-        text = (try? String(contentsOf: ConfigStore.fileURL, encoding: .utf8)) ?? ""
+    @discardableResult
+    private func refreshText() -> Bool {
+        let read = try? String(contentsOf: ConfigStore.fileURL, encoding: .utf8)
+        text = read ?? ""
         diff()
+        return read != nil
     }
 
     private func diff() {
@@ -213,6 +219,7 @@ struct SettingsView: View {
 private struct SettingsHeader: View {
     @EnvironmentObject var model: SettingsModel
     @State private var pathHover = false
+    @State private var confirmRevert = false
 
     var body: some View {
         HStack(spacing: 20) {
@@ -244,10 +251,16 @@ private struct SettingsHeader: View {
                     .font(.system(size: 13))
                     .foregroundStyle(model.loadError == nil ? Ink.ok : Ink.danger)
             }
-            if model.changedCount > 0 {
-                Button("Revert \(model.changedCount) line\(model.changedCount == 1 ? "" : "s")") { model.revert() }
+            if model.changedCount > 0, model.canRevert {
+                Button("Revert \(model.changedCount) line\(model.changedCount == 1 ? "" : "s")") { confirmRevert = true }
                     .buttonStyle(PFButton(kind: .normal, height: 34))
                     .help("Puts config.yaml back as it was when this window opened.")
+                    .confirmationDialog("Put config.yaml back as it was when this window opened?",
+                                        isPresented: $confirmRevert) {
+                        Button("Revert", role: .destructive) { model.revert() }
+                    } message: {
+                        Text("Edits made since then are lost, in this window and in any other editor.")
+                    }
             }
         }
         .padding(.horizontal, 24)

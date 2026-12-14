@@ -179,6 +179,7 @@ struct ModelsPage: View {
 
     private func deleteConfirm(_ name: String, _ spec: ModelSpec) -> some View {
         let users = [model.config.commands.router == name ? "Router" : nil,
+                     model.config.commands.spelling == name ? "Spelling" : nil,
                      model.config.commands.catchAll?.use == name ? "Catch-all" : nil].compactMap { $0 }
         let note = (users.isEmpty ? "" : users.joined(separator: " and ") + " go back to the default. ")
             + (spec.api.isLocal ? "Ollama keeps the model on disk." : "Its API key stays in the keychain.")
@@ -289,6 +290,7 @@ struct ModelsPage: View {
 
     private func duplicate(_ name: String) {
         let copy = unique(name + "-copy")
+        if let failure = copyKey(name, to: copy) { model.writeError = failure; return }
         model.write([.copy(["models", name], as: copy), .remove(["models", copy, "default"])])
         selected = copy
     }
@@ -297,6 +299,7 @@ struct ModelsPage: View {
         var changes: [ConfigEdit.Change] = [.remove(["models", name])]
         if model.config.commands.router == name { changes.append(.remove(["commands", "router"])) }
         if model.config.commands.catchAll?.use == name { changes.append(.remove(["commands", "catch_all"])) }
+        if model.config.commands.spelling == name { changes.append(.remove(["commands", "spelling"])) }
         model.write(changes)
         confirming = false
     }
@@ -308,26 +311,35 @@ struct ModelsPage: View {
             return
         }
         guard models[new] == nil else { nameError = "“\(new)” is taken."; return }
+        if let failure = copyKey(old, to: new) { nameError = failure; return }
         nameError = ""
-        if let spec = models[old], spec.key.kind == .keychain, spec.key.value == old, let key = Keychain.read(old) {
-            do {
-                try Keychain.write(key, account: new)
-            } catch {
-                nameError = "Could not copy its API key to “\(new)”: \(error.localizedDescription)"
-                return
-            }
-        }
         let value = ConfigEdit.scalar(new)
+        let commands = model.config.commands
         var changes: [ConfigEdit.Change] = [.rename(["models", old], to: new)]
-        if model.config.commands.router == old { changes.append(.set(["commands", "router"], value)) }
-        if let ref = model.config.commands.catchAll, ref.use == old {
-            changes.append(.set(ref.isPlain ? ["commands", "catch_all"] : ["commands", "catch_all", "use"], value))
+        if commands.router == old { changes.append(.set(["commands", "router"], value)) }
+        if commands.spelling == old { changes.append(.set(["commands", "spelling"], value)) }
+        if let ref = commands.catchAll, ref.use == old {
+            changes.append(ref.isPlain ? .set(["commands", "catch_all"], value) : .use(["commands", "catch_all"], value: value))
         }
-        for transform in model.config.transforms where transform.model?.use == old && transform.model?.isPlain == true {
-            changes.append(.transform(transform.name, key: "model", value: value))
+        for transform in model.config.transforms {
+            guard let ref = transform.model, ref.use == old else { continue }
+            changes.append(ref.isPlain ? .transform(transform.name, key: "model", value: value)
+                                       : .transformUse(transform.name, value: value))
         }
         model.write(changes)
         selected = new
+    }
+
+    /// A key kept under the model's own name has to follow a new name. The old one stays.
+    private func copyKey(_ from: String, to: String) -> String? {
+        guard let spec = models[from], spec.key.kind == .keychain, spec.key.value == from,
+              let key = Keychain.read(from) else { return nil }
+        do {
+            try Keychain.write(key, account: to)
+            return nil
+        } catch {
+            return "Could not copy the API key of “\(from)” to “\(to)”: \(error.localizedDescription)"
+        }
     }
 
     private func makeDefault(_ name: String) {

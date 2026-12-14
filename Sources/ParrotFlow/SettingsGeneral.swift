@@ -351,6 +351,7 @@ private struct AccentPicker: View {
     let hex: String
     let pick: (String) -> Void
     @State private var custom = Color.accentColor
+    @State private var pending: Task<Void, Never>?
     @State private var text = ""
     @State private var bad = false
 
@@ -397,7 +398,13 @@ private struct AccentPicker: View {
         .onAppear(perform: sync)
         .onChange(of: hex) { _, _ in sync() }
         .onChange(of: custom) { _, now in
-            if let value = now.hexString, value != current { pick(value) }
+            guard let value = now.hexString, value != current else { return }
+            // The color panel sends a change many times a second while you drag.
+            pending?.cancel()
+            pending = Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                if !Task.isCancelled { pick(value) }
+            }
         }
     }
 

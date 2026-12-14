@@ -28,6 +28,10 @@ enum ConfigEdit {
         case transform(String, key: String, value: String?)
         /// A key of a transform written as a literal block (`prompt: |`).
         case transformBlock(String, key: String, text: String)
+        /// `use:` inside the mapping at `path`, block or `{use: x, …}` flow.
+        case use([String], value: String)
+        /// `use:` inside the `model:` mapping of the transform with this name.
+        case transformUse(String, value: String)
     }
 
     /// A pipeline step as the file has it, switched off when commented out.
@@ -70,6 +74,9 @@ enum ConfigEdit {
             case .switchStep(let index, let on): doc.switchStep(index, on: on)
             case .transform(let name, let key, let value): doc.setTransform(name, key: key, value: value)
             case .transformBlock(let name, let key, let text): doc.setTransformBlock(name, key: key, text: text)
+            case .use(let path, let value):
+                if let at = doc.find(path) { doc.setUse(at, end: doc.end(of: at), value: value) }
+            case .transformUse(let name, let value): doc.setTransformUse(name, value: value)
             }
         }
         return doc.text
@@ -311,10 +318,20 @@ enum ConfigEdit {
             guard let item = transformItem(name) else { return }
             let pad = String(repeating: " ", count: item.indent + 2)
             if let at = keyLine(key, in: item) {
-                guard at != item.range.lowerBound else { return }
+                let first = at == item.range.lowerBound
+                let lead = first ? String(lines[at].prefix(item.indent + 2)) : pad
                 let stop = keyEnd(at, in: item)
-                let comment = Self.trailingComment(lines[at])
-                lines.replaceSubrange(at..<stop, with: value.map { ["\(pad)\(key): \($0)" + comment] } ?? [])
+                if let value {
+                    lines.replaceSubrange(at..<stop, with: ["\(lead)\(key): \(value)" + Self.trailingComment(lines[at])])
+                } else if first {
+                    // The next key takes the `- `, or the item would lose it.
+                    guard let next = (stop..<item.range.upperBound).first(where: { Self.isContent(lines[$0]) }),
+                          Self.indent(lines[next]) == item.indent + 2 else { return }
+                    lines[next] = lead + lines[next].dropFirst(item.indent + 2)
+                    lines.removeSubrange(at..<stop)
+                } else {
+                    lines.removeSubrange(at..<stop)
+                }
             } else if let value {
                 lines.insert("\(pad)\(key): \(value)", at: item.range.upperBound)
             }
@@ -324,11 +341,31 @@ enum ConfigEdit {
             guard let item = transformItem(name) else { return }
             let pad = String(repeating: " ", count: item.indent + 2)
             let body = text.components(separatedBy: "\n").map { $0.isEmpty ? "" : pad + "  " + $0 }
-            let block = ["\(pad)\(key): |"] + body
-            if let at = keyLine(key, in: item), at != item.range.lowerBound {
-                lines.replaceSubrange(at..<keyEnd(at, in: item), with: block)
+            if let at = keyLine(key, in: item) {
+                let lead = at == item.range.lowerBound ? String(lines[at].prefix(item.indent + 2)) : pad
+                lines.replaceSubrange(at..<keyEnd(at, in: item), with: ["\(lead)\(key): |"] + body)
             } else {
-                lines.insert(contentsOf: block, at: item.range.upperBound)
+                lines.insert(contentsOf: ["\(pad)\(key): |"] + body, at: item.range.upperBound)
+            }
+        }
+
+        mutating func setTransformUse(_ name: String, value: String) {
+            guard let item = transformItem(name), let at = keyLine("model", in: item) else { return }
+            setUse(at, end: keyEnd(at, in: item), value: value)
+        }
+
+        /// Sets `use:` in the mapping that starts on line `at` and ends before `end`.
+        mutating func setUse(_ at: Int, end: Int, value: String) {
+            let line = lines[at]
+            if line.contains("{"),
+               let match = line.range(of: #"(?<=[{,]\s{0,8})use:\s*[^,}]*?(?=\s*[,}])"#, options: .regularExpression) {
+                lines[at].replaceSubrange(match, with: "use: \(value)")
+                return
+            }
+            for i in (at + 1)..<max(at + 1, end) where Self.isContent(lines[i]) {
+                guard let range = Self.keyRange(lines[i], key: "use") else { continue }
+                lines[i] = String(lines[i][..<range.upperBound]) + ": \(value)" + Self.trailingComment(lines[i])
+                return
             }
         }
 

@@ -218,6 +218,8 @@ $PF --config-edit-test config.yaml switch-step 2 off
 $PF --config-edit-test config.yaml transform grammar.offer true
 $PF --config-edit-test config.yaml transform grammar.failed -    # remove the key
 $PF --config-edit-test config.yaml transform-block translate.prompt 'Line one\nLine two'
+$PF --config-edit-test config.yaml use commands.catch_all local      # use: in a mapping
+$PF --config-edit-test config.yaml transform-use grammar local
 ```
 
 `set` writes the value as given, so quote a string that needs it. A key that
