@@ -1443,6 +1443,7 @@ scripts/check-slot-gate.sh         # where a name proposal is routed (needs the 
 scripts/check-slot-gap.sh          # what the slot says about a rewrite (needs both models)
 scripts/check-sentence-case.sh     # the word after a removed sentence mark
 scripts/check-invented-tail.sh     # the endings the decoder wrote over silence
+scripts/check-fusion.sh            # where Cohere's text takes words back from Parakeet's
 scripts/check-sentence-join.sh     # which sentence marks sentence_repair removes (needs the models)
 scripts/check-bare-capital.sh      # which mid-sentence capitals sentence_repair lowercases (needs the parser)
 scripts/check-upgrade-config.sh    # what --upgrade-config writes, against tests/upgrade-config/

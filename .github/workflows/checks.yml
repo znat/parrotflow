@@ -436,6 +436,11 @@ jobs:
       - name: Endings the decoder invented
         run: scripts/check-invented-tail.sh
 
+      # Where Cohere's transcript takes a run back from Parakeet's. Word arrays,
+      # no audio and no model.
+      - name: Cohere and Parakeet fused
+        run: scripts/check-fusion.sh
+
       # Several names with one sound: which terms are derived into one group,
       # what the decision rule does with scores written by hand, and what a
       # correction against a term records. No model — the portraits behind it

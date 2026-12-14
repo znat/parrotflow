@@ -768,6 +768,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if announceErrors, config.readsReadings, #available(macOS 14, *) {
             Task.detached(priority: .background) { await SentenceReadings.shared.warm() }
         }
+        if announceErrors, config.transcription.enabled, #available(macOS 14, *) {
+            ModelDownloads.shared.expect(CohereOpinion.download)
+            Task.detached(priority: .background) { await CohereOpinion.shared.warm() }
+        }
         if announceErrors, config.judgesTerms, #available(macOS 14, *) {
             if config.downloadsJudge { ModelDownloads.shared.expect(SentenceReadings.judgeDownload) }
             let local = config.judgeAdapter
@@ -2572,6 +2576,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             downloads.expect(SentenceReadings.judgeDownload)
         }
         downloads.expect(NeuralPhonemes.soundDownload)
+        if #available(macOS 14, *) {
+            downloads.expect(CohereOpinion.download)
+        }
 
         Task.detached(priority: .background) {
             // Speech first, on its own. Nothing can be transcribed until it
@@ -2615,6 +2622,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     await SentenceReadings.shared.warm()
                     if config.judgesTerms { await SentenceReadings.shared.warmJudge(from: config.judgeAdapter) }
                 }
+            }
+            if #available(macOS 14, *) {
+                Task.detached(priority: .background) { await CohereOpinion.shared.warm() }
             }
             // 81 MB, and the sound pass is on by default.
             Task.detached(priority: .background) {

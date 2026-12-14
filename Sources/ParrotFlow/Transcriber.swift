@@ -361,6 +361,7 @@ actor Transcriber {
         if config.audio.secondOpinion, let gated {
             opinions = Self.startSecondOpinions(gate: gated, models: models)
         }
+        let cohere = await Self.startCohere(gate: gated, url: url, config: config)
 
         // Above 15s that batch path still chunks — 14.88s windows on a 12.88s
         // stride — so the seam is only gone for clips that fit one window. A
@@ -555,8 +556,21 @@ actor Transcriber {
         }
         Trace.current?.recordASR(result, model: Repo.parakeetV3.rawValue)
 
-        // Nothing rewrites the transcript here. The pipeline does.
-        let text = result.text
+        // Nothing else rewrites the transcript here. The pipeline does.
+        var text = result.text
+        if let cohere, let reading = await cohere.value,
+           let fused = Self.fuse(result, with: reading, gate: gated) {
+            Trace.current?.recordCohere(reading, fused: fused.text, taken: fused.taken)
+            Log.write(String(
+                format: "cohere: %@ in %.2fs",
+                fused.taken > 0 ? "its text, \(fused.taken) Parakeet word(s) put back" : "its text",
+                reading.seconds
+            ))
+            if fused.text != text {
+                text = fused.text
+                repaired = "cohere"
+            }
+        }
         var vocabularyCount = 0
         var vocabularyChanges = ""
         // What the pass proposed and did not write, with the text it measured
@@ -768,6 +782,53 @@ actor Transcriber {
                 }
             }
         }
+    }
+
+    /// Cohere on the same clip, beside the first pass. Nil until its model is
+    /// in memory, which this starts. The language is passed only when the
+    /// config names one: Cohere detects it otherwise.
+    private nonisolated static func startCohere(
+        gate: SpeechGate?, url: URL, config: Config
+    ) async -> Task<CohereOpinion.Reading?, Never>? {
+        guard let models = await CohereOpinion.shared.ready() else {
+            Log.write("cohere: not loaded yet; Parakeet alone")
+            return nil
+        }
+        guard let samples = gate.flatMap({ $0.decodable ? $0.samples : nil }) ?? samples(at: url) else {
+            Log.write("cohere: the clip is not 16 kHz mono; Parakeet alone")
+            return nil
+        }
+        let languages = config.transcription.languages
+        let language = languages.count == 1 ? languages[0] : nil
+        return Task {
+            let span = Trace.current?.open("cohere", kind: .decode)
+            do {
+                let reading = try await CohereOpinion.transcribe(samples, models: models, language: language)
+                span?.close(String(format: "reached %.2fs", reading.words.last?.end ?? 0))
+                return reading
+            } catch {
+                span?.close("failed")
+                Log.write("cohere: \(error.localizedDescription); Parakeet alone")
+                return nil
+            }
+        }
+    }
+
+    private nonisolated static func fuse(
+        _ result: ASRResult, with reading: CohereOpinion.Reading, gate: SpeechGate?
+    ) -> TranscriptFusion.Fused? {
+        // No word times, no way to see what Cohere dropped.
+        guard !reading.words.isEmpty else {
+            if !reading.text.isEmpty { Log.write("cohere: no word times; Parakeet alone") }
+            return nil
+        }
+        let parakeet = Trace.words(from: result.tokenTimings ?? []).map {
+            TranscriptFusion.Word(text: $0.word, start: $0.start, end: $0.end, confidence: $0.confidence)
+        }
+        return TranscriptFusion.fuse(
+            parakeet: parakeet, cohere: reading.words, cohereText: reading.text,
+            segments: gate?.segments ?? []
+        )
     }
 
     /// Waits for every arm and keeps the ones that decoded, in ladder order.
