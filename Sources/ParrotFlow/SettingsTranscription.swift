@@ -5,15 +5,13 @@ import SwiftUI
 private struct StepInfo {
     let id: String
     let transform: Config.Transform?
-    /// `prompt:` written in the step itself rather than as a transform.
-    var inline = false
 
+    /// `prompt:` is another spelling of `transform:`.
     init(_ text: String, in config: Config) {
         let target = ConfigEdit.stepTarget(text)
-        inline = target.kind == "prompt"
-        let name = inline ? "prompt" : target.name
+        let name = target.name
         id = name
-        transform = target.kind == "transform" || target.kind.isEmpty ? config.transforms.first { $0.name == name } : nil
+        transform = ["transform", "prompt", ""].contains(target.kind) ? config.transforms.first { $0.name == name } : nil
     }
 
     init(transform: Config.Transform) {
@@ -22,7 +20,6 @@ private struct StepInfo {
     }
 
     var kind: String {
-        if inline { return "Prompt" }
         guard let transform else { return id == "input" ? "Reads the field" : "Built-in" }
         switch transform.body {
         case .prompt: return "Prompt"
@@ -41,6 +38,16 @@ struct TranscriptionPage: View {
     private var languages: [String] { model.config.transcription.languages }
     private var phrases: [String] { model.config.transcription.activationPhrases }
     private var steps: [ConfigEdit.Step] { ConfigEdit.steps(in: model.text) }
+
+    private var pipelineState: String {
+        guard let pipeline = model.config.transcription.pipeline else {
+            return "No `transcription.pipeline` in config.yaml: the built-in steps run."
+        }
+        if pipeline.steps.isEmpty {
+            return "The pipeline is empty: only vocabulary matching and the passes turned on elsewhere run."
+        }
+        return "The pipeline is written on one line. Edit it in config.yaml, or write it as a list to edit it here."
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -116,9 +123,7 @@ struct TranscriptionPage: View {
                     .font(.system(size: 13)).foregroundStyle(Ink.secondary)
             }
             if steps.isEmpty {
-                Text(ConfigEdit.has(["transcription", "pipeline"], in: model.text)
-                     ? "The pipeline is empty: only vocabulary matching and the passes turned on elsewhere run."
-                     : "No `transcription.pipeline` in config.yaml: the built-in steps run.")
+                Text(pipelineState)
                     .font(.system(size: 13)).foregroundStyle(Ink.tertiary)
             }
             VStack(spacing: 4) {

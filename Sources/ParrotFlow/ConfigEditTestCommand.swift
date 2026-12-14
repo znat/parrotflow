@@ -25,10 +25,12 @@ enum ConfigEditTestCommand {
         case "copy": change = .copy(path, as: value)
         case "add": change = .add(path, lines: value.split(separator: ";").map(String.init))
         case "move-step":
-            guard let index = Int(args[2]), index >= 0, value == "+1" || value == "-1" else { return usage() }
+            guard let index = Int(args[2]), index >= 0, index < ConfigEdit.steps(in: text).count,
+                  value == "+1" || value == "-1" else { return usage() }
             change = .moveStep(index, by: value == "+1" ? 1 : -1)
         case "switch-step":
-            guard let index = Int(args[2]), index >= 0, value == "on" || value == "off" else { return usage() }
+            guard let index = Int(args[2]), index >= 0, index < ConfigEdit.steps(in: text).count,
+                  value == "on" || value == "off" else { return usage() }
             change = .switchStep(index, on: value == "on")
         case "transform":
             change = .transform(path.first ?? "", key: path.dropFirst().joined(separator: "."),

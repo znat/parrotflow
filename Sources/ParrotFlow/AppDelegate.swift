@@ -1076,6 +1076,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // somebody to hold. Set on every reload, because the hotkey is one
             // of the things a reload can change.
             pill.model.hotkey = binding.displayName
+            // A reload while the shortcut field listens; the capture sink registers it when that ends.
+            if settingsWindow?.model.capturing == true { hotKeys.unregister() }
         } catch {
             hotkeyError = error.localizedDescription
             Log.write("hotkey registration FAILED: \(error.localizedDescription)")

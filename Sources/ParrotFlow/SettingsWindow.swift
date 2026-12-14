@@ -18,6 +18,8 @@ final class SettingsModel: ObservableObject {
     @Published var capturing = false
     /// Bumped by Revert, so a field drops a draft it has not written yet.
     @Published private(set) var revision = 0
+    /// Revert's write is read back by the file watcher; fields reset again once it lands.
+    private var revertPending = false
     private var baseline = ""
     /// False when the file could not be read at open: Revert would write an empty file.
     @Published private(set) var canRevert = false
@@ -39,6 +41,10 @@ final class SettingsModel: ObservableObject {
         problems = config.problems()
         loadError = nil
         refreshText()
+        if revertPending {
+            revertPending = false
+            revision += 1
+        }
     }
 
     /// What counts as a change starts again each time the window opens.
@@ -72,6 +78,7 @@ final class SettingsModel: ObservableObject {
         revision += 1
         do {
             try baseline.write(to: ConfigStore.fileURL, atomically: true, encoding: .utf8)
+            revertPending = true
             writeError = nil
         } catch {
             writeError = error.localizedDescription

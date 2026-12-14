@@ -61,11 +61,6 @@ enum ConfigEdit {
         return (String(body[..<colon.lowerBound]), unquote(body[colon.upperBound...]))
     }
 
-    /// Whether the key at `path` is in the file, commented-out lines not counted.
-    static func has(_ path: [String], in yaml: String) -> Bool {
-        Doc(yaml).find(path) != nil
-    }
-
     static func steps(in yaml: String) -> [Step] {
         Doc(yaml).steps().map { $0.step }
     }
@@ -141,7 +136,8 @@ enum ConfigEdit {
 
         mutating func set(_ path: [String], _ value: String) {
             guard let key = path.last else { return }
-            if path.count > 1, let parent = find(Array(path.dropLast())) { blockify(parent) }
+            // Parents first: a key inside a flow mapping is only found once it is a block.
+            let parent = ensure(Array(path.dropLast()))
             if let at = find(path) {
                 let indent = Self.indent(lines[at])
                 let comment = Self.trailingComment(lines[at])
@@ -150,7 +146,6 @@ enum ConfigEdit {
                 ])
                 return
             }
-            let parent = ensure(Array(path.dropLast()))
             let indent = childIndent(of: parent)
             if let commented = commentedKey(key, indent: indent, in: reach(of: parent)) {
                 lines[commented] = String(repeating: " ", count: indent) + "\(key): \(value)"
@@ -173,8 +168,9 @@ enum ConfigEdit {
         }
 
         mutating func add(_ path: [String], lines block: [String]) {
-            guard let key = path.last, find(path) == nil else { return }
+            guard let key = path.last else { return }
             let parent = ensure(Array(path.dropLast()))
+            guard find(path) == nil else { return }
             let pad = String(repeating: " ", count: childIndent(of: parent))
             let inserted = ["\(pad)\(ConfigEdit.scalar(key)):"] + block.map { pad + "  " + $0 }
             lines.insert(contentsOf: inserted, at: insertionPoint(in: parent))
@@ -253,7 +249,7 @@ enum ConfigEdit {
 
         private func span(_ item: Range<Int>, lead: Int, indent: Int, on: Bool) -> Span {
             let body = item.map { i -> String in
-                var text = String(lines[i].dropFirst(indent))
+                var text = Self.outdent(lines[i], by: indent)
                 if !on, text.hasPrefix("# ") { text.removeFirst(2) }
                 return text
             }
@@ -263,10 +259,17 @@ enum ConfigEdit {
             return Span(step: Step(text: first, condition: condition, on: on, lines: item), full: lead..<item.upperBound)
         }
 
+        /// `line` without up to `count` leading spaces. A comment written further left than
+        /// its step keeps its text.
+        static func outdent(_ line: String, by count: Int) -> String {
+            String(line.dropFirst(min(count, indent(line))))
+        }
+
         mutating func moveStep(_ index: Int, by offset: Int) {
             let spans = steps()
-            let other = index + offset
-            guard offset != 0, spans.indices.contains(index), spans.indices.contains(other) else { return }
+            guard offset != 0, spans.indices.contains(index) else { return }
+            let (other, overflow) = index.addingReportingOverflow(offset)
+            guard !overflow, spans.indices.contains(other) else { return }
             let (a, b) = index < other ? (spans[index], spans[other]) : (spans[other], spans[index])
             let between = Array(lines[a.full.upperBound..<b.full.lowerBound])
             let swapped = Array(lines[b.full]) + between + Array(lines[a.full])
@@ -280,7 +283,7 @@ enum ConfigEdit {
             else { return }
             let pad = String(repeating: " ", count: indent)
             for i in spans[index].step.lines {
-                let rest = lines[i].dropFirst(indent)
+                let rest = Self.outdent(lines[i], by: indent)
                 if on {
                     lines[i] = rest == "#" ? "" : pad + (rest.hasPrefix("# ") ? String(rest.dropFirst(2)) : String(rest))
                 } else {

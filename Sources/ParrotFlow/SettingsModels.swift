@@ -345,9 +345,9 @@ struct ModelsPage: View {
 
     /// A key kept under the model's own name has to follow a new name. The old one stays.
     private func copyKey(_ from: String, to: String) -> String? {
-        guard let spec = models[from], spec.key.kind == .keychain, spec.key.value == from,
-              let key = Keychain.read(from) else { return nil }
+        guard let spec = models[from], spec.key.kind == .keychain, spec.key.value == from else { return nil }
         do {
+            guard let key = try Keychain.readOrThrow(from) else { return nil }
             try Keychain.write(key, account: to)
             return nil
         } catch {
