@@ -471,10 +471,17 @@ enum ConfigEdit {
             var items: [String] = []
             var depth = 0
             var quote: Character?
+            var escaped = false
             var current = ""
             for char in value.dropFirst().dropLast() {
                 if let open = quote {
-                    if char == open { quote = nil }
+                    if escaped {
+                        escaped = false
+                    } else if char == "\\", open == "\"" {
+                        escaped = true
+                    } else if char == open {
+                        quote = nil
+                    }
                 } else if char == "\"" || char == "'" {
                     quote = char
                 } else if char == "[" || char == "{" {
