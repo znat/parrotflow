@@ -95,6 +95,7 @@ enum Trace {
         /// "live or replay" is exactly what this field already knows.
         let source: Source
         private var asr: ASR?
+        private var cohere: Cohere?
         private var vad: VAD?
         private var capture: Capture?
         private var stages: [Stage] = []
@@ -189,6 +190,15 @@ enum Trace {
                 duration: result.duration,
                 processing: result.processingTime,
                 words: Trace.words(from: result.tokenTimings ?? [])
+            )
+        }
+
+        @available(macOS 14, *)
+        func recordCohere(_ reading: CohereOpinion.Reading, fused: String, taken: Int) {
+            lock.lock(); defer { lock.unlock() }
+            cohere = Cohere(
+                text: reading.text, seconds: reading.seconds, fused: fused, taken: taken,
+                words: reading.words.map { Word(word: $0.text, start: $0.start, end: $0.end, confidence: 0) }
             )
         }
 
@@ -297,7 +307,7 @@ enum Trace {
             return Record(
                 v: Trace.version, kind: Kind.dictation.rawValue,
                 at: at, wav: wav, source: source.rawValue, app: app, lang: lang,
-                asr: asr, vad: vad, capture: capture, prepare: prepare,
+                asr: asr, cohere: cohere, vad: vad, capture: capture, prepare: prepare,
                 decodes: decodes.isEmpty ? nil : decodes,
                 stages: stages.map { stage in
                     var stage = stage
@@ -814,6 +824,7 @@ enum Trace {
         let app: App?
         let lang: String?
         let asr: ASR?
+        let cohere: Cohere?
         let vad: VAD?
         let capture: Capture?
         /// Seconds spent loading models before this dictation could start.
@@ -916,6 +927,16 @@ enum Trace {
         enum CodingKeys: String, CodingKey, CaseIterable {
             case model, arm, text, confidence, duration, processing, words
         }
+    }
+
+    /// What Cohere wrote, and the text the fusion kept. `taken` is how many
+    /// Parakeet words it put back. Word confidence is 0: Cohere gives none.
+    fileprivate struct Cohere: Encodable {
+        let text: String
+        let seconds: Double
+        let fused: String
+        let taken: Int
+        let words: [Word]
     }
 
     /// One decode of the clip. Several run on a dictation that looks short, and

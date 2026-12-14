@@ -1,7 +1,8 @@
 # Transcription
 
 The speech model is Parakeet, run by FluidAudio on the Neural Engine.
-`Transcriber.swift` implements it.
+`Transcriber.swift` implements it. Cohere Transcribe 2.0 Nano also reads the
+same clip, and its text is kept; see [Cohere](#cohere-a-second-model).
 
 ## The model takes no instructions
 
@@ -967,3 +968,42 @@ What keeps one grammar off the other language's sentence is the guard inside
 each script. A number is written only if its own words include a unit, a teen
 or a tens word of that grammar. That is what keeps French from reading the
 `cents` in "I have 99 cents" as hundreds.
+
+## Cohere, a second model
+
+Each clip is also transcribed by Cohere Transcribe 2.0 Nano, and Cohere's text
+is kept. It is always on, with no setting. The model is a 585 MB download on
+first launch. A dictation never waits for it: until the model is in memory,
+the clip is Parakeet's alone.
+
+**Why.** Measured on 2022 live dictations, against the 137 words the user later
+fixed by hand. Cohere had the right word in 34 of them, Parakeet in 11, and
+Parakeet never had it where Cohere did not. Examples: "Apple request" → "a pull
+request", "cloud" → "Claude", "oath" → "auth". Cohere also writes less over
+silence: 300 words outside the speech segments, against 715 for Parakeet.
+On 37 dictations where the two differ, written out by hand by the user,
+Parakeet got 15.5% of words wrong, Cohere 7.7%, and the fused text 7.6%.
+
+**What it loses, and how that is fixed.** Cohere sometimes drops a clause
+Parakeet heard: 27 runs of 5 words or more over the 2022 dictations. So a run
+of 3 or more Parakeet words that Cohere has nothing for is put back, when it
+lies in a speech segment or Parakeet scored it 0.7 or more. That leaves 14.
+Three things only look like a drop and stay out: a false start Cohere left
+out ("je veux mettre, je veux changer"), Parakeet's reading of words Cohere
+wrote at the same time (such as a number Cohere wrote in digits), and a run
+Parakeet invented over silence. The rule is `TranscriptFusion`, and
+`scripts/check-fusion.sh` checks it.
+
+**What it does not do.** Cohere takes no vocabulary, so it does not know your
+names. The vocabulary pass runs on its text as it does on Parakeet's. When
+Cohere's text is kept, the top-64 places are skipped: they index Parakeet's
+tokens. The word scores the pill reads stay Parakeet's.
+
+**What it costs.** 0.18s per dictation (median) on the Neural Engine, beside
+the first pass. With one entry in `transcription.languages` that language is
+passed to Cohere. Otherwise it detects the language itself.
+
+The trace records Cohere's text, the text kept, and `taken`, the number of
+Parakeet words put back. Cohere reads long clips too, in windows. Past about
+2,000 words a side, or when Cohere's word times do not cover its text, nothing
+is put back and Cohere's text is kept as it is.

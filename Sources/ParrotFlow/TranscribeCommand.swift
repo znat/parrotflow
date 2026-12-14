@@ -48,6 +48,13 @@ enum TranscribeCommand {
                 // catastrophically slow transcription.
                 let loadStart = Date()
                 try await transcriber.prepare(config: config)
+                // A dictation does not wait for it. One run here would never see it.
+                if #available(macOS 14, *) { await CohereOpinion.shared.warm() }
+                // Without the judge, every vocabulary place is left as heard.
+                if #available(macOS 14, *), config.judgesTerms {
+                    await SentenceReadings.shared.warm()
+                    await SentenceReadings.shared.warmJudge(from: config.judgeAdapter)
+                }
                 let loadElapsed = Date().timeIntervalSince(loadStart)
 
                 // Traced like a real dictation, marked `cli` so a sweep over

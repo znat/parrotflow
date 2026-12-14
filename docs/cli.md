@@ -1443,6 +1443,7 @@ scripts/check-slot-gate.sh         # where a name proposal is routed (needs the 
 scripts/check-slot-gap.sh          # what the slot says about a rewrite (needs both models)
 scripts/check-sentence-case.sh     # the word after a removed sentence mark
 scripts/check-invented-tail.sh     # the endings the decoder wrote over silence
+scripts/check-fusion.sh            # where Cohere's text takes words back from Parakeet's
 scripts/check-sentence-join.sh     # which sentence marks sentence_repair removes (needs the models)
 scripts/check-bare-capital.sh      # which mid-sentence capitals sentence_repair lowercases (needs the parser)
 scripts/check-upgrade-config.sh    # what --upgrade-config writes, against tests/upgrade-config/
@@ -1496,7 +1497,8 @@ changed and what it cost in seconds, and finally the text that was delivered.
 
 `v: 3` replaced a stage's `before` and `after` with `edits` — what it changed,
 in the coordinates of the text it was handed. Applying every stage's edits in
-order to `asr.text` gives `final`, which is the one thing that ties the stage
+order to `cohere.fused`, or to `asr.text` when there is no `cohere`, gives
+`final`, which is the one thing that ties the stage
 list to the two ends. Older lines are `v: 2` and were never converted: nothing
 in 3 is derivable from 2 except the edits themselves. `wav` joins a line to its recording; `source` is
 `live` for something you spoke and `cli` for a `--transcribe` re-run, so a
@@ -1769,7 +1771,8 @@ ParrotFlow --trace-spans    # spans survive being closed from many tasks at once
 Both are in `make test`, as `check-trace-edits`. The first is the one that
 matters: a stage stores what it changed rather than both versions of the
 sentence, so the corpus is only worth anything if applying the edits in order
-to `asr.text` gives `final`. It is checked on written cases and several
+to the text the pipeline was handed (`cohere.fused`, or `asr.text` without
+`cohere`) gives `final`. It is checked on written cases and several
 thousand fuzzed pairs, because the pairs that break a diff are never the ones
 anybody thinks to write down.
 
