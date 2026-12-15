@@ -1651,6 +1651,66 @@ enum ClaudeHooksCommand {
         check("one session id under two agents is two sessions",
               got: "\(Set([ClaudeVoice.key(.claude, "s"), ClaudeVoice.key(.codex, "s"), ClaudeVoice.key(.claude, "s")]).count)",
               want: "2")
+        func marks(_ build: (inout VoiceQueue) -> Void, speaking: String? = nil) -> String {
+            var queue = VoiceQueue()
+            build(&queue)
+            return SidebarMark.marks(queue, speaking: speaking).sorted { $0.key < $1.key }.map { key, mark in
+                switch mark {
+                case .speaking: return key + " speaking"
+                case .waiting(let count): return key + " waiting \(count)"
+                }
+            }.joined(separator: ", ").nilIfEmpty ?? "none"
+        }
+        let done = VoiceQueue.Reply(reply: "Done.", language: "en", written: "Done.", plain: "Done.")
+        check("an answer waiting with no hold marks no row",
+              got: marks { $0.add(session: "a", text: "Done.", reply: done) }, want: "none")
+        check("a paused session's answers mark its row",
+              got: marks {
+                  $0.add(session: "a", text: "Done.", reply: done)
+                  $0.add(session: "a", text: "Fixed.", reply: done)
+                  $0.pause(session: "a")
+              }, want: "a waiting 2")
+        check("a pause marks every session with answers",
+              got: marks {
+                  $0.add(session: "a", text: "Done.", reply: done)
+                  $0.add(session: "b", text: "Fixed.", reply: done)
+                  $0.hold(.user)
+              }, want: "a waiting 1, b waiting 1")
+        check("a dictation marks nothing", got: marks {
+            $0.add(session: "a", text: "Done.", reply: done)
+            $0.hold(.dictation)
+        }, want: "none")
+        check("a paused session's notification is not counted: it still plays",
+              got: marks {
+                  $0.add(session: "a", text: "Claude needs your permission.")
+                  $0.pause(session: "a")
+              }, want: "none")
+        check("speaking wins over waiting", got: marks({
+            $0.add(session: "a", text: "Done.", reply: done)
+            $0.pause(session: "a")
+        }, speaking: "a"), want: "a speaking")
+        func rows(_ titles: [String: String], sidebar: [String]) -> String {
+            let entries = [
+                ClaudeVoice.IdleSession(id: "1", pid: 11, cwd: "/p", app: "local_1"),
+                ClaudeVoice.IdleSession(id: "2", pid: 12, cwd: "/p", app: "local_2"),
+            ]
+            let window = ClaudeAppPage.Window(
+                host: 9, rect: CGRect(x: 0, y: 0, width: 800, height: 600), url: nil,
+                sidebar: sidebar.enumerated().map { index, title in
+                    ClaudeAppPage.Row(title: title, rect: CGRect(x: 0, y: 500 - 34 * CGFloat(index), width: 380, height: 32),
+                                      icons: 340)
+                })
+            let found = ClaudeAppPage.rows([window], entries: entries, live: [11: "claude:1", 12: "claude:2"],
+                                           titles: titles)
+            return found.map { "\($0.session) at \(Int($0.rect.minY))" }.joined(separator: ", ").nilIfEmpty ?? "none"
+        }
+        check("a sidebar row is its session's by title",
+              got: rows(["local_1": "Fix the glow", "local_2": "Docs"], sidebar: ["Other", "Docs", "Fix the glow"]),
+              want: "claude:2 at 466, claude:1 at 432")
+        check("a title two sessions share marks neither row",
+              got: rows(["local_1": "Same", "local_2": "Same"], sidebar: ["Same", "Same"]), want: "none")
+        check("a session listed twice is marked on its first row",
+              got: rows(["local_1": "Fix the glow"], sidebar: ["Fix the glow", "Fix the glow"]), want: "claude:1 at 500")
         print("\n\(passed)/\(total)")
         return passed == total ? 0 : 1
     }

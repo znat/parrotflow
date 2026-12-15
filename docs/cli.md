@@ -1394,8 +1394,15 @@ $PF --claude-say "<text>" [--tone "<instructions>"] [--voice <name>]  # say it
 $PF --claude-say "<text>" --output <clip.wav>     # into a 24 kHz WAV instead of the speakers
 $PF --claude-say "<text>" --language en           # the English voice, whatever the text reads as
 $PF --claude-say "<text>" --tts-cache <dir>       # PocketTTS models from <dir>, not ~/.cache/fluidaudio
+$PF --claude-rows [seconds] [--any]              # the Claude app's sidebar rows, and the session of each
 scripts/tone-lab.py                              # a page to try tones on recent lines
 ```
+
+`--claude-rows` reads each Claude app window's sidebar rows and prints which
+running session each one is. It needs Accessibility, so run it from a terminal
+that has it. With seconds, it shows the speaking mark on the first matched row
+and a waiting mark on the second, for that long. `--any` marks the first two
+rows of every window instead, matched or not. It exits 1 when no row matches.
 
 `--claude-say` speaks in the text's language. With no remote voice, it waits
 for that language's PocketTTS pack, downloading it if needed. With `--output`

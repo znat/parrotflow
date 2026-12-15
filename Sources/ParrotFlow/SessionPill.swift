@@ -495,7 +495,8 @@ final class SessionPills {
     /// Set by the app.
     var candidates: () -> [SessionPlace.Candidate] = { [] }
     var claudeApp: () -> ClaudeAppPage.Known? = { nil }
-    var placed: ([String]) -> Void = { _ in }
+    /// Also the Claude app's sidebar rows, for the speaking session's mark.
+    var placed: ([SessionPlace], [SidebarRow]) -> Void = { _, _ in }
     /// The session's state, and whether it holds the focus.
     var state: (String) -> (SessionVoice, holdsFocus: Bool) = { _ in (.idle, false) }
     var act: (String, SessionPill.Action) -> Void = { _, _ in }
@@ -652,6 +653,7 @@ final class SessionPills {
         guard !candidates.isEmpty || app != nil else {
             note([], of: [])
             known = []
+            placed([], [])
             return
         }
         resolving = true
@@ -659,11 +661,17 @@ final class SessionPills {
         reads.async { [weak self] in
             var found = candidates.compactMap { SessionPlace.resolve($0, top: top) }
             var shows: [String] = []
+            var rows: [SidebarRow] = []
             if let app {
                 let entries = ClaudeVoice.sessionFiles(in: app.folders).map(\.entry)
                     .filter { $0.app != nil && app.live[$0.pid] != nil }
                 let windows = appWindows.read(app.hosts, top: top)
                 found += ClaudeAppPage.places(windows, entries: entries, live: app.live)
+                let pages = entries.compactMap(\.app)
+                let titles = app.hosts.reduce(into: [String: String]()) { found, host in
+                    found.merge(appWindows.titles(of: pages, host: host)) { first, _ in first }
+                }
+                rows = ClaudeAppPage.rows(windows, entries: entries, live: app.live, titles: titles)
                 shows = ClaudeAppPage.describe(windows, entries: entries, live: app.live, names: app.names)
             }
             DispatchQueue.main.async {
@@ -671,7 +679,7 @@ final class SessionPills {
                     .merging(app?.names ?? [:]) { first, _ in first }
                 self?.note(found, of: candidates, shows: shows)
                 self?.known = found
-                self?.placed(found.map(\.session))
+                self?.placed(found, rows)
                 self?.resolving = false
             }
         }
