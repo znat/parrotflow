@@ -988,6 +988,8 @@ Parakeet got 15.5% of words wrong, Cohere 7.7%, and the fused text 7.6%.
 Parakeet heard: 27 runs of 5 words or more over the 2022 dictations. So a run
 of 3 or more Parakeet words that Cohere has nothing for is put back, when it
 lies in a speech segment or Parakeet scored it 0.7 or more. That leaves 14.
+Every run put back also needs a mean score of 0.5: a run Parakeet invented at
+the edge of a segment scored 0.12, and right runs 0.73 and up.
 Three things only look like a drop and stay out: a false start Cohere left
 out ("je veux mettre, je veux changer"), Parakeet's reading of words Cohere
 wrote at the same time (such as a number Cohere wrote in digits), and a run
