@@ -357,7 +357,7 @@ struct SessionPillView: View {
                 .foregroundStyle(theme.onAccent)
                 .padding(.horizontal, 6)
                 .frame(height: 22)
-                .background(RoundedRectangle(cornerRadius: 4).fill(theme.accent))
+                .background(RoundedRectangle(cornerRadius: ContextRadius.control).fill(theme.accent))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -367,8 +367,8 @@ struct SessionPillView: View {
             Button { model.onAction(.resume) } label: {
                 Image(systemName: item.symbol).font(.system(size: 10, weight: .bold))
                     .frame(width: 26, height: 22)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(theme.accent.opacity(0.12)))
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(theme.accent, lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: ContextRadius.control).fill(theme.accent.opacity(0.12)))
+                    .overlay(RoundedRectangle(cornerRadius: ContextRadius.control).strokeBorder(theme.accent, lineWidth: 1))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -432,8 +432,8 @@ struct SessionPillLabelView: View {
             .foregroundStyle(theme.foreground)
             .padding(.horizontal, 8)
             .frame(height: 22)
-            .background(RoundedRectangle(cornerRadius: 6).fill(theme.surface))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(theme.foreground.opacity(0.40), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: ContextRadius.panel).fill(theme.surface))
+            .overlay(RoundedRectangle(cornerRadius: ContextRadius.panel).strokeBorder(theme.foreground.opacity(0.40), lineWidth: 1))
             .fixedSize()
     }
 }
@@ -459,7 +459,7 @@ struct SessionPillHelpView: View {
                             Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(row.filled ? theme.onAccent : theme.foreground)
                                 .frame(width: 18, height: 16)
-                                .background(RoundedRectangle(cornerRadius: 4).fill(row.filled ? theme.accent : .clear))
+                                .background(RoundedRectangle(cornerRadius: ContextRadius.control).fill(row.filled ? theme.accent : .clear))
                         }
                     }
                     .frame(width: 38, alignment: .leading)
@@ -471,8 +471,8 @@ struct SessionPillHelpView: View {
         .foregroundStyle(theme.foreground)
         .padding(10)
         .frame(width: 290, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(theme.surface))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.foreground.opacity(0.40), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: ContextRadius.panel).fill(theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: ContextRadius.panel).strokeBorder(theme.foreground.opacity(0.40), lineWidth: 1))
         .fixedSize()
     }
 }

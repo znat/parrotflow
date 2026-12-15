@@ -1637,8 +1637,8 @@ selected choices and actions, and by the startup screen. Write one six-digit
 sRGB colour as `#RRGGBB`; the default is Context indigo, `#5F46CA`. The light
 appearance uses that colour directly when it has enough contrast. The dark
 appearance keeps its hue and lifts it only as far as needed to remain visible
-on charcoal. Warning and error colours stay amber and scarlet, regardless of
-the primary colour.
+on graphite. The neutral greys do not follow it. Warning and error colours
+stay amber and scarlet, regardless of the primary colour.
 
 A malformed value is reported by `--check-config` and the app safely uses the
 default indigo. Saving `config.yaml` applies a valid replacement immediately;

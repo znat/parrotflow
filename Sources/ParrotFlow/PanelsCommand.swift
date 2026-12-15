@@ -1137,7 +1137,7 @@ enum PanelsCommand {
 
         // The third element is the appearance to draw in. Every onboarding
         // surface is dark by design, including the titled permissions window;
-        // it now shares the tour's fixed lavender Context surface. The sheet
+        // it now shares the tour's fixed graphite Context surface. The sheet
         // still includes distinct steps and states, not duplicate appearances.
         // A nil scheme lets the surface apply its own policy to the column.
         // Context surfaces use the default `feedback.theme: system`, so they
@@ -1184,6 +1184,7 @@ enum PanelsCommand {
              LaunchMetrics.windowSize(for: launchStuck.moment), nil, true),
             (AnyView(ContextStatusMarkPreview(primaryHex: ContextIdentity.defaultPrimary)),
              NSSize(width: 290, height: 64), nil, true),
+            (AnyView(ContextSpecimen()), ContextSpecimen.size, nil, true),
             (AnyView(PillView().environmentObject(notice)),
              pillSize(notice), nil, true),
             (AnyView(PillView().environmentObject(caution)),

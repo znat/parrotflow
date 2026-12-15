@@ -179,7 +179,7 @@ final class CorrectionPanel {
 }
 
 enum CorrectionMetrics {
-    static let bleed: CGFloat = 7
+    static let bleed = ContextIdentity.bleed
     static let surfaceWidth: CGFloat = 526
     static let contentPadding: CGFloat = 18
     static let heardWidth: CGFloat = 190

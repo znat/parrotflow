@@ -2823,7 +2823,7 @@ struct Config: Decodable, Equatable {
         /// The Context UI's primary colour, written as `#RRGGBB`.
         ///
         /// This is the light-appearance colour. Dark appearance lifts the same
-        /// hue only as far as needed to stay visible on charcoal. An invalid
+        /// hue only as far as needed to stay visible on graphite. An invalid
         /// value is remembered for `problems()` and the safe Context indigo is
         /// used instead, so a typo cannot make the controls disappear.
         var primaryColor: String = ContextIdentity.defaultPrimary
