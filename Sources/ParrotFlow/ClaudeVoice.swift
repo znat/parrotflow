@@ -1683,7 +1683,8 @@ final class ClaudeVoice {
         }
         var session = sessions[id] ?? Session(agent: agent, project: "", account: nil, seen: Date())
         session.idle = false
-        session.project = (cwd as NSString).lastPathComponent
+        // The first folder names the session: a `cd` into a subfolder gave one session two names.
+        if session.project.isEmpty { session.project = (cwd as NSString).lastPathComponent }
         session.account = account
         session.seen = Date()
         if let pid, pid != session.pid {

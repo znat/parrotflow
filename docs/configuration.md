@@ -1990,7 +1990,8 @@ URL query strings. An
   line" heading) or its first two sentences, then its closing question.
 - **Which session:** a line starts with its project, in a varied way
   ("Update from parrotflow:", "parrotflow here:"), when the line before came
-  from another active session. A session that was quiet for two minutes is
+  from another active session. The project is the folder the session first
+  ran in. A `cd` into a subfolder later does not rename it. A session that was quiet for two minutes is
   named again when its window is not in front. Coming back to a session not
   heard for 90 seconds, a reminder comes first: one sentence, at most 20
   words, on what the session is working on. It never says a result or a
