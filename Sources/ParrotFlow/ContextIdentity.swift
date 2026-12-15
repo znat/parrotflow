@@ -24,6 +24,9 @@ enum ContextIdentity {
     static let defaultPrimary = "#5F46CA"
     /// Room each window leaves around its surface for the offset and the ambient shadow.
     static let bleed: CGFloat = 7
+    /// Setup and the tour leave room on the right and bottom only, so a
+    /// `.window` surface draws the offset and no ambient shadow.
+    static let windowGutter: CGFloat = 3
 
     static let lightSurface = NSColor(srgbRed: 0xFB / 255, green: 0xFA / 255, blue: 0xF7 / 255, alpha: 1)
     static let darkSurface = NSColor(srgbRed: 0x20 / 255, green: 0x1F / 255, blue: 0x1D / 255, alpha: 1)
@@ -122,7 +125,6 @@ enum ContextIdentity {
     }
 }
 
-/// Corner radii. Controls share the panel's.
 enum ContextRadius {
     static let panel: CGFloat = 3
     static let control: CGFloat = 3
@@ -182,9 +184,8 @@ struct ContextTheme {
     var keyEdge: Color { dark ? Self.color(0x0A0A09) : .black.opacity(0.35) }
 
     /// The light platinum surface needs darker variants for 12-point text.
-    /// These clear 4.5:1 there.
     var caution: Color { Self.color(dark ? 0xE8AA5A : 0x8A5A00) }
-    var failure: Color { dark ? Parrot.scarlet : Self.color(0x9D3732) }
+    var failure: Color { readable(dark ? 0xC25F59 : 0x9D3732) }
 
     func offset(_ light: ContextLight) -> Color {
         switch light {
@@ -210,7 +211,7 @@ struct ContextTheme {
 
 /// Every raised Context surface: a 2-point offset with no blur over a soft
 /// ambient shadow, a one-point line and a highlight along the top edge. Both
-/// shadows stay inside `ContextIdentity.bleed`.
+/// shadows stay inside `ContextIdentity.bleed`. A `.window` has no ambient.
 struct ContextSurface: ViewModifier {
     let kind: ContextSurfaceKind
     let theme: ContextTheme
@@ -228,7 +229,8 @@ struct ContextSurface: ViewModifier {
                 shape.fill(theme.offset(light))
                     .offset(x: Self.offset, y: Self.offset)
                 shape.fill(kind == .window ? theme.window : theme.surface)
-                    .shadow(color: theme.ambient, radius: Self.ambientBlur, y: Self.ambientDrop)
+                    .shadow(color: kind == .window ? .clear : theme.ambient,
+                            radius: Self.ambientBlur, y: Self.ambientDrop)
             }
             .overlay(alignment: .top) {
                 theme.highlight

@@ -58,7 +58,6 @@ enum ContextFont {
 }
 
 extension View {
-    /// A mono caps label: Geist Mono 10.5, uppercase, 12% tracking.
     func contextLabel(_ color: Color) -> some View {
         font(ContextFont.mono(ContextFont.labelSize, .medium))
             .tracking(ContextFont.labelSize * 0.12)
@@ -119,7 +118,6 @@ struct ContextKeycap: View {
     }
 }
 
-/// A 6-point light with a soft glow.
 struct ContextStatusLight: View {
     let color: Color
 

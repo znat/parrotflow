@@ -846,14 +846,14 @@ struct PermissionsView: View {
             }
         }
         .padding(PermissionMetrics.padding(for: model.current))
-        .frame(width: PermissionMetrics.width(for: model.current) - ContextIdentity.bleed)
-        .frame(height: PermissionMetrics.height(for: model.current).map { $0 - ContextIdentity.bleed })
+        .frame(width: PermissionMetrics.width(for: model.current) - ContextIdentity.windowGutter)
+        .frame(height: PermissionMetrics.height(for: model.current).map { $0 - ContextIdentity.windowGutter })
         .foregroundStyle(theme.foreground)
         .contextSurface(.window, theme: theme)
         // The shadows must fit inside the hosting view's bounds; without this
         // gutter, AppKit clips them at the right and bottom edges.
-        .padding(.trailing, ContextIdentity.bleed)
-        .padding(.bottom, ContextIdentity.bleed)
+        .padding(.trailing, ContextIdentity.windowGutter)
+        .padding(.bottom, ContextIdentity.windowGutter)
         // The setup flow has an intentional appearance, including its static
         // panels. The native window supplies the same appearance at runtime.
         .environment(\.colorScheme, .dark)

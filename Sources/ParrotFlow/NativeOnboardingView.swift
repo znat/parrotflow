@@ -44,13 +44,13 @@ struct NativeOnboardingView: View {
             if showsControls { footer }
         }
         .padding(28)
-        .frame(width: Self.width - ContextIdentity.bleed,
-               height: (showsControls ? Self.height : Self.filmHeight) - ContextIdentity.bleed)
+        .frame(width: Self.width - ContextIdentity.windowGutter,
+               height: (showsControls ? Self.height : Self.filmHeight) - ContextIdentity.windowGutter)
         .foregroundStyle(theme.foreground)
         .contextSurface(.window, theme: theme)
         .tourSpotlight(frame.spotlightAmount)
-        .padding(.trailing, ContextIdentity.bleed)
-        .padding(.bottom, ContextIdentity.bleed)
+        .padding(.trailing, ContextIdentity.windowGutter)
+        .padding(.bottom, ContextIdentity.windowGutter)
         .environment(\.colorScheme, .dark)
     }
 
