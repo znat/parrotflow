@@ -37,6 +37,10 @@ enum TranscriptFusion {
     /// Parakeet's inventions over silence score 0.05 to 0.3, and speech the
     /// gate missed scored 0.6 to 1.0.
     static let sure: Float = 0.7
+    /// Any run put back needs this mean confidence, as the pad lets in a run
+    /// invented at a segment's edge. Two such runs scored 0.12 and 0.44; right
+    /// runs scored 0.73 and up, and the first was lost at 0.8.
+    static let heard: Float = 0.5
     /// How far outside a speech segment a word may sit and still count as in.
     static let pad = 0.5
     /// The alignment holds one Int per pair of words. Past this, about 2,000
@@ -75,6 +79,7 @@ enum TranscriptFusion {
             let missing = keep.filter { word in !wrote.contains { $0.start < word.end && word.start < $0.end } }
             let take = op.kind != .insert
                 && missing.count >= run
+                && missing.reduce(0, { $0 + ($1.confidence ?? 0) }) / Float(missing.count) >= heard
                 && !isRestart(missing, before: cohere[..<op.cohere.lowerBound], after: cohere[op.cohere.upperBound...])
             if take {
                 out += (wrote + missing).sorted { $0.start < $1.start }
