@@ -1900,9 +1900,9 @@ voice:
       - ~/.claude-personal
     codex:               # empty: $CODEX_HOME, then ~/.codex
     mini:                # no folder: needs the parrotflow-mini plugin
-  progress: true         # short lines while an agent works
+  progress: true         # short lines while the session in focus works
   explain: true          # those lines in the model's words, with the reason
-  frame: true            # a glow around the speaking session's window
+  frame: true            # a glow around the speaking session's window, or a mark on its Claude app row
   model: ""              # a name under models:; empty means the default
   speed: 1.0             # the remote voice's speed, above 0; PocketTTS has none
   local_voice: alba      # the first session's PocketTTS voice
@@ -1961,8 +1961,8 @@ The spoken text leaves your Mac, as it already does for a hosted `model`.
 
 What it says:
 
-- **Only while you watch:** progress lines are said only when the app that
-  session runs in is in front. Away from it, you hear only answers, questions,
+- **Only in focus:** progress lines are said only for the session in focus
+  (**Focus** on its pill). With no focus, you hear only answers, questions,
   plans to approve and permission prompts.
 - **While Claude works:** with `explain` and a model, one sentence on what
   the work achieves ("I'm building the glow around the speaking window"),
@@ -1990,7 +1990,8 @@ URL query strings. An
   line" heading) or its first two sentences, then its closing question.
 - **Which session:** a line starts with its project, in a varied way
   ("Update from parrotflow:", "parrotflow here:"), when the line before came
-  from another active session. A session that was quiet for two minutes is
+  from another active session. The project is the folder the session first
+  ran in. A `cd` into a subfolder later does not rename it. A session that was quiet for two minutes is
   named again when its window is not in front. Coming back to a session not
   heard for 90 seconds, a reminder comes first: one sentence, at most 20
   words, on what the session is working on. It never says a result or a
@@ -2008,9 +2009,21 @@ URL query strings. An
   when the same app still has exactly one there, for up to 8 hours after the
   prompt, a window move or the last restart that found it. The app keeps
   numbers only: the session id, the agent's and the app's process ids, the
-  place and the time. Never the title. The desktop app shows
-  every session in one window, so the glow goes around all of it. Under tmux
-  there is no app above Claude, and no glow.
+  place and the time. Never the title. Under tmux there is no app above
+  Claude, and no glow.
+- **In the Claude app:** every session shares one window, so the speaking
+  session is marked on its row in the sidebar instead. The row gets an
+  outline, and a five-bar wave left of the row's own icons moves with the
+  voice. A session whose answers wait, held by a pause or by a focus on
+  another session, shows ⏸ and the number waiting at the same place. The row
+  is found by the session's title, from the app's record of the session, so
+  two sessions with the same title get no mark. A session whose row is not on
+  screen (sidebar hidden, row scrolled away or in a closed group) gets the
+  glow around the window instead. Each Claude window counts apart: a session
+  is "in front" only while the window in front shows it, so a session in
+  another sidebar row is named when it speaks, like one in another terminal.
+  The log says `claude voice: Claude sidebar rows for parrotflow, redcrawl`
+  when the rows found change.
   Codex in its desktop app (ChatGPT.app) is framed the same way. Codex 0.157
   and later run terminal sessions through one shared app server, so the
   process no longer tells which terminal a session is in. Then the window is
@@ -2167,13 +2180,14 @@ cover it.
   summary.
 - **Skip** stops this session's answer. It is off while another session
   speaks.
-- **Focus** lets only this session speak. The others are held, and their
-  answers wait. **Focus here** on a held session moves the focus there. The
+- **Focus** lets only this session speak, its progress lines too. The others
+  are held, and their answers wait. **Focus here** on a held session moves the focus there. The
   solid Focus icon, with the held count, ends it, and the held sessions catch
   up as after a pause. A focus does not survive a relaunch.
 
 While the focused session is silent, the glow around its window breathes: it
-rises and falls over 4 seconds. With Reduce Motion it stays still. When the
+rises and falls over 4 seconds. A Claude app session whose sidebar row is
+marked has no glow, so it does not breathe. With Reduce Motion it stays still. When the
 session speaks, the glow follows the voice again. `frame: false` turns this
 glow off too. The log says `claude voice: paused parrotflow (session pill),
 2 waiting` and `claude voice: focus on parrotflow (session pill), 3 held

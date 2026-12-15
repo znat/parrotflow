@@ -2961,10 +2961,11 @@ struct Config: Decodable, Equatable {
         var folderless: [String] = []
         /// What `problems()` says about an `agents:` it could not read.
         var refusedAgents: String?
+        /// Short lines while the session in focus works.
         var progress = true
         /// Progress lines in the model's words, with the reason when there is one.
         var explain = true
-        /// A glow around the window of the session that is speaking.
+        /// A glow around the window of the session that is speaking, or a mark on its Claude app row.
         var frame = true
         /// A name under `models:`. Empty means the default model.
         var model = ""

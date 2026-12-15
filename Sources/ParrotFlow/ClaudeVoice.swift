@@ -121,6 +121,8 @@ final class ClaudeVoice {
     /// The focused session whose window breathes.
     private var breathing: String?
     private var lastUnplaced: String?
+    /// What each Claude app window shows, read with the session pills.
+    private var appPages: [SessionPlace] = []
     private var breathMisses: (session: String, count: Int)?
     private var lookedForIdle = Date.distantPast
     private var readingTitles = false
@@ -150,6 +152,9 @@ final class ClaudeVoice {
     private var take: [[Float]?]?
     private var dictationWatch: Timer?
     private let frame = SpeakingFrame()
+    /// In the Claude app, the speaking session's sidebar row is marked in place of the glow.
+    private let marks = SidebarMarks()
+    private var sidebarRows: [SidebarRow] = []
     private var settings = Config.Voice()
     private var config = Config()
     private var listener: SocketListener?
@@ -244,16 +249,22 @@ final class ClaudeVoice {
         speaker.localVoice = settings.localVoice
         speaker.localPlacement = PocketTtsModelPlacement(rawValue: settings.localPlacement) ?? .gpu
         frame.color = ContextIdentity.nsColor(config.feedback.primaryColor)
+        marks.primaryColor = config.feedback.primaryColor
         if !settings.frame { frame.hide(now: true) }
+        updateMarks()
         if settings.frame, !framed {
             breathing = nil
             breatheIfSilent()
         }
-        speaker.onSpeakingSession = { [weak self] id in self?.frameSession(id) }
+        speaker.onSpeakingSession = { [weak self] id in
+            self?.frameSession(id)
+            self?.updateMarks()
+        }
         // A buffer queued before a stop, or the idle engine's silence, would end the breathing.
         speaker.onLevel = { [weak self] rms in
             guard let self, self.speaker.speakingSession != nil else { return }
             self.frame.level(rms)
+            self.marks.level(rms)
         }
         speaker.onLineDone = { [weak self] line in self?.lineDone(line) }
         speaker.onSentence = { [weak self] line, sentence, samples in
@@ -811,10 +822,23 @@ final class ClaudeVoice {
 
     var focusedSession: String? { queue.focus }
 
-    /// A session with a pill and a saved pause gets its pause back now, not at its next hook: the app
-    /// may keep its process stopped.
-    func restorePauses(of placed: [String]) {
-        for id in placed where pausesToRestore.remove(id) != nil {
+    /// Each second, from the session pills' reads. A session with a pill and a saved pause gets its
+    /// pause back now, not at its next hook: the app may keep its process stopped.
+    func placed(_ places: [SessionPlace], rows: [SidebarRow]) {
+        appPages = places.filter(\.always)
+        let found = Set(rows.map(\.session))
+        if found != Set(sidebarRows.map(\.session)) {
+            let named = found.map(project(of:)).sorted().joined(separator: ", ")
+            Log.write("claude voice: Claude sidebar rows for " + (named.isEmpty ? "no session" : named))
+        }
+        // The silent focused session breathes on its window only while it has no row.
+        let tracked = speaker.speakingSession ?? queue.focus
+        let changed = tracked.map { found.contains($0) != sidebarRows.contains { $0.session == tracked } } ?? false
+        sidebarRows = rows
+        // A row that shows or goes changes where the voice is marked: the row or the window's glow.
+        if changed { frameSession(speaker.speakingSession) }
+        updateMarks()
+        for id in places.map(\.session) where pausesToRestore.remove(id) != nil {
             queue.pause(session: id)
             Log.write("claude voice: restored the pause of \(project(of: id)), its pill is shown")
         }
@@ -1060,8 +1084,8 @@ final class ClaudeVoice {
     ) {
         let now = Date()
         if !line.urgent {
-            // Progress is for someone watching; away, only answers and asks are said.
-            if !watching(session) { return }
+            // Progress is for the session you focus on. Without a focus, only answers and asks are said.
+            if queue.focus != session { return }
             if !queue.takesProgress(from: session) || speaker.isSpeaking { return }
             if now.timeIntervalSince(lastProgressAt) < progressInterval { return }
             if line.kind == .read, lastKind == .read,
@@ -1337,12 +1361,13 @@ final class ClaudeVoice {
 
     // MARK: - Which session is talking
 
-    /// The app this session's Claude runs in is in front. In the desktop
-    /// app, every session there counts. Without a pid: the window title.
+    /// The app this session's Claude runs in is in front, on this session's window or pane. In the
+    /// desktop app, the window in front shows this session. Without a pid: the window title.
     private func watching(_ id: String) -> Bool {
         guard let session = sessions[id] else { return false }
         guard let host = host(of: id) else { return Self.inFront(project: session.project, agent: session.agent) }
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == host else { return false }
+        if isClaudeApp(host) { return showsInFront(id, host: host) }
         // With two windows in one app, only the session's own counts.
         guard let pinned = session.rect ?? session.window.flatMap(SpeakingFrame.frame(of:)) else { return true }
         // By place, not by reference: Ghostty rebuilds its elements as focus moves.
@@ -1353,6 +1378,19 @@ final class ClaudeVoice {
         }
         guard let focused = SpeakingFrame.focusedWindow(host: host).flatMap(SpeakingFrame.frame(of:)) else { return true }
         return SpeakingFrame.close(focused, pinned)
+    }
+
+    private func isClaudeApp(_ host: pid_t) -> Bool {
+        NSRunningApplication(processIdentifier: host)?.bundleIdentifier == CodingAgent.claude.desktopApp
+    }
+
+    /// The focused Claude app window shows this session. Any window that shows it counts when focus cannot be read.
+    private func showsInFront(_ id: String, host: pid_t) -> Bool {
+        let shown = appPages.filter { $0.session == id && $0.host == host }
+        guard !shown.isEmpty else { return false }
+        // The focused window may show no session at all, such as a new session's page.
+        guard let focused = SpeakingFrame.focusedWindow(host: host).flatMap(SpeakingFrame.frame(of:)) else { return true }
+        return shown.contains { SpeakingFrame.close($0.window, focused) }
     }
 
     private func host(of id: String) -> pid_t? {
@@ -1434,6 +1472,10 @@ final class ClaudeVoice {
         guard settings.frame, let session = sessions[id], let host = host(of: id) else {
             return frame.hide(now: true)
         }
+        if sidebarRows.contains(where: { $0.session == id }) {
+            if breathe == nil { Log.write("claude voice: \(session.project) marked on its Claude sidebar row, no glow") }
+            return frame.hide(now: true)
+        }
         frame.onRetarget = { [weak self] element, rect in
             self?.sessions[id]?.window = element
             self?.sessions[id]?.rect = rect
@@ -1460,6 +1502,11 @@ final class ClaudeVoice {
         } else {
             breathMissed(breathe)
         }
+    }
+
+    private func updateMarks() {
+        guard settings.enabled, settings.frame else { return marks.hideAll() }
+        marks.show(SidebarMark.marks(queue, speaking: speaker.speakingSession), rows: sidebarRows)
     }
 
     /// The focused session's glow could not be placed: tried again each second, 10 times at most.
@@ -1527,6 +1574,7 @@ final class ClaudeVoice {
             self?.pillQueued = false
             self?.updatePill()
             self?.breatheIfSilent()
+            self?.updateMarks()
             self?.onSessionVoice()
         }
     }
@@ -1635,7 +1683,8 @@ final class ClaudeVoice {
         }
         var session = sessions[id] ?? Session(agent: agent, project: "", account: nil, seen: Date())
         session.idle = false
-        session.project = (cwd as NSString).lastPathComponent
+        // The first folder names the session: a `cd` into a subfolder gave one session two names.
+        if session.project.isEmpty { session.project = (cwd as NSString).lastPathComponent }
         session.account = account
         session.seen = Date()
         if let pid, pid != session.pid {

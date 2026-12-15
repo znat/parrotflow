@@ -2345,7 +2345,7 @@ struct PillView: View {
 /// The compact five-bar voice mark used by recording, processing, and the
 /// collapsed offer. Recording bars are driven only by the recorder's smoothed
 /// RMS level; the timeline exists solely for the distinct processing state.
-private struct ContextMeter: View {
+struct ContextMeter: View {
     var level: Double
     var working = false
 
