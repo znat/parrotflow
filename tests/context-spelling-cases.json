@@ -195,5 +195,21 @@
     "text": "Qodo sent me an invite for tomorrow 9am. Eastern.",
     "context": "Invitation: Qodo intro call\nScheduled for tomorrow at 9:00 Eastern",
     "want": "Qodo sent me an invite for tomorrow 9am. Eastern."
+  },
+  {
+    "note": "an accented name on screen respells the same name said with other accents",
+    "text": "je pense que vous aviez discuté avec Jérôme de mettre la nouvelle unité contre le mur ouest.",
+    "context": "Message from Nicolas, ce que vous voulez c'est qu'on déplace le groupe extérieur ?\nMessage from Gérome, Ok super pour début janvier!",
+    "language": "fr",
+    "want": "je pense que vous aviez discuté avec Gérome de mettre la nouvelle unité contre le mur ouest."
+  },
+  {
+    "note": "a name in the channel, said two letters off, when the word said is no English word",
+    "text": "Hi Prizzy, that's great, thank you.",
+    "context": "Praisy Mittakadapa: Hi Nathan, the review is done.\nNathan Zylbersztejn: Thanks Praisy. It looks good.",
+    "place": "Praisy Mittakadapa",
+    "people": "Praisy Mittakadapa; Nathan Zylbersztejn",
+    "roster": "#sws-engineering; Tasmeen Kathuria; Microsoft Teams Calls; Praisy Mittakadapa",
+    "want": "Hi Praisy, that's great, thank you."
   }
 ]

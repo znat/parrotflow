@@ -1522,7 +1522,10 @@ rewrite, and a rewrite is kept when it wins by enough: "rewrite line" becomes
 `rewrite_line` when the screen shows it. By sound, one voiced sound for its
 unvoiced pair ("b" for "p", "z" for "s") counts as nearly the same, and so does
 a near vowel, unless the dictated word is an ordinary word of the dictation's
-language. A span that already holds the term as a word is not matched, so
+language. Accents do not count, so "Jérôme" matches `Gérome` on screen. A
+person's name from Slack's people or roster may be further off by sound, 0.7
+instead of 0.85, when it stands for one word the dictionary does not know: so
+"Prizzy" becomes `Praisy`. A span that already holds the term as a word is not matched, so
 "Name, do you" keeps its "do". A name that is only English words joined by
 hyphens, such as `#thank-you`, is written English and not code: it needs the
 same gain as any exact match, so "Thank you" stays as said unless the model
