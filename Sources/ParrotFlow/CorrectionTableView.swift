@@ -61,7 +61,7 @@ struct CorrectionView: View {
             alignment: .topLeading
         )
         .foregroundStyle(theme.foreground)
-        .contextSurface(shape, border: theme.edge, theme: theme)
+        .contextSurface(shape, border: theme.edge, theme: theme, light: .arrive)
         .padding(CorrectionMetrics.bleed)
     }
 

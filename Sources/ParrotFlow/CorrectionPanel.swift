@@ -132,6 +132,10 @@ final class CorrectionPanel {
 
     private func build() {
         let hosting = NSHostingView(rootView: CorrectionView().environmentObject(model))
+        // The glow's blur can composite the whole window as an opaque box. See PillHUD.
+        hosting.wantsLayer = true
+        hosting.layer?.isOpaque = false
+        hosting.layer?.backgroundColor = NSColor.clear.cgColor
         let panel = KeyPanel(
             contentRect: NSRect(x: 0, y: 0, width: CorrectionMetrics.width, height: 200),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -179,7 +183,7 @@ final class CorrectionPanel {
 }
 
 enum CorrectionMetrics {
-    static let bleed: CGFloat = 7
+    static let bleed = ContextIdentity.bleed
     static let surfaceWidth: CGFloat = 526
     static let contentPadding: CGFloat = 18
     static let heardWidth: CGFloat = 190

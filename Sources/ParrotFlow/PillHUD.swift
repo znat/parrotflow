@@ -726,6 +726,41 @@ final class PillHUD {
     /// there for good.
     private var pointerHolds = false
 
+    /// Whether the state on screen has anything to click.
+    private var takesMouse = false
+    private var pointerMonitors: [Any] = []
+
+    /// A window that takes the mouse takes it over its whole frame, glow margin
+    /// included. So it takes it only while the pointer is over the surface, and
+    /// a click in the margin reaches the document under it.
+    private func watchPointer() {
+        if takesMouse, pointerMonitors.isEmpty {
+            let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+            if let global = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in
+                self?.followPointer()
+            }) { pointerMonitors.append(global) }
+            if let local = NSEvent.addLocalMonitorForEvents(matching: moves, handler: { [weak self] event in
+                self?.followPointer()
+                return event
+            }) { pointerMonitors.append(local) }
+        } else if !takesMouse {
+            pointerMonitors.forEach(NSEvent.removeMonitor)
+            pointerMonitors = []
+        }
+        followPointer()
+    }
+
+    private func followPointer() {
+        guard let panel else { return }
+        let surface = panel.frame.insetBy(dx: currentBleed, dy: currentBleed)
+        let ignores = !(takesMouse && surface.contains(NSEvent.mouseLocation))
+        guard panel.ignoresMouseEvents != ignores else { return }
+        panel.ignoresMouseEvents = ignores
+        // A window that stops taking the mouse may not tell `onHover` the
+        // pointer left, and the offer would stay held open.
+        if ignores, takesMouse, case .offer = model.state { model.onHover?(false) }
+    }
+
     /// Keep the expanded offer readable for its whole lifetime, then contract
     /// it into the compact tab. `open(false)` performs the actual 180ms frame
     /// morph, so the surface, hard shadow and contents finish as the same live
@@ -931,13 +966,13 @@ final class PillHUD {
             // Both stages. The tab is the smaller reason and the newer one: it
             // is opened by the pointer resting on it, and a window that ignores
             // the mouse is never rested on.
-            panel.ignoresMouseEvents = false
+            takesMouse = true
         } else {
             // On an alert the pointer holds the clock and a click copies a code
             // block. The voice pill has buttons.
             switch state {
-            case .alert, .voice: panel.ignoresMouseEvents = false
-            default: panel.ignoresMouseEvents = true
+            case .alert, .voice: takesMouse = true
+            default: takesMouse = false
             }
             // No offer, nothing for the pointer to hold: `hovering` reads these
             // and must not act on a duration left behind by the last one.
@@ -959,6 +994,7 @@ final class PillHUD {
             fadeIn(panel)
             logFrame("raised")
         }
+        watchPointer()
 
         guard let duration else { return }
         let work = DispatchWorkItem { [weak self] in self?.fadeOut() }
@@ -1049,6 +1085,8 @@ final class PillHUD {
             // otherwise inherit a caret that has long since moved.
             self.near = nil
             panel.orderOut(nil)
+            self.takesMouse = false
+            self.watchPointer()
             self.model.onScreen = false
             // Back to full strength while off screen, or the next appearance
             // starts from a panel that is already invisible and stays that way.
@@ -1079,6 +1117,8 @@ final class PillHUD {
             context.duration = Self.frameMotion
             context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             panel.animator().setFrame(frame, display: true)
+        } completionHandler: { [weak self] in
+            self?.followPointer()
         }
     }
 
@@ -1195,6 +1235,12 @@ final class PillHUD {
         // light appearance as well as its charcoal dark appearance.
         panel.appearance = nil
         self.panel = panel
+        // The surface can move under a still pointer: `aim(at:)`, a morph.
+        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: panel, queue: .main) {
+                [weak self] _ in self?.followPointer()
+            }
+        }
     }
 
     /// Where a pill of this window size sits: next to the words when this
@@ -1474,9 +1520,9 @@ enum PillMetrics {
     static let tabDwell: TimeInterval = 0.12
 
     /// Transparent drawing margin between the surface and the window edge.
-    /// Seven points contains the three-point hard shadow and outline without
-    /// creating a broad invisible region that could swallow document clicks.
-    static let bleed: CGFloat = 7
+    /// It holds the hard shadow and the glow's blur without a broad invisible
+    /// region that could swallow document clicks.
+    static let bleed = ContextIdentity.bleed
     static let dockBleed = bleed
 
     /// Every state uses the same tight margin; state changes only resize the
@@ -2309,7 +2355,7 @@ struct PillView: View {
         // One quiet platinum/charcoal surface in every state. Warning offers
         // retain amber/scarlet in their outline and text.
         .foregroundStyle(theme.foreground)
-        .contextSurface(shape, border: border, theme: theme)
+        .contextSurface(shape, border: border, theme: theme, light: light)
         // The tight margin needed by the hard-offset shadow. See
         // `PillMetrics.dockBleed`.
         //
@@ -2327,6 +2373,15 @@ struct PillView: View {
 
     private var effectiveColorScheme: ColorScheme {
         model.theme.resolved(against: colorScheme)
+    }
+
+    private var light: ContextLight {
+        switch model.state {
+        case .recording: return .listen
+        case .working: return .work
+        case .offer(_, _, _, true), .alert, .voice: return .arrive
+        case .offer, .notice, .clipboard: return .none
+        }
     }
 
     private var border: Color {
