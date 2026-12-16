@@ -17,24 +17,22 @@ enum ContextAppearance: String, Codable, CaseIterable {
     }
 }
 
-/// The visual constants shared by the Context pill, launch panel and status
-/// mark. The configured colour is the light-appearance accent; dark appearance
-/// lifts the same hue until it clears the charcoal surface.
+/// The visual constants shared by the Context pill, launch panel, setup and
+/// status mark. The configured colour is the light-appearance accent; dark
+/// appearance lifts the same hue until it clears the graphite surface.
 enum ContextIdentity {
     static let defaultPrimary = "#5F46CA"
-    static let radius: CGFloat = 6
-    static let shadowOffset: CGFloat = 3
     static let glowBlur: CGFloat = 6
-    /// Window margin round a lit surface. The glow has to fade out inside it,
-    /// or its edge is cut square.
+    /// Room each window leaves around its surface for the offset, the ambient
+    /// shadow and the glow. The glow has to fade out inside it, or its edge is
+    /// cut square.
     static let bleed: CGFloat = 14
+    /// Setup and the tour leave room on the right and bottom only, so a
+    /// `.window` surface draws the offset and no ambient shadow.
+    static let windowGutter: CGFloat = 3
 
-    static let lightSurface = NSColor(
-        srgbRed: 0xF4 / 255, green: 0xF2 / 255, blue: 0xFD / 255, alpha: 1
-    )
-    static let darkSurface = NSColor(
-        srgbRed: 0x28 / 255, green: 0x26 / 255, blue: 0x36 / 255, alpha: 1
-    )
+    static let lightSurface = NSColor(srgbRed: 0xFB / 255, green: 0xFA / 255, blue: 0xF7 / 255, alpha: 1)
+    static let darkSurface = NSColor(srgbRed: 0x20 / 255, green: 0x1F / 255, blue: 0x1D / 255, alpha: 1)
 
     /// A neutral drawn for the default purple, turned to the accent's hue.
     /// The default gives the neutral back unchanged; a greyer accent gives a
@@ -52,12 +50,16 @@ enum ContextIdentity {
     }
 
     static func tinted(_ rgb: UInt32, _ hex: String) -> NSColor {
-        tinted(NSColor(srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255,
-                       blue: CGFloat(rgb & 0xFF) / 255, alpha: 1), hex)
+        tinted(rgbColor(rgb), hex)
     }
 
-    static func surface(_ hex: String, dark: Bool) -> NSColor {
-        tinted(dark ? darkSurface : lightSurface, hex)
+    static func rgbColor(_ rgb: UInt32) -> NSColor {
+        NSColor(srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255,
+                blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
+    }
+
+    static func surface(dark: Bool) -> NSColor {
+        dark ? darkSurface : lightSurface
     }
 
     /// `#RRGGBB`, normalised for display and comparison.
@@ -75,12 +77,7 @@ enum ContextIdentity {
         guard let value = UInt32(digits, radix: 16) else {
             return nsColor(defaultPrimary)
         }
-        return NSColor(
-            srgbRed: CGFloat((value >> 16) & 0xFF) / 255,
-            green: CGFloat((value >> 8) & 0xFF) / 255,
-            blue: CGFloat(value & 0xFF) / 255,
-            alpha: 1
-        )
+        return rgbColor(value)
     }
 
     /// Preserve the chosen hue while ensuring primary marks do not disappear
@@ -89,7 +86,7 @@ enum ContextIdentity {
     /// appearance's readable pole.
     static func accent(_ hex: String, dark: Bool) -> NSColor {
         let base = nsColor(hex).usingColorSpace(.sRGB) ?? nsColor(defaultPrimary)
-        return readable(base, on: surface(hex, dark: dark), ratio: 3, dark: dark)
+        return readable(base, on: surface(dark: dark), ratio: 3, dark: dark)
     }
 
     /// `color` unchanged when it already has `ratio` against `ground`, else moved
@@ -108,7 +105,7 @@ enum ContextIdentity {
     }
 
     /// Whichever neutral has more contrast with a filled accent. The accent is
-    /// configurable, so its label cannot safely assume white or charcoal from
+    /// configurable, so its label cannot safely assume white or graphite from
     /// the surrounding appearance alone.
     static func foreground(on color: NSColor) -> NSColor {
         contrast(.white, color) >= contrast(.black, color) ? .white : .black
@@ -131,37 +128,87 @@ enum ContextIdentity {
     }
 }
 
+enum ContextRadius {
+    static let panel: CGFloat = 3
+    static let control: CGFloat = 3
+    static let key: CGFloat = 2
+    static let pill: CGFloat = 4
+    static let window: CGFloat = 6
+}
+
+/// What a raised surface is, which fixes its corner and its fill.
+enum ContextSurfaceKind {
+    case panel, pill, window
+
+    var radius: CGFloat {
+        switch self {
+        case .panel: ContextRadius.panel
+        case .pill: ContextRadius.pill
+        case .window: ContextRadius.window
+        }
+    }
+
+    var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
+}
+
+/// The state a surface's offset shows: a neutral line at rest, the accent while
+/// something is live, amber for a warning.
+enum ContextLight {
+    case rest, live, caution
+}
+
 struct ContextTheme {
     let scheme: ColorScheme
     let primaryHex: String
 
     var dark: Bool { scheme == .dark }
-    var foreground: Color { Color(nsColor: ContextIdentity.tinted(dark ? 0xEEEDFA : 0x2D2848, primaryHex)) }
-    /// 12-point text, so held at 4.5:1 against the tinted surface whatever the accent.
-    var muted: Color {
-        Color(nsColor: ContextIdentity.readable(ContextIdentity.tinted(dark ? 0xB3AEC9 : 0x6B6481, primaryHex),
-                                                on: ContextIdentity.surface(primaryHex, dark: dark),
-                                                ratio: 4.5, dark: dark))
-    }
-    var surface: Color { Color(nsColor: ContextIdentity.surface(primaryHex, dark: dark)) }
+
+    var surface: Color { Color(nsColor: ContextIdentity.surface(dark: dark)) }
+    var window: Color { Self.color(dark ? 0x181816 : 0xF1EFE9) }
+    var key: Color { Self.color(dark ? 0x34332F : 0xE7E4DC) }
+    var line: Color { dark ? .white.opacity(0.10) : .black.opacity(0.12) }
+
+    var foreground: Color { Self.color(dark ? 0xF2F0EA : 0x1C1B19) }
+    /// 12-point text, so held at 4.5:1 against the surface.
+    var muted: Color { readable(dark ? 0xA8A498 : 0x5F5B53) }
+    /// Mono caps labels. 4.5:1 on the surface and the window; not on a key.
+    var label: Color { readable(dark ? 0x8E8A80 : 0x6E6A62) }
+
     var accent: Color { Color(nsColor: ContextIdentity.accent(primaryHex, dark: dark)) }
-    /// Revision 09: a light graphic offset on charcoal, the original black
-    /// offset on platinum. Both are opaque shapes with no blur.
-    var hardShadow: Color {
-        dark ? Color(nsColor: ContextIdentity.tinted(0x8F8AA6, primaryHex)) : .black.opacity(0.8)
-    }
-    var edge: Color { foreground.opacity(0.65) }
-    var controlFill: Color { foreground.opacity(dark ? 0.045 : 0.025) }
-    var controlEdge: Color { muted.opacity(0.22) }
-    /// Semantic warning colours stay amber/scarlet, but the platinum surface
-    /// needs darker variants for 12-point text. These clear 4.5:1 there; dark
-    /// appearance keeps the established Parrot colours.
-    var caution: Color { dark ? Parrot.amber : Color(hex: 0x8A5A00) }
-    var failure: Color { dark ? Parrot.scarlet : Color(hex: 0x9D3732) }
     /// Text set directly on the configurable accent.
     var onAccent: Color {
         let fill = ContextIdentity.accent(primaryHex, dark: dark)
         return Color(nsColor: ContextIdentity.foreground(on: fill))
+    }
+
+    var controlFill: Color { dark ? .white.opacity(0.04) : .black.opacity(0.03) }
+    var controlEdge: Color { dark ? .white.opacity(0.12) : .black.opacity(0.12) }
+    /// The thick bottom edge of a key.
+    var keyEdge: Color { dark ? Self.color(0x0A0A09) : .black.opacity(0.35) }
+
+    /// The light platinum surface needs darker variants for 12-point text.
+    var caution: Color { Self.color(dark ? 0xE8AA5A : 0x8A5A00) }
+    var failure: Color { readable(dark ? 0xC25F59 : 0x9D3732) }
+
+    func offset(_ light: ContextLight) -> Color {
+        switch light {
+        case .rest: return dark ? Self.color(0x050504) : Self.color(0x1C1B19).opacity(0.35)
+        case .live: return accent
+        case .caution: return caution
+        }
+    }
+
+    var highlight: Color { .white.opacity(dark ? 0.05 : 0.7) }
+    var ambient: Color { .black.opacity(dark ? 0.4 : 0.22) }
+
+    private func readable(_ rgb: UInt32) -> Color {
+        Color(nsColor: ContextIdentity.readable(ContextIdentity.rgbColor(rgb),
+                                                on: ContextIdentity.surface(dark: dark),
+                                                ratio: 4.5, dark: dark))
+    }
+
+    private static func color(_ rgb: UInt32) -> Color {
+        Color(nsColor: ContextIdentity.rgbColor(rgb))
     }
 }
 
@@ -170,44 +217,60 @@ struct ContextTheme {
 /// `arrive` is one comet round the edge when the surface opens, over a still
 /// glow. `listen` breathes the glow and keeps the comet going: the mic is open.
 /// `work` keeps the comet going faster over a still glow.
-enum ContextLight: Equatable {
+enum ContextGlowMode: Equatable {
     case none, arrive, listen, work
 
     var turn: TimeInterval { self == .work ? 9.6 : 14 }
 }
 
-struct ContextSurface<S: InsettableShape>: ViewModifier {
-    let shape: S
-    let border: Color
+/// Every raised Context surface: a 2-point offset with no blur over a soft
+/// ambient shadow, a one-point line and a highlight along the top edge. Both
+/// shadows stay inside `ContextIdentity.bleed`. A `.window` has no ambient.
+struct ContextSurface: ViewModifier {
+    let kind: ContextSurfaceKind
     let theme: ContextTheme
-    var light: ContextLight = .none
-    @Environment(\.displayScale) private var scale
+    var light: ContextLight = .rest
+    var glow: ContextGlowMode = .none
+    var border: Color?
+
+    static let offset: CGFloat = 2
+    static let ambientDrop: CGFloat = 2
+    static let ambientBlur: CGFloat = 2.5
 
     func body(content: Content) -> some View {
+        let shape = kind.shape
         content
             .background {
-                if light != .none {
-                    ContextGlow(shape: shape, theme: theme, light: light)
+                if glow != .none {
+                    ContextGlow(shape: shape, theme: theme, light: glow)
                 }
-                shape.fill(theme.hardShadow)
-                    .offset(x: ContextIdentity.shadowOffset, y: ContextIdentity.shadowOffset)
-                shape.fill(theme.surface)
+                shape.fill(theme.offset(light))
+                    .offset(x: Self.offset, y: Self.offset)
+                shape.fill(kind == .window ? theme.window : theme.surface)
+                    .shadow(color: kind == .window ? .clear : theme.ambient,
+                            radius: Self.ambientBlur, y: Self.ambientDrop)
             }
-            .overlay(shape.strokeBorder(border, lineWidth: 1 / scale))
+            .overlay(alignment: .top) {
+                theme.highlight
+                    .frame(height: 1)
+                    .padding(.top, 1)
+                    .padding(.horizontal, kind.radius)
+            }
+            .overlay(shape.strokeBorder(border ?? theme.line, lineWidth: 1))
             .overlay {
-                if light != .none {
-                    ContextComet(shape: shape, theme: theme, light: light)
+                if glow != .none {
+                    ContextComet(shape: shape, theme: theme, light: glow)
                 }
             }
     }
 }
 
-/// The accent blurred under the hard shadow. It stays still and only its
+/// The accent blurred under the offset. It stays still and only its
 /// opacity moves, so the blur is drawn once.
 private struct ContextGlow<S: InsettableShape>: View {
     let shape: S
     let theme: ContextTheme
-    let light: ContextLight
+    let light: ContextGlowMode
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var breath = false
 
@@ -229,7 +292,7 @@ private struct ContextGlow<S: InsettableShape>: View {
 private struct ContextComet<S: InsettableShape>: View {
     let shape: S
     let theme: ContextTheme
-    let light: ContextLight
+    let light: ContextGlowMode
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var angle: Double = -90
     @State private var shown = 1.0
@@ -271,10 +334,11 @@ private struct ContextComet<S: InsettableShape>: View {
 }
 
 extension View {
-    func contextSurface<S: InsettableShape>(
-        _ shape: S, border: Color, theme: ContextTheme, light: ContextLight = .none
+    func contextSurface(
+        _ kind: ContextSurfaceKind, theme: ContextTheme, light: ContextLight = .rest,
+        glow: ContextGlowMode = .none, border: Color? = nil
     ) -> some View {
-        modifier(ContextSurface(shape: shape, border: border, theme: theme, light: light))
+        modifier(ContextSurface(kind: kind, theme: theme, light: light, glow: glow, border: border))
     }
 }
 

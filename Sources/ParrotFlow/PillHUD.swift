@@ -763,7 +763,7 @@ final class PillHUD {
 
     /// Keep the expanded offer readable for its whole lifetime, then contract
     /// it into the compact tab. `open(false)` performs the actual 180ms frame
-    /// morph, so the surface, hard shadow and contents finish as the same live
+    /// morph, so the surface, offset and contents finish as the same live
     /// object the user can reopen.
     private func fold(after duration: TimeInterval) {
         guard let panel else { return }
@@ -1232,7 +1232,7 @@ final class PillHUD {
         panel.allowsToolTipsWhenApplicationIsInactive = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
         // Unlike the other HUDs, this surface has an intentional platinum
-        // light appearance as well as its charcoal dark appearance.
+        // light appearance as well as its graphite dark appearance.
         panel.appearance = nil
         self.panel = panel
         // The surface can move under a still pointer: `aim(at:)`, a morph.
@@ -1520,8 +1520,7 @@ enum PillMetrics {
     static let tabDwell: TimeInterval = 0.12
 
     /// Transparent drawing margin between the surface and the window edge.
-    /// It holds the hard shadow and the glow's blur without a broad invisible
-    /// region that could swallow document clicks.
+    /// It holds the offset, the ambient shadow and the glow's blur.
     static let bleed = ContextIdentity.bleed
     static let dockBleed = bleed
 
@@ -2301,7 +2300,7 @@ struct PillView: View {
         // clipped to the capsule instead — so a morph reads as the pill opening
         // with the chips arriving from under its rim, and the surface never
             // leaves the window. The clip stays inside the surface decoration,
-            // whose hard shadow draws outside the shape.
+            // whose shadows draw outside the shape.
         GeometryReader { geo in
             ZStack {
                 switch model.state {
@@ -2352,11 +2351,11 @@ struct PillView: View {
             default: model.onHover?(inside)
             }
         }
-        // One quiet platinum/charcoal surface in every state. Warning offers
+        // One quiet platinum/graphite surface in every state. Warning offers
         // retain amber/scarlet in their outline and text.
         .foregroundStyle(theme.foreground)
-        .contextSurface(shape, border: border, theme: theme, light: light)
-        // The tight margin needed by the hard-offset shadow. See
+        .contextSurface(.pill, theme: theme, glow: glow, border: border)
+        // The margin the offset and the glow need. See
         // `PillMetrics.dockBleed`.
         //
         // The same number `PillMetrics.panelSize` added to the window, and it
@@ -2375,7 +2374,7 @@ struct PillView: View {
         model.theme.resolved(against: colorScheme)
     }
 
-    private var light: ContextLight {
+    private var glow: ContextGlowMode {
         switch model.state {
         case .recording: return .listen
         case .working: return .work
@@ -2384,17 +2383,15 @@ struct PillView: View {
         }
     }
 
-    private var border: Color {
+    private var border: Color? {
         guard case .offer(_, _, let reading, _) = model.state,
-              reading.warning != nil else { return theme.edge }
+              reading.warning != nil else { return nil }
         return reading.stopped ? theme.failure : theme.caution
     }
 
-    /// Revision 08 uses one silhouette in every state so the visible surface,
-    /// outline and hard shadow resize as one object.
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: ContextIdentity.radius, style: .continuous)
-    }
+    /// One silhouette in every state, so the surface, outline and offset
+    /// resize as one object.
+    private var shape: RoundedRectangle { ContextSurfaceKind.pill.shape }
 }
 
 /// The compact five-bar voice mark used by recording, processing, and the
@@ -2480,10 +2477,10 @@ private struct TabContent: View {
                         minHeight: PillMetrics.tabKeyHeight
                     )
                     .background(
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        RoundedRectangle(cornerRadius: ContextRadius.key, style: .continuous)
                             .fill(theme.controlFill)
                             .overlay(
-                                RoundedRectangle(cornerRadius: 3)
+                                RoundedRectangle(cornerRadius: ContextRadius.key)
                                     .strokeBorder(theme.controlEdge, lineWidth: 0.5)
                             )
                     )
@@ -2535,7 +2532,7 @@ private struct RecordingContent: View {
                     .padding(.horizontal, 5)
                     .padding(.vertical, PillMetrics.selectionPadding)
                     .background(
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        RoundedRectangle(cornerRadius: ContextRadius.key, style: .continuous)
                             .fill(theme.accent.opacity(0.16))
                     )
                     .frame(maxWidth: PillMetrics.editWidth, alignment: .leading)
@@ -2752,8 +2749,8 @@ private struct VoiceContent: View {
                         .padding(.horizontal, 3)
                         .frame(minWidth: 20, minHeight: 17)
                         .background {
-                            RoundedRectangle(cornerRadius: 4).fill(theme.controlFill)
-                                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(theme.controlEdge, lineWidth: 0.5) }
+                            RoundedRectangle(cornerRadius: ContextRadius.key).fill(theme.controlFill)
+                                .overlay { RoundedRectangle(cornerRadius: ContextRadius.key).strokeBorder(theme.controlEdge, lineWidth: 0.5) }
                         }
                 }
             }
@@ -2780,10 +2777,10 @@ private struct VoiceContent: View {
     }
 
     private func face(accent: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 4)
+        RoundedRectangle(cornerRadius: ContextRadius.control)
             .fill(accent ? theme.accent.opacity(0.17) : theme.controlFill)
             .overlay {
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: ContextRadius.control)
                     .strokeBorder(accent ? theme.accent : theme.controlEdge, lineWidth: 1)
             }
     }
@@ -2937,7 +2934,7 @@ private struct AlertCode: View {
 
     @State private var copied = false
 
-    private static let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+    private static let shape = RoundedRectangle(cornerRadius: ContextRadius.control, style: .continuous)
 
     var body: some View {
         HStack(alignment: .top, spacing: PillMetrics.gap) {
@@ -3123,7 +3120,7 @@ private struct OfferContent: View {
                     .padding(.horizontal, 5)
                     .padding(.vertical, PillMetrics.selectionPadding)
                     .background(
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        RoundedRectangle(cornerRadius: ContextRadius.key, style: .continuous)
                             .fill(theme.accent.opacity(0.16))
                     )
             }
@@ -3193,15 +3190,15 @@ private struct OfferContent: View {
         .padding(.horizontal, 7)
         .frame(height: PillMetrics.chooseChipHeight)
         .background {
-            RoundedRectangle(cornerRadius: 4)
+            RoundedRectangle(cornerRadius: ContextRadius.control)
                 .fill(lit ? theme.accent.opacity(0.17) : theme.controlFill)
                 .overlay {
-                    RoundedRectangle(cornerRadius: 4).strokeBorder(
+                    RoundedRectangle(cornerRadius: ContextRadius.control).strokeBorder(
                         lit ? theme.accent : theme.controlEdge, lineWidth: 1
                     )
                 }
         }
-        .contentShape(RoundedRectangle(cornerRadius: 4))
+        .contentShape(RoundedRectangle(cornerRadius: ContextRadius.control))
         .onTapGesture { model.onPick?(index) }
         .onHover { over in if over { model.selected = index } }
     }
@@ -3292,10 +3289,10 @@ private struct OfferContent: View {
             .padding(.horizontal, 2)
             .frame(minWidth: 20, minHeight: PillMetrics.holdKeycapHeight)
             .background(
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                RoundedRectangle(cornerRadius: ContextRadius.key, style: .continuous)
                     .fill(theme.controlFill)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        RoundedRectangle(cornerRadius: ContextRadius.key, style: .continuous)
                             .strokeBorder(theme.foreground.opacity(0.25), lineWidth: 0.5)
                     )
             )
@@ -3401,10 +3398,10 @@ private struct OfferContent: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
         .background {
-            RoundedRectangle(cornerRadius: 4)
+            RoundedRectangle(cornerRadius: ContextRadius.control)
                 .fill(lit ? theme.accent.opacity(0.17) : theme.controlFill)
                 .overlay {
-                    RoundedRectangle(cornerRadius: 4).strokeBorder(
+                    RoundedRectangle(cornerRadius: ContextRadius.control).strokeBorder(
                         lit ? theme.accent : theme.controlEdge, lineWidth: 1
                     )
                 }
@@ -3419,7 +3416,7 @@ private struct OfferKeyCap: View {
     let lit: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.contextPrimaryColor) private var primaryColor
-    private static let radius: CGFloat = 4
+    private static let radius = ContextRadius.key
 
     var body: some View {
         Text(key)

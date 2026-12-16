@@ -846,17 +846,14 @@ struct PermissionsView: View {
             }
         }
         .padding(PermissionMetrics.padding(for: model.current))
-        .frame(width: PermissionMetrics.width(for: model.current) - ContextIdentity.shadowOffset)
-        .frame(height: PermissionMetrics.height(for: model.current).map { $0 - ContextIdentity.shadowOffset })
+        .frame(width: PermissionMetrics.width(for: model.current) - ContextIdentity.windowGutter)
+        .frame(height: PermissionMetrics.height(for: model.current).map { $0 - ContextIdentity.windowGutter })
         .foregroundStyle(theme.foreground)
-        .contextSurface(
-            RoundedRectangle(cornerRadius: ContextIdentity.radius, style: .continuous),
-            border: theme.edge, theme: theme
-        )
-        // The offset shape must fit inside the hosting view's bounds; without
-        // this gutter, AppKit clips the shadow at the right and bottom edges.
-        .padding(.trailing, ContextIdentity.shadowOffset)
-        .padding(.bottom, ContextIdentity.shadowOffset)
+        .contextSurface(.window, theme: theme)
+        // The shadows must fit inside the hosting view's bounds; without this
+        // gutter, AppKit clips them at the right and bottom edges.
+        .padding(.trailing, ContextIdentity.windowGutter)
+        .padding(.bottom, ContextIdentity.windowGutter)
         // The setup flow has an intentional appearance, including its static
         // panels. The native window supplies the same appearance at runtime.
         .environment(\.colorScheme, .dark)
@@ -880,10 +877,10 @@ private struct Instrument: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: ContextIdentity.radius, style: .continuous)
+            RoundedRectangle(cornerRadius: ContextRadius.panel, style: .continuous)
                 .fill(theme.controlFill)
                 .overlay {
-                    RoundedRectangle(cornerRadius: ContextIdentity.radius, style: .continuous)
+                    RoundedRectangle(cornerRadius: ContextRadius.panel, style: .continuous)
                         .strokeBorder(theme.controlEdge)
                 }
 
@@ -1075,7 +1072,7 @@ private struct StepPane: View {
                 Spacer()
 
                 Button(actionTitle, action: onAsk)
-                    .buttonStyle(ContextSetupButton(primary: true))
+                    .buttonStyle(ContextButtonStyle(role: .primary))
                     .keyboardShortcut(.defaultAction)
             }
         }
@@ -1126,8 +1123,8 @@ enum SetupMetrics {
     static var gap: CGFloat { at(9) }
     static var indent: CGFloat { glyph + gap }
     /// The corner the card and the code field are cut with.
-    static var radius: CGFloat { ContextIdentity.radius }
-    static var fieldRadius: CGFloat { 4 }
+    static var radius: CGFloat { ContextRadius.panel }
+    static var fieldRadius: CGFloat { ContextRadius.control }
 }
 
 /// Screen one: every model this launch is about to fetch, and what it costs.
@@ -1351,7 +1348,7 @@ private struct SetupPane: View {
             if let (before, after) = keySentence, hotkeyRegistered {
                 HStack(spacing: at(5)) {
                     Text(before)
-                    HotkeyBadge(text: hotkeyDisplay)
+                    ContextKeycap(text: hotkeyDisplay, size: SetupMetrics.at(12))
                     Text(after)
                 }
                 .font(.system(size: at(12)))
@@ -1506,11 +1503,11 @@ private struct SetupFoot: View {
             Group {
                 if prominent, !disabled {
                     Button(title, action: action)
-                        .buttonStyle(ContextSetupButton(primary: true))
+                        .buttonStyle(ContextButtonStyle(role: .primary))
                         .keyboardShortcut(.defaultAction)
                 } else {
                     Button(title, action: action)
-                        .buttonStyle(ContextSetupButton())
+                        .buttonStyle(ContextButtonStyle())
                 }
             }
             .controlSize(.large)
@@ -1587,12 +1584,12 @@ private struct EspeakCard: View {
 
             HStack(spacing: SetupMetrics.at(10)) {
                 Button("Install with Terminal", action: onInstall)
-                    .buttonStyle(ContextSetupButton(primary: true))
+                    .buttonStyle(ContextButtonStyle(role: .primary))
                 Button(copied ? "Copied" : "Copy the command") {
                     EspeakInstall.copyCommand()
                     copied = true
                 }
-                .buttonStyle(ContextSetupButton())
+                .buttonStyle(ContextButtonStyle())
             }
             .padding(.top, SetupMetrics.at(2))
         }
@@ -1707,58 +1704,5 @@ private struct EspeakWaitingCard: View {
             RoundedRectangle(cornerRadius: SetupMetrics.radius, style: .continuous)
                 .strokeBorder(theme.caution.opacity(0.6), lineWidth: SetupMetrics.at(1))
         }
-    }
-}
-
-/// The same bordered field this window already draws for a key combination
-/// — one mark for "this is a key you press," not two.
-private struct HotkeyBadge: View {
-    let text: String
-    @Environment(\.contextPrimaryColor) private var primary
-
-    private var theme: ContextTheme { .init(scheme: .dark, primaryHex: primary) }
-
-    var body: some View {
-        Text(text)
-            .font(.system(size: SetupMetrics.at(12), weight: .medium, design: .rounded))
-            .foregroundStyle(theme.foreground)
-            .padding(.horizontal, SetupMetrics.at(8))
-            .padding(.vertical, SetupMetrics.at(2))
-            .background(
-                theme.accent.opacity(0.13),
-                in: RoundedRectangle(cornerRadius: SetupMetrics.fieldRadius, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: SetupMetrics.fieldRadius, style: .continuous)
-                    .strokeBorder(theme.accent.opacity(0.7), lineWidth: SetupMetrics.at(1))
-            }
-    }
-}
-
-/// The compact outlined control used by the tour-adjacent setup screens. It
-/// keeps the primary action present without importing AppKit's blue button
-/// into the fixed lavender surface.
-private struct ContextSetupButton: ButtonStyle {
-    var primary = false
-    @Environment(\.contextPrimaryColor) private var primaryColor
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let theme = ContextTheme(scheme: .dark, primaryHex: primaryColor)
-        configuration.label
-            .font(.system(size: primary ? 13 : 12, weight: primary ? .medium : .regular))
-            .foregroundStyle(theme.foreground.opacity(configuration.isPressed ? 0.65 : 1))
-            .padding(.horizontal, primary ? 16 : 12)
-            .padding(.vertical, primary ? 7 : 5)
-            .background(
-                primary ? theme.accent.opacity(configuration.isPressed ? 0.12 : 0.18)
-                    : theme.controlFill,
-                in: RoundedRectangle(cornerRadius: 4, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(primary ? theme.accent : theme.controlEdge, lineWidth: 1)
-            }
-            .opacity(isEnabled ? 1 : 0.4)
     }
 }

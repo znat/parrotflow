@@ -16,8 +16,7 @@ import SwiftUI
 /// says what the app is doing, in the app's own face, points at the skill that
 /// adapts the app, and goes.
 ///
-/// Revision 08 uses the same adaptive Context surface as the pill: a six-point
-/// rounded box, one fine outline, and a crisp three-point hard shadow.
+/// It uses the same adaptive Context surface as the pill. See `ContextSurface`.
 final class LaunchPanel {
 
     private var panel: NSPanel?
@@ -266,7 +265,6 @@ enum LaunchMetrics {
     static func windowSize(for moment: LaunchModel.Moment) -> NSSize {
         NSSize(width: width + bleed * 2, height: height(for: moment) + bleed * 2)
     }
-    /// Transparent room for the three-point shadow and one-point outline.
     static let bleed = ContextIdentity.bleed
     static let mark: CGFloat = 54
 }
@@ -420,7 +418,7 @@ struct LaunchView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 12)
                     Button("Got it", action: onHide)
-                        .buttonStyle(ContextLaunchButton(primary: true))
+                        .buttonStyle(ContextButtonStyle(role: .primary))
                 }
                 .padding(.top, 14)
             case .downloading:
@@ -437,7 +435,7 @@ struct LaunchView: View {
                 countdownBar.clipShape(surfaceShape)
             }
         }
-        .contextSurface(surfaceShape, border: theme.edge, theme: theme, light: .arrive)
+        .contextSurface(.panel, theme: theme, glow: .arrive)
         .overlay(alignment: .topTrailing) {
             if model.moment == .ready {
                 LaunchClose(theme: theme, action: onHide).padding(10)
@@ -450,9 +448,7 @@ struct LaunchView: View {
         .environment(\.colorScheme, effectiveColorScheme)
     }
 
-    private var surfaceShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: ContextIdentity.radius, style: .continuous)
-    }
+    private var surfaceShape: RoundedRectangle { ContextSurfaceKind.panel.shape }
 
     /// How long the ready line has left, draining toward the right edge.
     private var countdownBar: some View {
@@ -491,18 +487,7 @@ struct LaunchView: View {
         if let hotkey = model.hotkey {
             HStack(spacing: 7) {
                 Text("Hold")
-                Text(hotkey)
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                    .foregroundStyle(theme.foreground)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 2)
-                    .background(theme.accent.opacity(0.13), in: RoundedRectangle(
-                        cornerRadius: 4, style: .continuous
-                    ))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .strokeBorder(theme.accent.opacity(0.65), lineWidth: 1)
-                    }
+                ContextKeycap(text: hotkey, size: 13)
                 Text("to dictate")
             }
             .font(.system(size: 14))
@@ -553,7 +538,7 @@ struct LaunchView: View {
             HStack {
                 Spacer()
                 Button("Hide", action: onHide)
-                    .buttonStyle(ContextLaunchButton())
+                    .buttonStyle(ContextButtonStyle())
             }
             .padding(.top, 15)
         }
@@ -650,9 +635,9 @@ private struct SkillCommandBlock: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background(theme.controlFill, in: RoundedRectangle(cornerRadius: 4))
+        .background(theme.controlFill, in: RoundedRectangle(cornerRadius: ContextRadius.control))
         .overlay {
-            RoundedRectangle(cornerRadius: 4).strokeBorder(theme.controlEdge, lineWidth: 1)
+            RoundedRectangle(cornerRadius: ContextRadius.control).strokeBorder(theme.controlEdge, lineWidth: 1)
         }
         .task(id: copiedAt) {
             guard copiedAt != nil else { return }
@@ -682,7 +667,7 @@ private struct LaunchClose: View {
                 .frame(width: 20, height: 20)
                 .background(
                     hot ? theme.foreground.opacity(0.08) : .clear,
-                    in: RoundedRectangle(cornerRadius: 4)
+                    in: RoundedRectangle(cornerRadius: ContextRadius.control)
                 )
                 .contentShape(Rectangle())
         }
@@ -710,35 +695,6 @@ private struct Breath: View {
                 withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
                     lit = true
                 }
-            }
-    }
-
-    private var theme: ContextTheme {
-        ContextTheme(scheme: colorScheme, primaryHex: primaryColor)
-    }
-}
-
-private struct ContextLaunchButton: ButtonStyle {
-    var primary = false
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.contextPrimaryColor) private var primaryColor
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: primary ? 13 : 12, weight: primary ? .medium : .regular))
-            .foregroundStyle(theme.foreground.opacity(configuration.isPressed ? 0.65 : 1))
-            .padding(.horizontal, primary ? 20 : 13)
-            .padding(.vertical, primary ? 7 : 5)
-            .background(
-                primary ? theme.accent.opacity(configuration.isPressed ? 0.12 : 0.18)
-                    : theme.controlFill,
-                in: RoundedRectangle(cornerRadius: 4)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 4).strokeBorder(
-                    primary ? theme.accent : theme.controlEdge,
-                    lineWidth: primary ? 1 : 0.5
-                )
             }
     }
 

@@ -80,6 +80,8 @@ cp "$ROOT"/Resources/ParrotSolid*.png "$APP/Contents/Resources/"
 # The drawing itself, not a cut of it. AppKit renders SVG, and the launch panel
 # draws the bird at 76 points — three times the largest PNG here.
 cp "$ROOT/Resources/parrot.svg" "$APP/Contents/Resources/"
+# Geist and Geist Mono, with their OFL licence. See ContextFont.
+cp -R "$ROOT/Resources/Fonts" "$APP/Contents/Resources/Fonts"
 
 # The shipped transforms and the default config.yaml are seeded from here —
 # copied, not baked into the binary as strings, so there is one copy of each

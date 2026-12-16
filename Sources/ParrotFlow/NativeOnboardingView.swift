@@ -44,13 +44,13 @@ struct NativeOnboardingView: View {
             if showsControls { footer }
         }
         .padding(28)
-        .frame(width: Self.width - ContextIdentity.shadowOffset,
-               height: (showsControls ? Self.height : Self.filmHeight) - ContextIdentity.shadowOffset)
+        .frame(width: Self.width - ContextIdentity.windowGutter,
+               height: (showsControls ? Self.height : Self.filmHeight) - ContextIdentity.windowGutter)
         .foregroundStyle(theme.foreground)
-        .contextSurface(RoundedRectangle(cornerRadius: 8), border: theme.edge, theme: theme)
+        .contextSurface(.window, theme: theme)
         .tourSpotlight(frame.spotlightAmount)
-        .padding(.trailing, ContextIdentity.shadowOffset)
-        .padding(.bottom, ContextIdentity.shadowOffset)
+        .padding(.trailing, ContextIdentity.windowGutter)
+        .padding(.bottom, ContextIdentity.windowGutter)
         .environment(\.colorScheme, .dark)
     }
 
@@ -121,7 +121,7 @@ struct NativeOnboardingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(theme.surface)
-        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(theme.controlEdge))
+        .overlay(RoundedRectangle(cornerRadius: ContextRadius.control).strokeBorder(theme.controlEdge))
     }
 
     private func codeText(at index: Int) -> Text {
@@ -163,8 +163,8 @@ struct NativeOnboardingView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(theme.controlFill, in: RoundedRectangle(cornerRadius: 5))
-        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(theme.controlEdge))
+        .background(theme.controlFill, in: RoundedRectangle(cornerRadius: ContextRadius.control))
+        .overlay(RoundedRectangle(cornerRadius: ContextRadius.control).strokeBorder(theme.controlEdge))
         .overlay(alignment: .bottomLeading) {
             // Like the live learning dialog, this floats above the destination
             // app. It must not resize the composer or push into the transcript.

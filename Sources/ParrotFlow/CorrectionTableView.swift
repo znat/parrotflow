@@ -61,12 +61,8 @@ struct CorrectionView: View {
             alignment: .topLeading
         )
         .foregroundStyle(theme.foreground)
-        .contextSurface(shape, border: theme.edge, theme: theme, light: .arrive)
+        .contextSurface(.panel, theme: theme, glow: .arrive)
         .padding(CorrectionMetrics.bleed)
-    }
-
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: ContextIdentity.radius, style: .continuous)
     }
 
     private var header: some View {
@@ -149,7 +145,7 @@ struct CorrectionView: View {
             .foregroundStyle(theme.muted)
             .padding(.horizontal, 7)
             .padding(.vertical, 5)
-            .background(theme.controlFill, in: RoundedRectangle(cornerRadius: 4))
+            .background(theme.controlFill, in: RoundedRectangle(cornerRadius: ContextRadius.control))
         }
         .buttonStyle(.plain)
         .padding(.top, 6)
@@ -204,7 +200,7 @@ struct CorrectionView: View {
                     .padding(.vertical, 2)
                     .background(
                         (primary ? theme.onAccent.opacity(0.17) : theme.controlFill),
-                        in: RoundedRectangle(cornerRadius: 3)
+                        in: RoundedRectangle(cornerRadius: ContextRadius.key)
                     )
             }
             .foregroundStyle(primary ? theme.onAccent : theme.foreground)
@@ -212,10 +208,10 @@ struct CorrectionView: View {
             .padding(.vertical, 7)
             .background(
                 primary ? theme.accent : theme.controlFill,
-                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                in: RoundedRectangle(cornerRadius: ContextRadius.control, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                RoundedRectangle(cornerRadius: ContextRadius.control, style: .continuous)
                     .strokeBorder(primary ? theme.accent : theme.controlEdge, lineWidth: 1)
             }
         }
@@ -230,10 +226,10 @@ private extension View {
             .foregroundStyle(theme.foreground)
             .background(
                 theme.controlFill,
-                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+                in: RoundedRectangle(cornerRadius: ContextRadius.control, style: .continuous)
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                RoundedRectangle(cornerRadius: ContextRadius.control, style: .continuous)
                     .strokeBorder(
                         focused ? theme.accent : theme.controlEdge,
                         lineWidth: focused ? 1.25 : 1
