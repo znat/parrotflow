@@ -104,6 +104,14 @@ progress:
     tool: Bash
     input: { description: "Checking the log" }
     want: "Checking the log"
+  - name: a verb that ends in "ing" still gets one
+    tool: Bash
+    input: { description: "Ping the server" }
+    want: "Pinging the server"
+  - name: bring is a verb, not a gerund
+    tool: Bash
+    input: { description: "Bring the branch up to date" }
+    want: "Bringing the branch up to date"
   - name: first word is not a plain word
     tool: Bash
     input: { description: "npm-install deps" }

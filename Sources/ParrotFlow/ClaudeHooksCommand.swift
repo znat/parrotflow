@@ -1880,6 +1880,23 @@ enum ClaudeHooksCommand {
             print("✗ \(path) is not a line case file")
             return 2
         }
+        let answers = only == "statuses" ? [] : file.answers?.cases ?? []
+        let statuses = only == "answers" ? [] : file.statuses?.cases ?? []
+        guard !answers.isEmpty || !statuses.isEmpty else {
+            print("✗ \(path) has no cases to run")
+            return 2
+        }
+        var rules: [String] = []
+        for checks in [file.answers?.checks, file.statuses?.checks].compactMap({ $0 }) {
+            rules += (checks.never ?? []) + (checks.must ?? [:]).values
+        }
+        for item in answers { rules += (item.want ?? []) + (item.never ?? []) }
+        for item in statuses { rules += (item.want ?? []) + (item.never ?? []) }
+        let broken = rules.filter { (try? NSRegularExpression(pattern: $0)) == nil }
+        guard broken.isEmpty else {
+            broken.forEach { print("✗ /\($0)/ is not a regular expression") }
+            return 2
+        }
         guard let rewrite = VoicePrompt.rewrite.current, let explain = VoicePrompt.explain.current else {
             print("✗ a voice prompt is missing")
             return 1

@@ -555,7 +555,10 @@ enum ClaudeSpeakable {
         "grep", "sit", "trim", "wrap", "skip", "strip", "commit", "rerun", "submit", "begin",
     ]
 
+    private static let endInIng: Set<String> = ["ping", "bring", "ring", "sing", "sting", "string", "swing", "cling", "fling", "wring"]
+
     static func gerund(_ verb: String) -> String {
+        if endInIng.contains(verb) { return verb + "ing" }
         if verb.hasSuffix("ing") { return verb }
         if doubled.contains(verb), let last = verb.last { return verb + String(last) + "ing" }
         if verb.hasSuffix("ie") { return String(verb.dropLast(2)) + "ying" }
