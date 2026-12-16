@@ -1117,6 +1117,8 @@ final class PillHUD {
             context.duration = Self.frameMotion
             context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             panel.animator().setFrame(frame, display: true)
+        } completionHandler: { [weak self] in
+            self?.followPointer()
         }
     }
 
@@ -1233,6 +1235,12 @@ final class PillHUD {
         // light appearance as well as its charcoal dark appearance.
         panel.appearance = nil
         self.panel = panel
+        // The surface can move under a still pointer: `aim(at:)`, a morph.
+        for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: panel, queue: .main) {
+                [weak self] _ in self?.followPointer()
+            }
+        }
     }
 
     /// Where a pill of this window size sits: next to the words when this
