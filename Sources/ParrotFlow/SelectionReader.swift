@@ -133,6 +133,53 @@ enum SelectionReader {
         return paragraphs
     }
 
+    /// The selection in `value`'s offsets, read through text markers.
+    ///
+    /// `kAXSelectedTextRange` counts no paragraph break, so a caret at the end
+    /// of a line and one at the start of the next report the same number
+    /// (#175). The marker names the text the caret sits in, which tells them
+    /// apart. Nil when there are no markers or their text does not line up.
+    static func markedRange(of element: AXUIElement, in value: String) -> CFRange? {
+        func read(_ name: String, _ parameter: CFTypeRef? = nil) -> CFTypeRef? {
+            var out: CFTypeRef?
+            let error = parameter.map {
+                AXUIElementCopyParameterizedAttributeValue(element, name as CFString, $0, &out)
+            } ?? AXUIElementCopyAttributeValue(element, name as CFString, &out)
+            return error == .success ? out : nil
+        }
+        guard let marked = read("AXSelectedTextMarkerRange"),
+              CFGetTypeID(marked) == AXTextMarkerRangeGetTypeID(),
+              let whole = read("AXTextMarkerRangeForUIElement", element),
+              CFGetTypeID(whole) == AXTextMarkerRangeGetTypeID()
+        else { return nil }
+        let selection = marked as! AXTextMarkerRange
+        let caret = AXTextMarkerRangeCopyStartMarker(selection)
+        let head = AXTextMarkerRangeCreate(
+            nil, AXTextMarkerRangeCopyStartMarker(whole as! AXTextMarkerRange), caret)
+        guard let before = read("AXStringForTextMarkerRange", head) as? String,
+              let selected = read("AXStringForTextMarkerRange", selection) as? String
+        else { return nil }
+
+        if !selected.isEmpty {
+            guard let range = AppOffsets.valueRange(before: before, selected: selected, in: value)
+            else { return nil }
+            let found = NSRange(range, in: value)
+            return CFRange(location: found.location, length: found.length)
+        }
+        guard let carets = AppOffsets.carets(after: before, in: value) else { return nil }
+        var leaf: String?
+        var index: Int?
+        if let hit = read("AXUIElementForTextMarker", caret),
+           CFGetTypeID(hit) == AXUIElementGetTypeID(), !CFEqual(hit, element) {
+            var text: CFTypeRef?
+            AXUIElementCopyAttributeValue(hit as! AXUIElement, kAXValueAttribute as CFString, &text)
+            leaf = text as? String
+            index = (read("AXIndexForTextMarker", caret) as? NSNumber)?.intValue
+        }
+        let at = AppOffsets.caret(in: carets, leaf: leaf, index: index, value: value)
+        return CFRange(location: at, length: 0)
+    }
+
     /// The focused text element and its owning app, with no selection needed.
     ///
     /// Captured at hotkey press so a rule learned by voice can still fix the

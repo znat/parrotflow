@@ -813,7 +813,7 @@ the caret, in precedence order:
 
 | rule | when | |
 |---|---|---|
-| `line start` | a newline behind, or one in front | no space, capital |
+| `line start` | nothing or a newline behind | no space, capital |
 | `compound` | after a hyphen or a slash | no space, lower case |
 | `glued` | after a bracket or a quote | no space, lower case |
 | `new sentence` | after `.`, `!`, `?` or `…` | space, capital |

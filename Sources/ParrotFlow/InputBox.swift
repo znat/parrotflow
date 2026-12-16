@@ -278,7 +278,10 @@ enum InputBox {
         }
 
         let total = value.count
-        guard let range = SelectionReader.selectedRange(of: element),
+        // With no line break there is no paragraph break for the range to skip.
+        let marked = value.contains("\n")
+            ? SelectionReader.markedRange(of: element, in: value) : nil
+        guard let range = marked ?? SelectionReader.selectedRange(of: element),
               range.location != NSNotFound, range.location >= 0,
               let span = Range(NSRange(location: range.location,
                                        length: max(0, range.length)), in: value)

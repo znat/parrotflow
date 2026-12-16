@@ -3,8 +3,10 @@
 #
 #   scripts/probe-offsets.sh
 #
-# A probe, not a check: it prints what the app says and scores nothing. There is
-# no right answer to assert yet, and #175 is why.
+# A probe, not a check: it prints what the app says and scores nothing. The
+# `markers` column is where `InputBox` puts the caret, and should equal `page`.
+# Where a line starts with a space, Chrome drops it from the value and `page`
+# still counts it, so the two differ by one there.
 #
 # The two are not the same thing. `kAXValue` is a string; `kAXSelectedTextRange`
 # is a number; nothing guarantees the number indexes the string. In a Chromium
@@ -71,12 +73,14 @@ OSA
     *) printf "  %-34s the page never published its selection\n" "$name"; return ;;
   esac
 
-  local page peek value said
+  local page peek value said marked
   page="${title#*|AT|}"; page="${page%%|SAID|*}"
   peek="$("$BIN" --peek 2 2>/dev/null)"
   value="$(echo "$peek" | sed -n 's/^value *\([0-9]*\) chars, \([0-9]*\).*/\1 chars, \2 line(s)/p' | head -1)"
   said="$(echo "$peek" | sed -n 's/^range *location \([0-9]*\), length \([0-9]*\)/\1+\2/p' | head -1)"
-  printf "  %-34s page %-8s app %-8s (%s)\n" "$name" "$page" "$said" "$value"
+  marked="$(echo "$peek" | sed -n 's/^markers *location \([0-9]*\), length \([0-9]*\)/\1+\2/p' | head -1)"
+  printf "  %-34s page %-8s app %-8s markers %-8s (%s)\n" \
+    "$name" "$page" "$said" "${marked:-none}" "$value"
 }
 
 echo "what the page set, and what the app reports for it:"
@@ -98,4 +102,10 @@ probe "caret at the end of line two"       \
 probe "caret at the start of line three"   \
   "Hey Mik, good to hear from you!|I'm taking off until Tuesday.|Does Tuesday morning work for you?" "62,0"
 echo
-echo "  one number for two positions — see #175"
+echo "  one number for two positions — see #175. The markers tell them apart."
+echo
+echo "the two Slack dictations of 2026-12-16, a blank line under each:"
+echo
+probe "on a new blank line"            "Good morning, Peter.|For a total of 7.1k \$.||" "44,0"
+probe "at the end of the last line"    \
+  "Good morning, Peter.|For a total of 7.1k \$.|The same at 5.5k per month.|" "71,0"

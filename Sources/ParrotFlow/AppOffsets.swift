@@ -30,6 +30,49 @@ enum AppOffsets {
         return NSRange(location: start, length: appOffset(NSMaxRange(range)) - start)
     }
 
+    /// Every offset in `value` a caret can be at, given `before`, the app's text
+    /// up to it. More than one only on a run of "\n": the app's text is the same
+    /// on either side of a paragraph break.
+    static func carets(after before: String, in value: String) -> ClosedRange<Int>? {
+        guard let first = positions(of: before, in: value)?.last else { return nil }
+        let units = Array(value.utf16)
+        var last = first
+        while last < units.count, units[last] == 0x0A { last += 1 }
+        return first...last
+    }
+
+    /// The one offset in `carets` where `leaf`, the text the caret sits in,
+    /// lines up with the caret `index` units into it. An empty leaf is a blank
+    /// line, so the caret follows a break. The first offset, at the end of the
+    /// line, when no leaf decides.
+    ///
+    /// Chrome gives `index` from the start of the leaf. On a run of breaks the
+    /// caret is at the leaf's start or its end, so those two are tried when
+    /// `index` places it nowhere: an index counted from elsewhere still works.
+    static func caret(
+        in carets: ClosedRange<Int>, leaf: String?, index: Int?, value: String
+    ) -> Int {
+        let leaf = leaf.map { Array($0.utf16) }
+        guard carets.count > 1, let leaf else { return carets.lowerBound }
+        let units = Array(value.utf16)
+        if leaf.isEmpty {
+            return carets.first { $0 > 0 && units[$0 - 1] == 0x0A } ?? carets.lowerBound
+        }
+        func fits(_ index: Int) -> [Int] {
+            carets.filter { at in
+                let start = at - index
+                return start >= 0 && start + leaf.count <= units.count
+                    && Array(units[start..<(start + leaf.count)]) == leaf
+            }
+        }
+        if let index, (0...leaf.count).contains(index), case let found = fits(index), found.count == 1 {
+            return found[0]
+        }
+        let ends = Set(fits(0) + fits(leaf.count))
+        guard ends.count == 1, let only = ends.first else { return carets.lowerBound }
+        return only
+    }
+
     /// For each UTF-16 unit of `app`, its offset in `value`, then the offset
     /// after the last one. Both are walked from the start, and the only thing
     /// skipped is a "\n" the value has and the app does not, so each unit lands

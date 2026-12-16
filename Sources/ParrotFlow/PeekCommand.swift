@@ -133,6 +133,9 @@ enum PeekCommand {
         report("caret     \(caretDescription(of: element))")
         report("field     \(fieldDescription(of: element))")
         report("offsets   \(offsetDescription(of: element, value: value))")
+        // Where `InputBox` puts the caret when the field has a line break.
+        let marked = value.flatMap { SelectionReader.markedRange(of: element, in: $0) }
+        report("markers   \(marked.map { "location \($0.location), length \($0.length)" } ?? "none")")
         if let value { reportLineRanges(of: element, value: value) }
 
         // What the write path will actually be handed. Everything above is raw

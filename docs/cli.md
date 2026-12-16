@@ -1119,6 +1119,11 @@ arithmetic on the value — where a rewrite is written, what the `input` stage
 reports either side of the caret — was wrong by that much before the
 correction.
 
+`markers` is where the `input` stage puts the caret when the field has a line
+break. It reads the selection through Chromium's text markers rather than the
+range, so it is right where `range` runs behind. `scripts/probe-offsets.sh`
+compares both against what a Chrome page really set.
+
 `--edit-test` performs a real in-place edit after a delay, finding the text by
 searching for it. `--span-test` does the same to a character range given
 outright, which is how the app itself now works — a caller that knows which
