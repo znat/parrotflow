@@ -89,6 +89,7 @@ enum ConfigSchema {
             key("updates", .object(updates), "When a new release is offered."),
             key("logging", .object(logging), "What is written to disk about a dictation."),
             key("voice", .object(voice), "Speaking what Claude Code and Codex do and answer."),
+            key("meetings", .object(meetings), "Meeting transcripts: where they go, whether audio is kept."),
             key("claude", .anything, "Renamed voice.", deprecated: Config.movedKeys["claude"]),
             key("prompts", .list(.object(transform)),
                 "The older name for transforms.",
@@ -552,6 +553,16 @@ enum ConfigSchema {
             key("spans", .bool,
                 "One timeline per dictation in spans.jsonl, rotating at 64 MB.",
                 default: true),
+        ])
+    }
+
+    static var meetings: Section {
+        Section(source: "Config.Meetings",
+                keys: Config.Meetings.CodingKeys.allCases.map(\.stringValue), fields: [
+            key("notes_dir", .text, "One folder per meeting goes here.",
+                default: Config.Meetings.defaultNotesDir),
+            key("keep_audio", .bool, "Keep audio.m4a beside the transcript: you on the left, the call on the right.",
+                default: false),
         ])
     }
 

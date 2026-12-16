@@ -1,0 +1,406 @@
+import AVFoundation
+import FluidAudio
+import Foundation
+
+/// Turns a meeting recording into a speaker-labelled transcript.
+///
+/// Two channels when we recorded the meeting ourselves: the microphone is you,
+/// system audio is everyone else and is the only part diarized. One channel
+/// when the file came from elsewhere, and then all of it is diarized.
+@available(macOS 14, *)
+enum MeetingTranscript {
+
+    static let sampleRate = 16_000.0
+    static let mine = "S1"
+
+    struct Word: Codable {
+        let text: String
+        let start: Double
+        let end: Double
+        let confidence: Float
+        var speaker: String
+    }
+
+    struct Turn: Codable {
+        let speaker: String
+        let start: Double
+        let end: Double
+        let text: String
+    }
+
+    struct Speaker: Codable {
+        let label: String
+        let seconds: Double
+        let voiceprint: [Float]?
+    }
+
+    struct Region: Codable {
+        let speaker: String
+        let start: Double
+        let end: Double
+    }
+
+    struct Result {
+        let title: String
+        let startedAt: Date
+        let duration: Double
+        let hasMine: Bool
+        let words: [Word]
+        let turns: [Turn]
+        let speakers: [Speaker]
+        let regions: [Region]
+        let echoDropped: Int
+    }
+
+    // MARK: - Reading
+
+    /// Every channel of a file, each resampled to 16 kHz mono. Read in slices,
+    /// so an hour of 48 kHz stereo never sits in memory at its own rate.
+    static func channels(of url: URL) throws -> [[Float]] {
+        let file = try AVAudioFile(forReading: url)
+        let format = file.processingFormat
+        let count = Int(format.channelCount)
+        guard let mono = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1, interleaved: false
+        ), let target = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false
+        ) else { throw MeetingError.unreadable(url.lastPathComponent) }
+
+        var converters: [AVAudioConverter] = []
+        for _ in 0..<count {
+            guard let converter = AVAudioConverter(from: mono, to: target) else {
+                throw MeetingError.unreadable(url.lastPathComponent)
+            }
+            converters.append(converter)
+        }
+        var out = Array(repeating: [Float](), count: count)
+        let slice: AVAudioFrameCount = 1 << 16
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: slice) else {
+            throw MeetingError.unreadable(url.lastPathComponent)
+        }
+        while file.framePosition < file.length {
+            try file.read(into: buffer, frameCount: slice)
+            if buffer.frameLength == 0 { break }
+            for channel in 0..<count {
+                guard let one = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: buffer.frameLength),
+                      let source = buffer.floatChannelData?[channel],
+                      let dest = one.floatChannelData?[0] else { continue }
+                dest.update(from: source, count: Int(buffer.frameLength))
+                one.frameLength = buffer.frameLength
+                out[channel] += convert(one, with: converters[channel], to: target, last: false)
+            }
+        }
+        for channel in 0..<count {
+            out[channel] += convert(nil, with: converters[channel], to: target, last: true)
+        }
+        return out
+    }
+
+    private static func convert(
+        _ input: AVAudioPCMBuffer?, with converter: AVAudioConverter, to target: AVAudioFormat, last: Bool
+    ) -> [Float] {
+        let ratio = target.sampleRate / converter.inputFormat.sampleRate
+        let frames = AVAudioFrameCount(Double(input?.frameLength ?? 0) * ratio) + 1024
+        guard let output = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: frames) else { return [] }
+        var given = false
+        var collected: [Float] = []
+        while true {
+            var error: NSError?
+            let status = converter.convert(to: output, error: &error) { _, state in
+                if let input, !given {
+                    given = true
+                    state.pointee = .haveData
+                    return input
+                }
+                state.pointee = last ? .endOfStream : .noDataNow
+                return nil
+            }
+            if let data = output.floatChannelData?[0], output.frameLength > 0 {
+                collected += Array(UnsafeBufferPointer(start: data, count: Int(output.frameLength)))
+            }
+            // A full buffer can mean the converter holds more for this input.
+            if status == .haveData, output.frameLength == output.frameCapacity { continue }
+            break
+        }
+        return collected
+    }
+
+    // MARK: - Transcribing
+
+    /// `mine` is the microphone, already aligned to `others` (system audio, or
+    /// the whole room for a one-channel file).
+    static func transcribe(
+        mine: [Float]?, others: [Float], title: String, startedAt: Date, threshold: Double? = nil,
+        report: @escaping (String) -> Void
+    ) async throws -> Result {
+        report("loading the speech model")
+        let models = try await AsrModels.downloadAndLoad()
+
+        var mineWords: [Word] = []
+        if let mine, Self.rms(mine) > 0.0005 {
+            report("transcribing your microphone")
+            mineWords = try await words(in: mine, models: models, speaker: Self.mine)
+        }
+
+        report("transcribing the other side")
+        var otherWords = try await words(in: others, models: models, speaker: "S2")
+
+        var regions: [Region] = []
+        var voiceprints: [String: [Float]] = [:]
+        if !otherWords.isEmpty {
+            report("telling the voices apart")
+            (regions, voiceprints) = await diarize(
+                others, firstLabel: mine == nil ? 1 : 2, threshold: threshold, report: report
+            )
+        }
+        assign(&otherWords, to: regions, fallback: mine == nil ? "S1" : "S2")
+
+        let (keptMine, dropped) = withoutEcho(mineWords, heard: otherWords)
+        let all = (keptMine + otherWords).sorted { $0.start < $1.start }
+        let duration = Double(max(others.count, mine?.count ?? 0)) / sampleRate
+
+        var seconds: [String: Double] = [:]
+        for word in all { seconds[word.speaker, default: 0] += word.end - word.start }
+        let labels = Array(Set(all.map(\.speaker))).sorted { number($0) < number($1) }
+        let speakers = labels.map { Speaker(label: $0, seconds: seconds[$0] ?? 0, voiceprint: voiceprints[$0]) }
+
+        return Result(
+            title: title, startedAt: startedAt, duration: duration, hasMine: mine != nil,
+            words: all, turns: turns(from: all), speakers: speakers, regions: regions, echoDropped: dropped
+        )
+    }
+
+    private static func words(in samples: [Float], models: AsrModels, speaker: String) async throws -> [Word] {
+        guard samples.count > Int(sampleRate / 2) else { return [] }
+        let asr = AsrManager(models: models)
+        var state = TdtDecoderState.make(decoderLayers: await asr.decoderLayerCount)
+        let result = try await asr.transcribe(samples, decoderState: &state)
+        return Trace.words(from: result.tokenTimings ?? []).map {
+            Word(text: $0.word, start: $0.start, end: $0.end, confidence: $0.confidence, speaker: speaker)
+        }
+    }
+
+    /// Who spoke when, with labels numbered in the order voices first appear.
+    /// Fails open: with no diarizer, everyone on this channel is one speaker.
+    private static func diarize(
+        _ samples: [Float], firstLabel: Int, threshold: Double?, report: (String) -> Void
+    ) async -> ([Region], [String: [Float]]) {
+        guard samples.count > Int(sampleRate) else { return ([], [:]) }
+        do {
+            var config = OfflineDiarizerConfig.default
+            if let threshold { config.clustering.threshold = threshold }
+            let diarizer = OfflineDiarizerManager(config: config)
+            try await diarizer.prepareModels()
+            let result = try await diarizer.process(audio: samples)
+            var names: [String: String] = [:]
+            var regions: [Region] = []
+            for segment in result.segments.sorted(by: { $0.startTimeSeconds < $1.startTimeSeconds }) {
+                let label = names[segment.speakerId] ?? {
+                    let next = "S\(firstLabel + names.count)"
+                    names[segment.speakerId] = next
+                    return next
+                }()
+                regions.append(Region(
+                    speaker: label, start: Double(segment.startTimeSeconds), end: Double(segment.endTimeSeconds)
+                ))
+            }
+            var prints: [String: [Float]] = [:]
+            for (id, vector) in result.speakerDatabase ?? [:] {
+                if let label = names[id] { prints[label] = vector }
+            }
+            return (regions, prints)
+        } catch {
+            Log.write("meeting: diarization failed, one speaker for this channel: \(error.localizedDescription)")
+            report("could not tell voices apart; the other side is one speaker")
+            return ([], [:])
+        }
+    }
+
+    /// Each word goes to the region holding its middle, else the nearest one
+    /// within a second, else the speaker of the word before it.
+    static func assign(_ words: inout [Word], to regions: [Region], fallback: String) {
+        var previous = fallback
+        for index in words.indices {
+            let middle = (words[index].start + words[index].end) / 2
+            let holding = regions.first { $0.start <= middle && middle <= $0.end }
+            let near = regions
+                .map { ($0, max($0.start - middle, middle - $0.end)) }
+                .filter { $0.1 <= 1 }
+                .min { $0.1 < $1.1 }?.0
+            let speaker = holding?.speaker ?? near?.speaker ?? previous
+            words[index].speaker = speaker
+            previous = speaker
+        }
+    }
+
+    /// Words the microphone picked up from the speakers: the same word heard on
+    /// system audio within 0.6s. A lone word left between two echoed ones is
+    /// echo the recognizer spelled differently. Whole runs are never dropped:
+    /// with short pauses that also removed what you said.
+    static func withoutEcho(_ mine: [Word], heard others: [Word]) -> ([Word], Int) {
+        guard !mine.isEmpty, !others.isEmpty else { return (mine, 0) }
+        func key(_ text: String) -> String {
+            text.lowercased().filter { $0.isLetter || $0.isNumber }
+        }
+        var echoed = mine.map { word -> Bool in
+            let mineKey = key(word.text)
+            guard !mineKey.isEmpty else { return false }
+            return others.contains { abs($0.start - word.start) < 0.6 && key($0.text) == mineKey }
+        }
+        let matched = echoed
+        for index in mine.indices.dropFirst().dropLast() where !matched[index] {
+            if matched[index - 1] && matched[index + 1] { echoed[index] = true }
+        }
+        let kept = mine.indices.filter { !echoed[$0] }.map { mine[$0] }
+        return (kept, mine.count - kept.count)
+    }
+
+    /// Consecutive words of one speaker, broken again after a long silence.
+    static func turns(from words: [Word]) -> [Turn] {
+        var turns: [Turn] = []
+        var current: [Word] = []
+        func flush() {
+            guard let first = current.first, let last = current.last else { return }
+            turns.append(Turn(
+                speaker: first.speaker, start: first.start, end: last.end,
+                text: current.map(\.text).joined(separator: " ")
+            ))
+            current = []
+        }
+        for word in words {
+            if let last = current.last, last.speaker != word.speaker || word.start - last.end > 20 {
+                flush()
+            }
+            current.append(word)
+        }
+        flush()
+        return turns
+    }
+
+    private static func number(_ label: String) -> Int { Int(label.dropFirst()) ?? 0 }
+
+    static func rms(_ samples: [Float]) -> Float {
+        guard !samples.isEmpty else { return 0 }
+        var sum: Float = 0
+        for sample in samples { sum += sample * sample }
+        return (sum / Float(samples.count)).squareRoot()
+    }
+
+    // MARK: - Writing
+
+    static func folderName(title: String, at date: Date) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd HHmm"
+        let safe = title
+            .replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return format.string(from: date) + " " + (safe.isEmpty ? "Meeting" : safe)
+    }
+
+    /// Creates the meeting's folder under `base` and writes `transcript.md`
+    /// and `segments.json` into it. Never overwrites: a second meeting with the
+    /// same name and minute gets " 2".
+    static func write(_ result: Result, under base: URL, audio: String? = nil) throws -> URL {
+        let fileManager = FileManager.default
+        try fileManager.createDirectory(at: base, withIntermediateDirectories: true)
+        let name = folderName(title: result.title, at: result.startedAt)
+        var folder = base.appendingPathComponent(name, isDirectory: true)
+        var suffix = 2
+        while fileManager.fileExists(atPath: folder.path) {
+            folder = base.appendingPathComponent("\(name) \(suffix)", isDirectory: true)
+            suffix += 1
+        }
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+        try markdown(result, audio: audio).write(
+            to: folder.appendingPathComponent("transcript.md"), atomically: true, encoding: .utf8
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(Segments(result)).write(to: folder.appendingPathComponent("segments.json"))
+        return folder
+    }
+
+    static func markdown(_ result: Result, audio: String?) -> String {
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.dateFormat = "yyyy-MM-dd"
+        let clock = DateFormatter()
+        clock.locale = Locale(identifier: "en_US_POSIX")
+        clock.dateFormat = "HH:mm"
+        let end = result.startedAt.addingTimeInterval(result.duration)
+
+        var lines = ["---", "title: \(yamlString(result.title))",
+                     "date: \(day.string(from: result.startedAt))",
+                     "start: \"\(clock.string(from: result.startedAt))\"",
+                     "end: \"\(clock.string(from: end))\"",
+                     "speakers:"]
+        for speaker in result.speakers {
+            let key = result.hasMine && speaker.label == mine ? "me" : "null"
+            lines.append("  \(speaker.label): \(key)")
+        }
+        if result.speakers.isEmpty { lines.append("  {}") }
+        if let audio { lines.append("audio: \(yamlString(audio))") }
+        lines += ["---", ""]
+
+        if result.turns.isEmpty { lines.append("_Nothing was said._") }
+        for turn in result.turns {
+            lines.append("**\(displayName(turn.speaker, hasMine: result.hasMine))** · \(timestamp(turn.start))")
+            lines.append(turn.text)
+            lines.append("")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    static func displayName(_ label: String, hasMine: Bool) -> String {
+        hasMine && label == mine ? "Me" : "Speaker \(number(label))"
+    }
+
+    static func timestamp(_ seconds: Double) -> String {
+        let total = Int(seconds.rounded(.down))
+        return String(format: "%02d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
+    }
+
+    private static func yamlString(_ text: String) -> String {
+        let escaped = text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        return "\"\(escaped)\""
+    }
+
+    /// What the app needs to relabel or redo a meeting later. Not for people.
+    struct Segments: Codable {
+        let version: Int
+        let title: String
+        let startedAt: Date
+        let duration: Double
+        let models: [String: String]
+        let speakers: [Speaker]
+        let regions: [Region]
+        let turns: [Turn]
+        let words: [Word]
+
+        init(_ result: Result) {
+            version = 1
+            title = result.title
+            startedAt = result.startedAt
+            duration = result.duration
+            models = ["speech": "parakeet-tdt-0.6b-v3", "diarizer": "fluidaudio-offline"]
+            speakers = result.speakers
+            regions = result.regions
+            turns = result.turns
+            words = result.words
+        }
+    }
+}
+
+enum MeetingError: LocalizedError {
+    case unreadable(String)
+    case noSystemAudio(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .unreadable(let name): return "could not read \(name)"
+        case .noSystemAudio(let why): return "system audio could not be recorded: \(why)"
+        }
+    }
+}

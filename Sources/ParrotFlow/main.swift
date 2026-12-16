@@ -5,6 +5,8 @@ import AppKit
 //   ParrotFlow.app/Contents/MacOS/ParrotFlow --check-config
 //   ParrotFlow.app/Contents/MacOS/ParrotFlow --record 3
 //   ParrotFlow.app/Contents/MacOS/ParrotFlow --transcribe clip.wav
+//   ParrotFlow.app/Contents/MacOS/ParrotFlow --meeting-record 60
+//   ParrotFlow.app/Contents/MacOS/ParrotFlow --meeting-transcribe meeting.m4a
 //   ParrotFlow.app/Contents/MacOS/ParrotFlow --warm-models
 //
 let arguments = CommandLine.arguments
@@ -289,6 +291,19 @@ if let index = arguments.firstIndex(of: "--transcribe") {
         path: arguments[index + 1],
         withVocabulary: !arguments.contains("--no-vocab")
     ))
+}
+
+if let index = arguments.firstIndex(of: "--meeting-transcribe") {
+    guard arguments.indices.contains(index + 1) else {
+        print(MeetingCommand.usage)
+        exit(2)
+    }
+    exit(MeetingCommand.transcribe(path: arguments[index + 1], options: .init(arguments)))
+}
+
+if let index = arguments.firstIndex(of: "--meeting-record") {
+    let seconds = arguments.indices.contains(index + 1) ? Double(arguments[index + 1]) : nil
+    exit(MeetingCommand.record(seconds: seconds, options: .init(arguments)))
 }
 
 if arguments.contains("--warm-models") {

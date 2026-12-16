@@ -46,6 +46,7 @@ struct Config: Decodable, Equatable {
     var retiredKeys: [String] = []
     var updates: UpdatePolicy = UpdatePolicy()
     var logging: Logging = Logging()
+    var meetings = Meetings()
     /// Speaking what coding agents do and answer. See `ClaudeVoice`.
     var voice = Voice()
     /// Everything nameable: `transforms:`, plus anything still written under
@@ -130,7 +131,7 @@ struct Config: Decodable, Equatable {
         case version, hotkey, audio, feedback, transcription, llm, models, commands
         case transforms, prompts, updates, logging
         case freeForm = "free_form"
-        case lists, voice, claude
+        case lists, voice, claude, meetings
     }
 
     private static let listReference = try? NSRegularExpression(pattern: #"\{\{(\w+)\}\}"#)
@@ -3199,6 +3200,34 @@ struct Config: Decodable, Equatable {
         }
     }
 
+    /// Meeting transcripts. See `MeetingTranscript`.
+    struct Meetings: Codable, Equatable {
+        static let defaultNotesDir = "~/Documents/Meetings"
+
+        /// One folder per meeting goes here.
+        var notesDir: String = defaultNotesDir
+        /// Keep `audio.m4a` beside the transcript. Off: the audio is only in memory.
+        var keepAudio: Bool = false
+
+        enum CodingKeys: String, CodingKey, CaseIterable {
+            case notesDir = "notes_dir"
+            case keepAudio = "keep_audio"
+        }
+
+        init() {}
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.init()
+            if let v = try c.decodeIfPresent(String.self, forKey: .notesDir), !v.isEmpty { notesDir = v }
+            if let v = try c.decodeIfPresent(Bool.self, forKey: .keepAudio) { keepAudio = v }
+        }
+
+        var resolvedNotesDir: URL {
+            URL(fileURLWithPath: (notesDir as NSString).expandingTildeInPath, isDirectory: true)
+        }
+    }
+
     init() {}
 
     /// Hand-rolled so a partial config.yaml is valid: anything you leave out
@@ -3232,6 +3261,7 @@ struct Config: Decodable, Equatable {
             self.updates = updates
         }
         if let logging = try c.decodeIfPresent(Logging.self, forKey: .logging) { self.logging = logging }
+        if let meetings = try c.decodeIfPresent(Meetings.self, forKey: .meetings) { self.meetings = meetings }
         if let voice = try c.decodeIfPresent(Voice.self, forKey: .voice) { self.voice = voice }
         // `transforms:` first, then anything still under `prompts:`. Both are
         // read: `prompts:` is what every config written before this existed

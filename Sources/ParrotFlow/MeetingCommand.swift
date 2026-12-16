@@ -1,0 +1,257 @@
+import AVFoundation
+import FluidAudio
+import Foundation
+
+/// `--meeting-transcribe` and `--meeting-record`: a meeting turned into
+/// `<notes>/<date> <time> <title>/transcript.md`, without the menu bar app.
+enum MeetingCommand {
+
+    static let usage = """
+        usage: ParrotFlow --meeting-transcribe <file> [--title <text>] [--out <folder>]
+               ParrotFlow --meeting-record [seconds] [--title <text>] [--out <folder>] [--keep-audio | --no-audio]
+        """
+
+    /// Flags win over `meetings:` in config.yaml.
+    struct Options {
+        var title = "Meeting"
+        var out: String?
+        var keepAudio: Bool?
+        var threshold: Double?
+
+        init(_ arguments: [String]) {
+            func value(_ flag: String) -> String? {
+                arguments.firstIndex(of: flag).flatMap {
+                    arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
+                }
+            }
+            title = value("--title") ?? title
+            out = value("--out")
+            if arguments.contains("--keep-audio") { keepAudio = true }
+            if arguments.contains("--no-audio") { keepAudio = false }
+            threshold = value("--threshold").flatMap(Double.init)
+        }
+
+        func folder(_ config: Config?) -> URL {
+            if let out { return URL(fileURLWithPath: (out as NSString).expandingTildeInPath, isDirectory: true) }
+            return (config?.meetings ?? Config.Meetings()).resolvedNotesDir
+        }
+
+        func keepsAudio(_ config: Config) -> Bool { keepAudio ?? config.meetings.keepAudio }
+    }
+
+    /// A stereo file is read as the app records one: microphone on the left,
+    /// system audio on the right. Any other file is diarized whole.
+    static func transcribe(path: String, options: Options) -> Int32 {
+        AppLogger.minimumLevel = .warning
+        guard #available(macOS 14, *) else {
+            print("✗ meeting transcripts need macOS 14 or later")
+            return 1
+        }
+        let url = URL(fileURLWithPath: (path as NSString).expandingTildeInPath)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            print("✗ no such file: \(url.path)")
+            return 1
+        }
+        let started = (try? FileManager.default.attributesOfItem(atPath: url.path)[.creationDate] as? Date) ?? Date()
+        let folder = options.folder(try? ConfigStore.load())
+        return run {
+            let channels = try MeetingTranscript.channels(of: url)
+            guard let first = channels.first else { throw MeetingError.unreadable(url.lastPathComponent) }
+            let mine: [Float]? = channels.count == 2 ? first : nil
+            let others = channels.count == 2 ? channels[1] : mixed(channels)
+            return try await finish(
+                mine: mine, others: others, startedAt: started, options: options, under: folder, audio: url.path
+            )
+        }
+    }
+
+    /// Records the microphone and system audio until `seconds` pass or Ctrl-C,
+    /// then transcribes. Without system audio it carries on with the mic alone.
+    static func record(seconds: Double?, options: Options) -> Int32 {
+        AppLogger.minimumLevel = .warning
+        guard #available(macOS 14.2, *) else {
+            print("✗ recording a meeting needs macOS 14.2 or later")
+            return 1
+        }
+        let config: Config
+        do {
+            config = try ConfigStore.load()
+        } catch {
+            print("✗ config: \(CheckConfigCommand.describe(error))")
+            return 1
+        }
+        let recorder = Recorder()
+        recorder.preferredMicrophones = config.audio.microphones
+        var recording = Permissions.microphone == .granted
+        if !recording {
+            print("! microphone permission not granted (\(Permissions.microphone.label)); recording system audio only")
+        }
+        if recording { recorder.warmUp() }
+        let tap = SystemAudioTap()
+        var tapping = true
+        do {
+            try tap.start()
+        } catch {
+            print("! \(error.localizedDescription); recording the microphone only")
+            tapping = false
+        }
+        let startedAt = Date()
+        if recording {
+            do {
+                try recorder.start(config: config)
+            } catch {
+                print("! microphone: \(error.localizedDescription)")
+                recording = false
+            }
+        }
+        guard recording || tapping else {
+            print("✗ nothing to record from")
+            return 1
+        }
+        let sources = [recording ? recorder.boundDevice?.name ?? "the microphone" : nil,
+                       tapping ? "system audio" : nil].compactMap { $0 }
+        print("● recording \(sources.joined(separator: " and "))"
+              + (seconds.map { " for \(Int($0))s" } ?? "") + ". Ctrl-C to stop.")
+
+        var interrupted = false
+        signal(SIGINT, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
+        source.setEventHandler { interrupted = true }
+        source.resume()
+        let deadline = seconds.map { startedAt.addingTimeInterval($0) } ?? .distantFuture
+        while !interrupted && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        source.cancel()
+        signal(SIGINT, SIG_DFL)
+
+        let system = tapping ? tap.stop() : []
+        var mic: [Float] = []
+        var micStart: Date?
+        if recording, let take = recorder.stop(config: config) {
+            mic = (try? MeetingTranscript.channels(of: take.url).first) ?? []
+            micStart = take.firstSampleAt
+            Recorder.discardIfNotKept(take, config: config)
+        }
+        if tapping && !tap.heardAnything {
+            print("! system audio was silent. If a call was playing, allow ParrotFlow (or your terminal) in")
+            print("  System Settings › Privacy & Security › Screen & System Audio Recording.")
+        }
+
+        let keep = options.keepsAudio(config)
+        let (mine, others) = aligned(mic: mic, micStart: micStart, system: system, systemStart: tapping ? tap.startedAt : nil)
+        print("■ stopped after \(Int(Date().timeIntervalSince(startedAt)))s")
+        return run {
+            let folder = try await finish(
+                mine: tapping && recording ? mine : nil, others: tapping ? others : mine,
+                startedAt: startedAt, options: options, under: options.folder(config),
+                audio: keep ? "audio.m4a" : nil
+            )
+            if keep {
+                try writeAudio(mine: mine, others: others, to: folder.appendingPathComponent("audio.m4a"))
+            }
+            return folder
+        }
+    }
+
+    /// Pads the stream that started later, so sample N is the same moment in both.
+    static func aligned(
+        mic: [Float], micStart: Date?, system: [Float], systemStart: Date?
+    ) -> ([Float], [Float]) {
+        var lead = 0
+        if let micStart, let systemStart {
+            lead = Int(systemStart.timeIntervalSince(micStart) * MeetingTranscript.sampleRate)
+        }
+        var mine = mic
+        var others = system
+        if lead > 0 {
+            others = [Float](repeating: 0, count: lead) + others
+        } else if lead < 0 {
+            mine = [Float](repeating: 0, count: -lead) + mine
+        }
+        let length = max(mine.count, others.count)
+        mine += [Float](repeating: 0, count: length - mine.count)
+        others += [Float](repeating: 0, count: length - others.count)
+        return (mine, others)
+    }
+
+    /// Stereo AAC: microphone on the left, system audio on the right.
+    static func writeAudio(mine: [Float], others: [Float], to url: URL) throws {
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: MeetingTranscript.sampleRate,
+            AVNumberOfChannelsKey: 2,
+            AVEncoderBitRateKey: 64_000,
+        ]
+        let file = try AVAudioFile(
+            forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false
+        )
+        let chunk = 1 << 16
+        var offset = 0
+        while offset < min(mine.count, others.count) {
+            let count = min(chunk, min(mine.count, others.count) - offset)
+            guard let buffer = AVAudioPCMBuffer(
+                pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(count)
+            ), let channels = buffer.floatChannelData else { break }
+            for index in 0..<count {
+                channels[0][index] = mine[offset + index]
+                channels[1][index] = others[offset + index]
+            }
+            buffer.frameLength = AVAudioFrameCount(count)
+            try file.write(from: buffer)
+            offset += count
+        }
+    }
+
+    /// Runs `work` to completion on the cooperative pool and prints what it wrote.
+    static func run(_ work: @escaping () async throws -> URL) -> Int32 {
+        var code: Int32 = 0
+        let done = DispatchSemaphore(value: 0)
+        Task {
+            do {
+                let folder = try await work()
+                print("✓ \(folder.appendingPathComponent("transcript.md").path)")
+            } catch {
+                print("✗ \(error.localizedDescription)")
+                code = 1
+            }
+            done.signal()
+        }
+        done.wait()
+        return code
+    }
+
+    @available(macOS 14, *)
+    static func finish(
+        mine: [Float]?, others: [Float], startedAt: Date, options: Options, under base: URL, audio: String?
+    ) async throws -> URL {
+        let clock = Date()
+        let result = try await MeetingTranscript.transcribe(
+            mine: mine, others: others, title: options.title, startedAt: startedAt,
+            threshold: options.threshold
+        ) { step in
+            print("  \(step)…")
+        }
+        let folder = try MeetingTranscript.write(result, under: base, audio: audio)
+        let people = result.speakers.map {
+            "\(MeetingTranscript.displayName($0.label, hasMine: result.hasMine)) \(Int($0.seconds.rounded()))s"
+        }
+        print(String(format: "  %.0fs of audio in %.1fs · %d turns · %@",
+                     result.duration, Date().timeIntervalSince(clock), result.turns.count,
+                     people.isEmpty ? "nobody spoke" : people.joined(separator: ", ")))
+        if result.echoDropped > 0 {
+            print("  \(result.echoDropped) words the microphone heard from the speakers were left out")
+        }
+        return folder
+    }
+
+    static func mixed(_ channels: [[Float]]) -> [Float] {
+        guard channels.count > 1 else { return channels.first ?? [] }
+        let length = channels.map(\.count).max() ?? 0
+        var out = [Float](repeating: 0, count: length)
+        for channel in channels {
+            for index in channel.indices { out[index] += channel[index] / Float(channels.count) }
+        }
+        return out
+    }
+}
