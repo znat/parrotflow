@@ -109,12 +109,21 @@ enum MeetingCommand {
         var micFile: URL?
         var micTake: Recorder.Recording?
         var micStopped = false
+        var interrupted = false
+        recorder.onCaptureProblem = { problem in
+            if let problem { print("! microphone: \(problem)") }
+        }
         recorder.onUnexpectedStop = { _ in
             guard !micStopped else { return }
             micStopped = true
             micTake = recorder.stop(config: config)
-            print("! the microphone stopped at \(Int(Date().timeIntervalSince(startedAt)))s;"
-                  + " the rest of the meeting has the call only")
+            let at = Int(Date().timeIntervalSince(startedAt))
+            if tapping {
+                print("! the microphone stopped at \(at)s; the rest of the meeting has the call only")
+            } else {
+                print("! the microphone stopped at \(at)s and there is no system audio; stopping")
+                interrupted = true
+            }
         }
         if recording {
             do {
@@ -133,7 +142,6 @@ enum MeetingCommand {
         print("● recording \(sources.joined(separator: " and "))"
               + (seconds.map { " for \(Int($0))s" } ?? "") + ". Ctrl-C to stop.")
 
-        var interrupted = false
         signal(SIGINT, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
         source.setEventHandler { interrupted = true }
@@ -150,6 +158,8 @@ enum MeetingCommand {
         var micStart: Date?
         if recording, let micFile {
             if !micStopped { micTake = recorder.stop(config: config) }
+            // `onCaptureProblem` arrives on the main queue, which transcription blocks.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
             micStart = micTake?.firstSampleAt ?? startedAt
             if micTake == nil {
                 print("! the recorder flagged the microphone take as incomplete; using what reached the file")

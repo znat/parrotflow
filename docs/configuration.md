@@ -1787,9 +1787,9 @@ The retry queue is what keeps falling over.
 
 With `keep_audio: false`, nothing is kept. While the meeting records, the
 microphone goes to a temporary WAV in `audio.output_dir`, the way a dictation
-does. It is deleted once the meeting is transcribed, even when `logging.audio`
-keeps dictation clips. If the process is killed before that, the WAV stays
-behind. System audio is only in memory.
+does. It is deleted when the recording stops, before transcription, even when
+`logging.audio` keeps dictation clips. If the process is killed first, or the
+delete fails, the WAV stays behind. System audio is only in memory.
 
 With `keep_audio: true`, `audio.m4a` is written before transcription starts. If
 transcription fails, the audio is still there.
