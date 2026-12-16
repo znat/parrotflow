@@ -326,16 +326,26 @@ enum MeetingCommand {
                 return await pipeline.run(text, config: config)
             }
         }
-        let result = try await MeetingTranscript.transcribe(
+        var result = try await MeetingTranscript.transcribe(
             mine: mine, others: others, title: options.title, startedAt: startedAt,
             threshold: options.threshold, polish: polish
         ) { step in
             print("  \(step)…")
         }
         let folder = try claimed ?? MeetingTranscript.claimFolder(title: result.title, at: startedAt, under: base)
-        try MeetingTranscript.write(result, into: folder, audio: audio)
+        let (known, problems) = People.load(config: config)
+        problems.forEach { print("! people: \($0)") }
+        var named: [String] = []
+        do {
+            var voices = try Voiceprints.load()
+            named = MeetingPeople.identify(&result, meeting: folder.lastPathComponent, people: known, voices: &voices)
+            if !named.isEmpty { try voices.save() }
+        } catch {
+            print("! voices: \(error.localizedDescription); nobody is named")
+        }
+        try MeetingTranscript.write(result, into: folder, audio: audio, people: known)
         let people = result.speakers.map {
-            "\(MeetingTranscript.displayName($0.label, hasMine: result.hasMine)) \(Int($0.seconds.rounded()))s"
+            "\(result.name($0.label, people: known)) \(Int($0.seconds.rounded()))s"
         }
         print(String(format: "  %.0fs of audio in %.1fs · %d turns · %@",
                      result.duration, Date().timeIntervalSince(clock), result.turns.count,
@@ -343,6 +353,7 @@ enum MeetingCommand {
         if result.echoDropped > 0 {
             print("  \(result.echoDropped) words the microphone heard from the speakers were left out")
         }
+        named.forEach { print("  \($0)") }
         return folder
     }
 

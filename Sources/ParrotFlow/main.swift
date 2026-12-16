@@ -301,6 +301,35 @@ if let index = arguments.firstIndex(of: "--meeting-transcribe") {
     exit(MeetingCommand.transcribe(path: arguments[index + 1], options: .init(arguments)))
 }
 
+if let index = arguments.firstIndex(of: "--meeting-speakers") {
+    guard arguments.indices.contains(index + 1) else {
+        print(MeetingPeople.usage)
+        exit(2)
+    }
+    exit(MeetingPeople.speakers(folder: arguments[index + 1]))
+}
+
+if let index = arguments.firstIndex(of: "--meeting-name") {
+    guard arguments.indices.contains(index + 3) else {
+        print(MeetingPeople.usage)
+        exit(2)
+    }
+    let email = arguments.firstIndex(of: "--email").flatMap {
+        arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
+    }
+    exit(MeetingPeople.name(
+        folder: arguments[index + 1], label: arguments[index + 2], as: arguments[index + 3], email: email
+    ))
+}
+
+if let index = arguments.firstIndex(of: "--meeting-match") {
+    guard arguments.indices.contains(index + 1) else {
+        print(MeetingPeople.usage)
+        exit(2)
+    }
+    exit(MeetingPeople.match(folder: arguments[index + 1]))
+}
+
 if let index = arguments.firstIndex(of: "--meeting-record") {
     var seconds: Double?
     if arguments.indices.contains(index + 1), !arguments[index + 1].hasPrefix("--") {

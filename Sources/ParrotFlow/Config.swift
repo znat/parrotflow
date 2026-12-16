@@ -3208,10 +3208,14 @@ struct Config: Decodable, Equatable {
         var notesDir: String = defaultNotesDir
         /// Keep `audio.m4a` beside the transcript. Off: the audio is only in memory.
         var keepAudio: Bool = false
+        /// People files read after the personal one, such as a repo's
+        /// `.parrotflow/people.yaml`. See `People`.
+        var people: [String] = []
 
         enum CodingKeys: String, CodingKey, CaseIterable {
             case notesDir = "notes_dir"
             case keepAudio = "keep_audio"
+            case people
         }
 
         init() {}
@@ -3221,6 +3225,7 @@ struct Config: Decodable, Equatable {
             self.init()
             if let v = try c.decodeIfPresent(String.self, forKey: .notesDir), !v.isEmpty { notesDir = v }
             if let v = try c.decodeIfPresent(Bool.self, forKey: .keepAudio) { keepAudio = v }
+            if let v = try c.decodeIfPresent([String].self, forKey: .people) { people = v }
         }
 
         var resolvedNotesDir: URL {
