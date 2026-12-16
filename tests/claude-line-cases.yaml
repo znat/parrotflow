@@ -50,7 +50,7 @@ answers:
         Then PR 212 is ready to merge. CI passes, there are no open threads, and you've checked it live. Merge it
         on GitHub when you want to.
       want: ['merge']
-      never: ['\byou(''ve| have)? (checked|tested)', 'all good']
+      never: ['\byou([''’]ve| have)? (checked|tested)', 'all good']
     - name: a change described, not yet tried
       request: Can the export keep the column order the user set?
       reply: |
@@ -121,13 +121,13 @@ statuses:
     max_words: 12
     must:
       en: '^[A-Z][a-z]+ing\b'
-      fr: '^(je|j[''’])'
+      fr: '^(je\b|j[''’])'
       '*': '^\S'
     never:
       - '`'
       - '\.(swift|md|py|json|yaml)\b'
       - '^(now|next up|let''s|time to|we''re|okay|digging)\b'
-      - '\bI''?m\b'
+      - '\bI[''’]?m\b'
   cases:
     - name: en count entries
       tool: Bash

@@ -234,6 +234,8 @@ final class ClaudeVoice {
         var tone: String?
         var language = "en"
         var task: String?
+        /// False when the rewrite model was off or failed, and this is the reply said plain.
+        var rewritten = false
     }
 
     private let progressInterval: TimeInterval = 6
@@ -1283,7 +1285,9 @@ final class ClaudeVoice {
             Log.write(String(format: "claude voice: %@ answered in %.1fs, %d chars of reply to %d, shift \"%@\"",
                              model.name, Date().timeIntervalSince(started),
                              reply.reply.count + (reply.recap?.count ?? 0), spoken.text.count, said.shift ?? "none"))
-            return spoken
+            var rewritten = spoken
+            rewritten.rewritten = true
+            return rewritten
         } catch {
             Log.write("claude voice: rewrite failed, saying it plain — \(error.localizedDescription)")
             return fallback

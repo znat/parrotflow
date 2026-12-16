@@ -1971,6 +1971,7 @@ enum ClaudeHooksCommand {
                     var found = problems(line, language: reply.language, checks: section.checks, want: item.want,
                                          never: item.never)
                     if let echoed = echo(line, of: item.request) { found.append("echoes \"\(echoed)\"") }
+                    if spoken?.rewritten != true { found = ["the model did not answer, so this is the reply said plain"] }
                     report(item.name, line, found, words: ClaudeSpeakable.spokenWords(line))
                 }
             }
@@ -1992,8 +1993,9 @@ enum ClaudeHooksCommand {
                             json: false, maxTokens: 60, config: model)
                     }
                     let line = raw.map { ClaudeSpeakable.spokenRedacted(ClaudeSpeakable.clean(LLM.stripThinking($0), language: language)) } ?? ""
-                    report(item.name, line, problems(line, language: language, checks: section.checks, want: item.want,
-                                                     never: item.never), words: ClaudeSpeakable.spokenWords(line))
+                    let found = raw == nil ? ["the model did not answer"]
+                        : problems(line, language: language, checks: section.checks, want: item.want, never: item.never)
+                    report(item.name, line, found, words: ClaudeSpeakable.spokenWords(line))
                 }
             }
         }
