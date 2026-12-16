@@ -173,7 +173,7 @@ struct ContextTheme {
 enum ContextLight: Equatable {
     case none, arrive, listen, work
 
-    var turn: TimeInterval { self == .work ? 6.4 : 9.6 }
+    var turn: TimeInterval { self == .work ? 9.6 : 14 }
 }
 
 struct ContextSurface<S: InsettableShape>: ViewModifier {
@@ -240,16 +240,16 @@ private struct ContextComet<S: InsettableShape>: View {
                 AngularGradient(
                     stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: .clear, location: 0.72),
+                        .init(color: .clear, location: 0.8),
                         .init(color: theme.accent, location: 0.9),
                         .init(color: .white, location: 0.975),
                         .init(color: .clear, location: 1)
                     ],
                     center: .center, angle: .degrees(angle)
                 ),
-                lineWidth: 1.5
+                lineWidth: 1
             )
-            .opacity(reduceMotion ? 0 : shown)
+            .opacity(reduceMotion ? 0 : shown * 0.5)
             .onChange(of: light, initial: true) { _, _ in run() }
             .allowsHitTesting(false)
     }
@@ -260,8 +260,9 @@ private struct ContextComet<S: InsettableShape>: View {
         reset.disablesAnimations = true
         withTransaction(reset) { angle = -90; shown = 1 }
         if light == .arrive {
-            withAnimation(.easeInOut(duration: 4.8)) { angle = 270 }
-            withAnimation(.easeOut(duration: 0.8).delay(4.0)) { shown = 0 }
+            // The open offer folds after 6 s; the lap and its fade end before.
+            withAnimation(.easeInOut(duration: 5.4)) { angle = 270 }
+            withAnimation(.easeOut(duration: 0.6).delay(4.8)) { shown = 0 }
         } else {
             withAnimation(.linear(duration: light.turn).repeatForever(autoreverses: false)) { angle = 270 }
         }
