@@ -203,6 +203,7 @@ after the same backup. See [cli.md](cli.md#--upgrade-config).
 | Trace | `~/.config/parrotflow/recordings/trace.jsonl` |
 | Timeline | `~/.config/parrotflow/recordings/spans.jsonl` — one per dictation, rotating at 64 MB; off with `logging.spans: false` |
 | Log | `~/Library/Logs/ParrotFlow.log` — off with `logging.text: false`; `<dir>/logs/` under `PARROTFLOW_CONFIG_DIR` |
+| Meeting transcripts | `~/Documents/Meetings`, one folder per meeting — moved by `meetings.notes_dir` |
 | The built-in transforms | `~/.config/parrotflow/transforms/built-in/` — refreshed from the app on every launch, not yours to edit in place |
 | Voice prompts | `~/.config/parrotflow/voice/<name>.md` — yours, replacing the built-in; the built-in copies are in `voice/built-in/`. See [Prompts](#prompts) |
 | Models | `~/Library/Application Support/ParrotFlow/models/` — `ParrotFlow Dev/models/` for the dev build |
@@ -1741,6 +1742,57 @@ to 0.90 and it starts to matter — 117 warnings suppressed there.
 was, not whether it was right. The same archive has the vocabulary pass
 correcting words the decoder scored 0.987 and 1.000. A low score is good
 evidence something is wrong; a high one is not evidence anything is right.
+
+## `meetings`
+
+Where meeting transcripts go, and whether the audio is kept. For now only the
+command line records a meeting: see [cli.md](cli.md#meeting-transcripts).
+
+```yaml
+meetings:
+  notes_dir: ~/Documents/Meetings   # one folder per meeting
+  keep_audio: false                 # true keeps audio.m4a beside the transcript
+```
+
+Each meeting gets a folder named `<date> <time> <title>`, for example
+`2026-12-16 1400 Weekly API sync/`. It holds:
+
+| File | What it is |
+|---|---|
+| `transcript.md` | Markdown with YAML front matter: `title`, `date`, `start`, `end`, and `speakers`. You and Claude read this one. |
+| `segments.json` | Word timings, speaker regions and one voiceprint per speaker. The app reads this one, to rename speakers later. |
+| `audio.m4a` | Only with `keep_audio: true`. Stereo: your microphone on the left, the call on the right. |
+
+`speakers` maps each label to a person. `S1: me` is your microphone. Everyone
+else is `null` until named:
+
+```yaml
+---
+title: "Weekly API sync"
+date: 2026-12-16
+start: "14:00"
+end: "14:32"
+speakers:
+  S1: me
+  S2: null
+  S3: null
+---
+
+**Me** · 00:00:00
+Okay, let's start with the ingest job. Where are we on that?
+
+**Speaker 2** · 00:00:04
+The retry queue is what keeps falling over.
+```
+
+With `keep_audio: false`, nothing is kept. While the meeting records, the
+microphone goes to a temporary WAV in `audio.output_dir`, the way a dictation
+does. It is deleted when the recording stops, before transcription, even when
+`logging.audio` keeps dictation clips. If the process is killed first, or the
+delete fails, the WAV stays behind. System audio is only in memory.
+
+With `keep_audio: true`, `audio.m4a` is written before transcription starts. If
+transcription fails, the audio is still there.
 
 ## `voice`
 

@@ -35,5 +35,9 @@
 	<!-- Without this key macOS terminates the process instead of prompting. -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>ParrotFlow records your voice so it can be transcribed on this Mac. Audio is never uploaded anywhere.</string>
+
+	<!-- System audio for meeting transcripts. Without it the tap records silence. -->
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>ParrotFlow records everything your Mac plays while a meeting is recorded, including the other side of a call, so it can be transcribed on this Mac. Audio is never uploaded anywhere.</string>
 </dict>
 </plist>

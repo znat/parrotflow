@@ -656,6 +656,67 @@ say -o /tmp/t.wav --data-format=LEI16@16000 --channels=1 "testing one two three"
 $PF --transcribe /tmp/t.wav
 ```
 
+## Meeting transcripts
+
+```sh
+$PF --meeting-record                        # record until Ctrl-C, then transcribe
+$PF --meeting-record 60 --title "API sync"  # record 60s
+$PF --meeting-transcribe call.m4a           # transcribe a file you already have
+```
+
+`--meeting-record` records two streams at once: your microphone, and what the
+Mac plays (the call). Your microphone becomes `Me`. The call is split into
+`Speaker 2`, `Speaker 3` and so on by voice. Then it writes
+`transcript.md` and `segments.json` into a new folder under
+`meetings.notes_dir`. See [configuration.md](configuration.md#meetings).
+
+| Flag | What it does |
+|---|---|
+| `--title <text>` | The meeting's title, in the folder name and the front matter. Default `Meeting`. The folder name keeps its first 200 bytes. |
+| `--out <folder>` | Write here instead of `meetings.notes_dir`. |
+| `--keep-audio`, `--no-audio` | Keep `audio.m4a` or not, whatever `meetings.keep_audio` says. |
+| `--threshold <0…2>` | The diarizer's clustering distance. Higher merges more voices into one speaker. For tuning only. |
+
+`--meeting-transcribe` reads a stereo file the way the app writes one: you on
+the left, the call on the right. Any other file is treated as the call, and
+every voice in it is split by speaker.
+
+**System audio needs a permission.** macOS asks for "Screen & System Audio
+Recording". Until it is granted, the call records as silence and the command
+says so. Run from a terminal, the permission belongs to the terminal app.
+Without microphone permission, it records the call alone.
+
+**Echo.** Without headphones, your microphone also hears the call. A word on
+the microphone that the call also said within 0.6s is left out, and the
+command prints how many. Headphones are still better.
+
+**Turns.** Each speaker's words are grouped until that speaker pauses for
+1.5s, so when two people talk at once, each sentence stays whole. A run of
+three words or fewer inside someone else's turn ("okay", "yeah") is left out
+of `transcript.md` and kept in `segments.json`.
+
+**The pipeline.** Each turn then goes through your dictation pipeline, the
+same one as a dictation: vocabulary, fillers, sentence repair, numbers.
+Steps that need a field or the screen, such as `join` and context spelling,
+do nothing. The words in `segments.json` stay as heard. A meeting's text is
+not written to the dictation log, whatever `logging.text` says. A prompt
+step whose model is not on this Mac is skipped, with a line that names it: a
+meeting holds other people's words.
+
+What was measured, on a 39s meeting made with `say`: three speakers, eight
+turns, every turn given to the right speaker. With the call mixed into the
+microphone at 35% volume, the same eight turns, and 64 echoed words left out.
+Two voices that sound alike can come out as one speaker: two female `say`
+voices did, at every threshold.
+
+On a real 33-minute call with two people and no headphones, grouping this way
+cut 218 turns, 112 of them one or two words, to 68 turns, 2 of them short.
+The pipeline made 77 rewrites: 51 by `fillers`, 19 by `sentence_repair` and
+7 by `numbers_en`. It took 158s in all.
+
+The speech and diarizer models download on first use. A warm run takes about
+3s for 40s of audio.
+
 ## What an answer on the pill writes
 
 ```sh

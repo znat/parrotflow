@@ -67,6 +67,9 @@ enum AudioRecoveryCommand {
         results.append(checkAForeignFormatIsReported(config: config))
         results.append(checkPartialLossIsRefused(config: config))
         results.append(checkOneLostBufferIsForgiven(config: config))
+        results.append(checkAMeetingKeepsTheGap(config: config))
+        results.append(checkAMeetingKeepsTheGap(config: config, silenceFailsFirst: true))
+        results.append(checkAGapAtTheStartKeepsItsTime(config: config))
 
         let passed = results.filter { $0 }.count
         print("")
@@ -324,6 +327,103 @@ enum AudioRecoveryCommand {
             return say(false, name, "it was handed on with nothing said about the loss")
         }
         return say(true, name, "\"\(reported)\"")
+    }
+
+    /// A meeting's take keeps lost audio as silence, so the audio after it is
+    /// not pulled earlier against the call.
+    ///
+    /// With `silenceFailsFirst`, every silence write fails until the good audio
+    /// after the gap arrives, which has to wait behind it.
+    private static func checkAMeetingKeepsTheGap(config: Config, silenceFailsFirst: Bool = false) -> Bool {
+        let name = silenceFailsFirst
+            ? "a gap that failed to write still comes first" : "a meeting keeps lost audio as silence"
+        guard let good = format(config.audio.sampleRate), let foreign = format(24000) else {
+            return say(false, name, "no format")
+        }
+        var keep = config
+        keep.logging.audio = true
+        let recorder = Recorder()
+        recorder.fillsGaps = true
+        recorder.currentInput = { nil }
+        var failures = silenceFailsFirst ? 8 : 0
+        recorder.writesSilence = { file, silence in
+            if failures > 0 {
+                failures -= 1
+                throw CocoaError(.fileWriteUnknown)
+            }
+            try file.write(from: silence)
+        }
+        guard let url = try? recorder.openCapture(config: keep, markRecording: true) else {
+            return say(false, name, "could not open a file")
+        }
+        defer { try? FileManager.default.removeItem(at: url) }
+        for _ in 0..<20 { recorder.process(buffer: tone(good, frames: 4096)) }
+        for _ in 0..<8 { recorder.process(buffer: tone(foreign, frames: 4096)) }
+        for _ in 0..<4 { recorder.process(buffer: tone(good, frames: 4096)) }
+        pause(overTheFloor)
+        _ = recorder.stop(config: keep)
+
+        let gap = Int(4096 * config.audio.sampleRate / 24000) * 8
+        let expected = 24 * 4096 + gap
+        guard let file = try? AVAudioFile(forReading: url),
+              let read = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                          frameCapacity: AVAudioFrameCount(file.length)),
+              (try? file.read(into: read)) != nil,
+              let samples = read.floatChannelData?[0] else {
+            return say(false, name, "the take was not kept")
+        }
+        guard Int(file.length) == expected else {
+            return say(false, name, "\(file.length) frames, wanted \(expected)")
+        }
+        let start = 20 * 4096
+        let silent = (start..<start + gap).allSatisfy { samples[$0] == 0 }
+        let after = (start + gap..<expected).contains { samples[$0] != 0 }
+        return say(silent && after, name, silent && after
+            ? String(format: "%.2fs of silence, then the tone", Double(gap) / config.audio.sampleRate)
+            : "the gap is not where it was lost")
+    }
+
+    /// A take that opens with lost audio whose silence fails to write is dated
+    /// from the loss, not from the retry that wrote it.
+    private static func checkAGapAtTheStartKeepsItsTime(config: Config) -> Bool {
+        let name = "a gap at the start keeps its time"
+        guard let good = format(config.audio.sampleRate), let foreign = format(24000) else {
+            return say(false, name, "no format")
+        }
+        var keep = config
+        keep.logging.audio = true
+        let recorder = Recorder()
+        recorder.fillsGaps = true
+        recorder.currentInput = { nil }
+        var failures = 8
+        recorder.writesSilence = { file, silence in
+            if failures > 0 {
+                failures -= 1
+                throw CocoaError(.fileWriteUnknown)
+            }
+            try file.write(from: silence)
+        }
+        guard let url = try? recorder.openCapture(config: keep, markRecording: true) else {
+            return say(false, name, "could not open a file")
+        }
+        defer { try? FileManager.default.removeItem(at: url) }
+        let lostAt = Date()
+        for _ in 0..<8 { recorder.process(buffer: tone(foreign, frames: 4096)) }
+        pause(0.5)
+        for _ in 0..<24 { recorder.process(buffer: tone(good, frames: 4096)) }
+        pause(overTheFloor)
+        _ = recorder.stop(config: keep)
+
+        let gap = Int(4096 * config.audio.sampleRate / 24000) * 8
+        guard let first = recorder.lastFirstSampleAt,
+              let file = try? AVAudioFile(forReading: url) else {
+            return say(false, name, "the take was not kept")
+        }
+        guard Int(file.length) == gap + 24 * 4096 else {
+            return say(false, name, "\(file.length) frames, wanted \(gap + 24 * 4096)")
+        }
+        let late = first.timeIntervalSince(lostAt)
+        return say(late < 0.1, name, String(format: "dated %.3fs after the loss", late))
     }
 
     /// Twenty good buffers, then `buffers` in a format the file refuses.
