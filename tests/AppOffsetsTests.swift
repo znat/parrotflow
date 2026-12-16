@@ -126,6 +126,16 @@ enum AppOffsetsTests {
                                       value: tuesday) == 62, "the start of line three")
         precondition(AppOffsets.caret(in: 61...62, leaf: nil, index: nil, value: tuesday) == 61,
                      "no leaf: the end of the line")
+        precondition(AppOffsets.caret(in: 61...62, leaf: "I'm taking off until Tuesday.", index: 60,
+                                      value: tuesday) == 61, "an index from the document start, at a leaf end")
+        precondition(AppOffsets.caret(in: 61...62, leaf: "Does Tuesday morning work for you?", index: 62,
+                                      value: tuesday) == 62, "an index from the document start, at a leaf start")
+        precondition(AppOffsets.caret(in: 61...62, leaf: "Does Tuesday morning work for you?", index: nil,
+                                      value: tuesday) == 62, "no index at all")
+        precondition(AppOffsets.caret(in: 2...3, leaf: "ok", index: nil, value: "ok\nok") == 2,
+                     "the same text either side: the end of the line")
+        precondition(AppOffsets.caret(in: 2...3, leaf: "ok", index: 0, value: "ok\nok") == 3,
+                     "the same text either side, decided by the index")
         precondition(AppOffsets.carets(after: "Hey Mik, good", in: tuesday) == 13...13,
                      "no break, one place")
 
