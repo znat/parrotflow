@@ -626,6 +626,9 @@ final class Recorder {
     /// captured.
     @discardableResult
     private func writeSilence(_ frames: AVAudioFrameCount, to file: AVAudioFile) -> Bool {
+        // The take starts with this gap once it is written, and the gap
+        // started now, not when a retry gets it to disk.
+        if firstBufferAt == nil { firstBufferAt = Date() }
         unwrittenGap += frames
         while unwrittenGap > 0 {
             let chunk = min(unwrittenGap, 16384)
@@ -637,7 +640,6 @@ final class Recorder {
             }
             guard (try? writesSilence(file, silence)) != nil else { return false }
             unwrittenGap -= chunk
-            if firstBufferAt == nil { firstBufferAt = Date() }
         }
         return true
     }
