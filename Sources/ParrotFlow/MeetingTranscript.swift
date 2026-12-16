@@ -137,7 +137,7 @@ enum MeetingTranscript {
         let models = try await AsrModels.downloadAndLoad()
 
         var mineWords: [Word] = []
-        if let mine, Self.rms(mine) > 0.0005 {
+        if let mine, hasSound(mine) {
             report("transcribing your microphone")
             mineWords = try await words(in: mine, models: models, speaker: Self.mine)
         }
@@ -279,6 +279,16 @@ enum MeetingTranscript {
 
     private static func number(_ label: String) -> Int { Int(label.dropFirst()) ?? 0 }
 
+    /// Any second louder than a dead microphone. Not the whole take: one line
+    /// in an hour of silence averages out below the floor. Half of
+    /// `Recorder.silenceFloor`, so no take the whole-take check passed is lost.
+    static func hasSound(_ samples: [Float]) -> Bool {
+        let window = Int(sampleRate)
+        return stride(from: 0, to: samples.count, by: window).contains {
+            rms(Array(samples[$0..<min($0 + window, samples.count)])) > Recorder.silenceFloor / 2
+        }
+    }
+
     static func rms(_ samples: [Float]) -> Float {
         guard !samples.isEmpty else { return 0 }
         var sum: Float = 0
@@ -299,27 +309,33 @@ enum MeetingTranscript {
         return format.string(from: date) + " " + (safe.isEmpty ? "Meeting" : safe)
     }
 
-    /// Creates the meeting's folder under `base` and writes `transcript.md`
-    /// and `segments.json` into it. Never overwrites: a second meeting with the
-    /// same name and minute gets " 2".
-    static func write(_ result: Result, under base: URL, audio: String? = nil) throws -> URL {
+    /// Creates a new folder for the meeting under `base`. Never reuses one: a
+    /// second meeting with the same name and minute gets " 2", and the create
+    /// itself is the check, so two runs cannot both claim a name.
+    static func claimFolder(title: String, at date: Date, under base: URL) throws -> URL {
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: base, withIntermediateDirectories: true)
-        let name = folderName(title: result.title, at: result.startedAt)
-        var folder = base.appendingPathComponent(name, isDirectory: true)
-        var suffix = 2
-        while fileManager.fileExists(atPath: folder.path) {
-            folder = base.appendingPathComponent("\(name) \(suffix)", isDirectory: true)
-            suffix += 1
+        let name = folderName(title: title, at: date)
+        var suffix = 1
+        while true {
+            let folder = base.appendingPathComponent(suffix == 1 ? name : "\(name) \(suffix)", isDirectory: true)
+            do {
+                try fileManager.createDirectory(at: folder, withIntermediateDirectories: false)
+                return folder
+            } catch CocoaError.fileWriteFileExists {
+                suffix += 1
+            }
         }
-        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+
+    /// Writes `transcript.md` and `segments.json` into `folder`.
+    static func write(_ result: Result, into folder: URL, audio: String? = nil) throws {
         try markdown(result, audio: audio).write(
             to: folder.appendingPathComponent("transcript.md"), atomically: true, encoding: .utf8
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(Segments(result)).write(to: folder.appendingPathComponent("segments.json"))
-        return folder
     }
 
     static func markdown(_ result: Result, audio: String?) -> String {

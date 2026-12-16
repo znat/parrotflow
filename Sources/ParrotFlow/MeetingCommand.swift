@@ -60,7 +60,8 @@ enum MeetingCommand {
             let mine: [Float]? = channels.count == 2 ? first : nil
             let others = channels.count == 2 ? channels[1] : mixed(channels)
             return try await finish(
-                mine: mine, others: others, startedAt: started, options: options, under: folder, audio: url.path
+                mine: mine, others: others, startedAt: started, options: options, under: folder, into: nil,
+                audio: url.path
             )
         }
     }
@@ -131,7 +132,8 @@ enum MeetingCommand {
         if recording, let take = recorder.stop(config: config) {
             mic = (try? MeetingTranscript.channels(of: take.url).first) ?? []
             micStart = take.firstSampleAt
-            Recorder.discardIfNotKept(take, config: config)
+            // Not `logging.audio`: a meeting's audio is kept by `keep_audio` alone.
+            try? FileManager.default.removeItem(at: take.url)
         }
         if tapping && !tap.heardAnything {
             print("! system audio was silent. If a call was playing, allow ParrotFlow (or your terminal) in")
@@ -142,15 +144,33 @@ enum MeetingCommand {
         let (mine, others) = aligned(mic: mic, micStart: micStart, system: system, systemStart: tapping ? tap.startedAt : nil)
         print("■ stopped after \(Int(Date().timeIntervalSince(startedAt)))s")
         return run {
-            let folder = try await finish(
-                mine: tapping && recording ? mine : nil, others: tapping ? others : mine,
-                startedAt: startedAt, options: options, under: options.folder(config),
-                audio: keep ? "audio.m4a" : nil
-            )
+            let base = options.folder(config)
+            var folder: URL?
+            var savedAudio = false
             if keep {
-                try writeAudio(mine: mine, others: others, to: folder.appendingPathComponent("audio.m4a"))
+                let claimed = try MeetingTranscript.claimFolder(title: options.title, at: startedAt, under: base)
+                let audio = claimed.appendingPathComponent("audio.m4a")
+                do {
+                    try writeAudio(mine: mine, others: others, to: audio)
+                    savedAudio = true
+                } catch {
+                    try? FileManager.default.removeItem(at: audio)
+                    print("! the audio could not be saved: \(error.localizedDescription)")
+                }
+                folder = claimed
             }
-            return folder
+            do {
+                return try await finish(
+                    mine: tapping && recording ? mine : nil, others: tapping ? others : mine,
+                    startedAt: startedAt, options: options, under: base, into: folder,
+                    audio: savedAudio ? "audio.m4a" : nil
+                )
+            } catch {
+                if savedAudio, let folder {
+                    print("  the audio is kept: \(folder.appendingPathComponent("audio.m4a").path)")
+                }
+                throw error
+            }
         }
     }
 
@@ -223,7 +243,8 @@ enum MeetingCommand {
 
     @available(macOS 14, *)
     static func finish(
-        mine: [Float]?, others: [Float], startedAt: Date, options: Options, under base: URL, audio: String?
+        mine: [Float]?, others: [Float], startedAt: Date, options: Options,
+        under base: URL, into claimed: URL?, audio: String?
     ) async throws -> URL {
         let clock = Date()
         let result = try await MeetingTranscript.transcribe(
@@ -232,7 +253,8 @@ enum MeetingCommand {
         ) { step in
             print("  \(step)…")
         }
-        let folder = try MeetingTranscript.write(result, under: base, audio: audio)
+        let folder = try claimed ?? MeetingTranscript.claimFolder(title: result.title, at: startedAt, under: base)
+        try MeetingTranscript.write(result, into: folder, audio: audio)
         let people = result.speakers.map {
             "\(MeetingTranscript.displayName($0.label, hasMine: result.hasMine)) \(Int($0.seconds.rounded()))s"
         }

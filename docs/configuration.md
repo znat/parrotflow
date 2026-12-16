@@ -1786,8 +1786,11 @@ The retry queue is what keeps falling over.
 ```
 
 With `keep_audio: false`, the audio is only in memory while it is transcribed.
-Nothing else is written. The microphone clip follows `logging.audio`, like a
-dictation.
+Nothing else is written. `logging.audio` does not apply: the microphone clip
+of a meeting is deleted even when dictation clips are kept.
+
+With `keep_audio: true`, `audio.m4a` is written before transcription starts. If
+transcription fails, the audio is still there.
 
 ## `voice`
 
