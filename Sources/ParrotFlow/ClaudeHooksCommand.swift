@@ -1711,6 +1711,11 @@ enum ClaudeHooksCommand {
               got: rows(["local_1": "Same", "local_2": "Same"], sidebar: ["Same", "Same"]), want: "none")
         check("a session listed twice is marked on its first row",
               got: rows(["local_1": "Fix the glow"], sidebar: ["Fix the glow", "Fix the glow"]), want: "claude:1 at 500")
+        let paneInsets = SpeakingFrame.insets(of: CGRect(x: 380, y: 0, width: 420, height: 572),
+                                              in: CGRect(x: 0, y: 0, width: 800, height: 600))
+        check("the chat pane's glow is inset from the window by the sidebar and the title bar",
+              got: "\(Int(paneInsets.left)) \(Int(paneInsets.top)) \(Int(paneInsets.right)) \(Int(paneInsets.bottom))",
+              want: "380 28 0 0")
         print("\n\(passed)/\(total)")
         return passed == total ? 0 : 1
     }

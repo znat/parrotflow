@@ -2014,8 +2014,10 @@ URL query strings. An
 - **In the Claude app:** every session shares one window, so the speaking
   session is marked on its row in the sidebar instead. The row gets an
   outline, and a five-bar wave left of the row's own icons moves with the
-  voice. A session whose answers wait, held by a pause or by a focus on
-  another session, shows ⏸ and the number waiting at the same place. The row
+  voice. When the window shows the speaking session, its chat pane, right of
+  the sidebar, also gets the glow. A session whose answers wait, held by a
+  pause or by a focus on another session, shows ⏸ and the number waiting at
+  the same place. The row
   is found by the session's title, from the app's record of the session, so
   two sessions with the same title get no mark. A session whose row is not on
   screen (sidebar hidden, row scrolled away or in a closed group) gets the

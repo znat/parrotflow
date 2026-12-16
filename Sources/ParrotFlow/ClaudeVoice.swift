@@ -152,9 +152,13 @@ final class ClaudeVoice {
     private var take: [[Float]?]?
     private var dictationWatch: Timer?
     private let frame = SpeakingFrame()
-    /// In the Claude app, the speaking session's sidebar row is marked in place of the glow.
+    /// In the Claude app, the speaking session's sidebar row is marked, and the glow goes on its chat pane.
     private let marks = SidebarMarks()
     private var sidebarRows: [SidebarRow] = []
+    /// The Claude app page whose chat pane glows now.
+    private var glowingPage: SessionPlace?
+    /// The panes a glow could not be placed on, tried again only once they move.
+    private var missedPanes: (session: String, rects: [CGRect])?
     private var settings = Config.Voice()
     private var config = Config()
     private var listener: SocketListener?
@@ -836,7 +840,11 @@ final class ClaudeVoice {
         let changed = tracked.map { found.contains($0) != sidebarRows.contains { $0.session == tracked } } ?? false
         sidebarRows = rows
         // A row that shows or goes changes where the voice is marked: the row or the window's glow.
-        if changed { frameSession(speaker.speakingSession) }
+        if changed {
+            frameSession(speaker.speakingSession)
+        } else if let speaking = speaker.speakingSession, sidebarRows.contains(where: { $0.session == speaking }) {
+            followPane(of: speaking)
+        }
         updateMarks()
         for id in places.map(\.session) where pausesToRestore.remove(id) != nil {
             queue.pause(session: id)
@@ -1464,6 +1472,7 @@ final class ClaudeVoice {
     private func frameSession(_ id: String?) {
         // A glow still fading out must not write over a window pinned since.
         frame.onRetarget = nil
+        glowingPage = nil
         breathing = id == nil ? queue.focus : nil
         let breathe = breathing
         guard let id = id ?? queue.focus else { return frame.hide() }
@@ -1473,6 +1482,14 @@ final class ClaudeVoice {
             return frame.hide(now: true)
         }
         if sidebarRows.contains(where: { $0.session == id }) {
+            if breathe == nil, let page = shownPage(id, host: host), let window = SpeakingFrame.window(at: page.window, host: host),
+               frame.show(window: window, host: host, rect: page.window,
+                          insets: SpeakingFrame.insets(of: page.rect, in: page.window)) {
+                glowingPage = page
+                Log.write("claude voice: \(session.project) marked on its Claude sidebar row, glow on its pane at "
+                    + SpeakingFrame.describe(page.rect))
+                return
+            }
             if breathe == nil { Log.write("claude voice: \(session.project) marked on its Claude sidebar row, no glow") }
             return frame.hide(now: true)
         }
@@ -1502,6 +1519,30 @@ final class ClaudeVoice {
         } else {
             breathMissed(breathe)
         }
+    }
+
+    /// The Claude app page that shows this session, in the focused window first. None without a chat pane.
+    private func shownPage(_ id: String, host: pid_t) -> SessionPlace? {
+        let shown = appPages.filter { $0.session == id && $0.host == host && $0.rect != $0.window }
+        guard shown.count > 1,
+              let focused = SpeakingFrame.focusedWindow(host: host).flatMap(SpeakingFrame.frame(of:)) else { return shown.first }
+        return shown.first { SpeakingFrame.close($0.window, focused) } ?? shown.first
+    }
+
+    /// The speaking session's page was opened or left, or its pane moved in its window.
+    private func followPane(of id: String) {
+        let pages = appPages.filter { $0.session == id && $0.rect != $0.window }
+        guard let glowing = glowingPage else {
+            let rects = pages.map(\.rect)
+            guard !pages.isEmpty, missedPanes.map({ $0.session != id || $0.rects != rects }) ?? true else { return }
+            frameSession(id)
+            missedPanes = glowingPage == nil ? (id, rects) : nil
+            return
+        }
+        guard let page = pages.first(where: { $0.host == glowing.host && $0.window.size == glowing.window.size })
+        else { return frameSession(id) }
+        glowingPage = page
+        frame.reinset(SpeakingFrame.insets(of: page.rect, in: page.window))
     }
 
     private func updateMarks() {
