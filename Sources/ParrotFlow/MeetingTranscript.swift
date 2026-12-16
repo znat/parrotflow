@@ -331,14 +331,17 @@ enum MeetingTranscript {
         }
     }
 
-    /// Writes `transcript.md` and `segments.json` into `folder`.
+    /// Writes `segments.json`, then `transcript.md`, each atomically. A folder
+    /// with a transcript always has its segments.
     static func write(_ result: Result, into folder: URL, audio: String? = nil) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(Segments(result)).write(
+            to: folder.appendingPathComponent("segments.json"), options: .atomic
+        )
         try markdown(result, audio: audio).write(
             to: folder.appendingPathComponent("transcript.md"), atomically: true, encoding: .utf8
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(Segments(result)).write(to: folder.appendingPathComponent("segments.json"))
     }
 
     static func markdown(_ result: Result, audio: String?) -> String {

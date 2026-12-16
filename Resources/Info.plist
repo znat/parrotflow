@@ -38,6 +38,6 @@
 
 	<!-- System audio for meeting transcripts. Without it the tap records silence. -->
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>ParrotFlow records the other side of a call so the meeting can be transcribed on this Mac. Audio is never uploaded anywhere.</string>
+	<string>ParrotFlow records everything your Mac plays while a meeting is recorded, including the other side of a call, so it can be transcribed on this Mac. Audio is never uploaded anywhere.</string>
 </dict>
 </plist>

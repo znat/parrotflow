@@ -109,14 +109,20 @@ enum MeetingCommand {
         var micFile: URL?
         var micTake: Recorder.Recording?
         var micStopped = false
+        var micFirstSample: Date?
         var interrupted = false
+        // Dictation deletes a take that lost more than 0.3s. A meeting keeps it:
+        // the rest of the hour is still in the file, and this command deletes it.
+        var stopConfig = config
+        stopConfig.logging.audio = true
+        recorder.onFirstBuffer = { if micFirstSample == nil { micFirstSample = Date() } }
         recorder.onCaptureProblem = { problem in
             if let problem { print("! microphone: \(problem)") }
         }
         recorder.onUnexpectedStop = { _ in
             guard !micStopped else { return }
             micStopped = true
-            micTake = recorder.stop(config: config)
+            micTake = recorder.stop(config: stopConfig)
             let at = Int(Date().timeIntervalSince(startedAt))
             if tapping {
                 print("! the microphone stopped at \(at)s; the rest of the meeting has the call only")
@@ -157,10 +163,10 @@ enum MeetingCommand {
         var mic: [Float] = []
         var micStart: Date?
         if recording, let micFile {
-            if !micStopped { micTake = recorder.stop(config: config) }
+            if !micStopped { micTake = recorder.stop(config: stopConfig) }
             // `onCaptureProblem` arrives on the main queue, which transcription blocks.
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-            micStart = micTake?.firstSampleAt ?? startedAt
+            micStart = micTake?.firstSampleAt ?? micFirstSample ?? startedAt
             if micTake == nil {
                 print("! the recorder flagged the microphone take as incomplete; using what reached the file")
             }
@@ -253,7 +259,9 @@ enum MeetingCommand {
             let count = min(chunk, min(mine.count, others.count) - offset)
             guard let buffer = AVAudioPCMBuffer(
                 pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(count)
-            ), let channels = buffer.floatChannelData else { break }
+            ), let channels = buffer.floatChannelData else {
+                throw MeetingError.unreadable("audio.m4a: no buffer at \(offset) of \(mine.count) samples")
+            }
             for index in 0..<count {
                 channels[0][index] = mine[offset + index]
                 channels[1][index] = others[offset + index]
