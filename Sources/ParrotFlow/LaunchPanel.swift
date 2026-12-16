@@ -199,6 +199,10 @@ final class LaunchPanel {
             origin: .zero, size: LaunchMetrics.windowSize(for: model.moment)
         )
         hosting.autoresizingMask = [.width, .height]
+        // The glow's blur can composite the whole window as an opaque box. See PillHUD.
+        hosting.wantsLayer = true
+        hosting.layer?.isOpaque = false
+        hosting.layer?.backgroundColor = NSColor.clear.cgColor
 
         let panel = NSPanel(
             contentRect: hosting.frame,
@@ -426,12 +430,12 @@ struct LaunchView: View {
             height: LaunchMetrics.height(for: model.moment) - LaunchMetrics.padding * 2
         )
         .padding(LaunchMetrics.padding)
-        .contextSurface(.panel, theme: theme)
         .overlay {
             if model.moment == .ready {
                 countdownBar.clipShape(surfaceShape)
             }
         }
+        .contextSurface(.panel, theme: theme, glow: .arrive)
         .overlay(alignment: .topTrailing) {
             if model.moment == .ready {
                 LaunchClose(theme: theme, action: onHide).padding(10)

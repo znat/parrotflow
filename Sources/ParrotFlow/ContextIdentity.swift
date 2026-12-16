@@ -22,8 +22,11 @@ enum ContextAppearance: String, Codable, CaseIterable {
 /// appearance lifts the same hue until it clears the graphite surface.
 enum ContextIdentity {
     static let defaultPrimary = "#5F46CA"
-    /// Room each window leaves around its surface for the offset and the ambient shadow.
-    static let bleed: CGFloat = 7
+    static let glowBlur: CGFloat = 6
+    /// Room each window leaves around its surface for the offset, the ambient
+    /// shadow and the glow. The glow has to fade out inside it, or its edge is
+    /// cut square.
+    static let bleed: CGFloat = 14
     /// Setup and the tour leave room on the right and bottom only, so a
     /// `.window` surface draws the offset and no ambient shadow.
     static let windowGutter: CGFloat = 3
@@ -209,6 +212,17 @@ struct ContextTheme {
     }
 }
 
+/// How much light a Context surface gives off.
+///
+/// `arrive` is one comet round the edge when the surface opens, over a still
+/// glow. `listen` breathes the glow and keeps the comet going: the mic is open.
+/// `work` keeps the comet going faster over a still glow.
+enum ContextGlowMode: Equatable {
+    case none, arrive, listen, work
+
+    var turn: TimeInterval { self == .work ? 9.6 : 14 }
+}
+
 /// Every raised Context surface: a 2-point offset with no blur over a soft
 /// ambient shadow, a one-point line and a highlight along the top edge. Both
 /// shadows stay inside `ContextIdentity.bleed`. A `.window` has no ambient.
@@ -216,6 +230,7 @@ struct ContextSurface: ViewModifier {
     let kind: ContextSurfaceKind
     let theme: ContextTheme
     var light: ContextLight = .rest
+    var glow: ContextGlowMode = .none
     var border: Color?
 
     static let offset: CGFloat = 2
@@ -226,6 +241,9 @@ struct ContextSurface: ViewModifier {
         let shape = kind.shape
         content
             .background {
+                if glow != .none {
+                    ContextGlow(shape: shape, theme: theme, light: glow)
+                }
                 shape.fill(theme.offset(light))
                     .offset(x: Self.offset, y: Self.offset)
                 shape.fill(kind == .window ? theme.window : theme.surface)
@@ -239,14 +257,88 @@ struct ContextSurface: ViewModifier {
                     .padding(.horizontal, kind.radius)
             }
             .overlay(shape.strokeBorder(border ?? theme.line, lineWidth: 1))
+            .overlay {
+                if glow != .none {
+                    ContextComet(shape: shape, theme: theme, light: glow)
+                }
+            }
+    }
+}
+
+/// The accent blurred under the offset. It stays still and only its
+/// opacity moves, so the blur is drawn once.
+private struct ContextGlow<S: InsettableShape>: View {
+    let shape: S
+    let theme: ContextTheme
+    let light: ContextGlowMode
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var breath = false
+
+    private var breathes: Bool { light == .listen && !reduceMotion }
+
+    var body: some View {
+        shape
+            .fill(theme.accent)
+            .blur(radius: ContextIdentity.glowBlur)
+            .opacity(breathes ? (breath ? 0.5 : 0.22) : (theme.dark ? 0.4 : 0.3))
+            .animation(breathes ? .easeInOut(duration: 1.2).repeatForever(autoreverses: true) : .default,
+                       value: breath)
+            .onChange(of: breathes, initial: true) { _, now in breath = now }
+            .allowsHitTesting(false)
+    }
+}
+
+/// A short bright arc that runs round the edge: accent, then white at its head.
+private struct ContextComet<S: InsettableShape>: View {
+    let shape: S
+    let theme: ContextTheme
+    let light: ContextGlowMode
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var angle: Double = -90
+    @State private var shown = 1.0
+
+    var body: some View {
+        shape
+            .strokeBorder(
+                AngularGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .clear, location: 0.8),
+                        .init(color: theme.accent, location: 0.9),
+                        .init(color: .white, location: 0.975),
+                        .init(color: .clear, location: 1)
+                    ],
+                    center: .center, angle: .degrees(angle)
+                ),
+                lineWidth: 1
+            )
+            .opacity(reduceMotion ? 0 : shown * 0.5)
+            .onChange(of: light, initial: true) { _, _ in run() }
+            .onChange(of: reduceMotion) { _, _ in run() }
+            .allowsHitTesting(false)
+    }
+
+    private func run() {
+        guard !reduceMotion, light != .none else { return }
+        var reset = Transaction()
+        reset.disablesAnimations = true
+        withTransaction(reset) { angle = -90; shown = 1 }
+        if light == .arrive {
+            // The open offer folds after 6 s; the lap and its fade end before.
+            withAnimation(.easeInOut(duration: 5.4)) { angle = 270 }
+            withAnimation(.easeOut(duration: 0.6).delay(4.8)) { shown = 0 }
+        } else {
+            withAnimation(.linear(duration: light.turn).repeatForever(autoreverses: false)) { angle = 270 }
+        }
     }
 }
 
 extension View {
     func contextSurface(
-        _ kind: ContextSurfaceKind, theme: ContextTheme, light: ContextLight = .rest, border: Color? = nil
+        _ kind: ContextSurfaceKind, theme: ContextTheme, light: ContextLight = .rest,
+        glow: ContextGlowMode = .none, border: Color? = nil
     ) -> some View {
-        modifier(ContextSurface(kind: kind, theme: theme, light: light, border: border))
+        modifier(ContextSurface(kind: kind, theme: theme, light: light, glow: glow, border: border))
     }
 }
 

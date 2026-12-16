@@ -32,6 +32,10 @@ enum ContextSpelling {
     static let budget: TimeInterval = 5
     static let minRatio = 0.8
     static let soundFloor = 0.85
+    /// A person's name may be this far by sound from one word no dictionary
+    /// knows. "Prizzy" for Praisy scored 0.76, "Porza" for Parsa 0.74. By
+    /// letters instead, "shared" took the sidebar's "Saved" at 0.73.
+    static let personSound = 0.7
 
     enum Kind: String {
         case plain, name, ident, code
@@ -307,7 +311,7 @@ enum ContextSpelling {
         + #"|(?<![\w.\-/])([A-Za-z][A-Za-z0-9]*(?:[._\-/][A-Za-z0-9]+)+"#
         + #"|[a-z]+[A-Z][A-Za-z0-9]*|[A-Z]{2,}[a-z][A-Za-z0-9]*|[A-Z][a-z]+[A-Z][A-Za-z0-9]*"#
         + #"|[A-Za-z]+\d[A-Za-z0-9]*)(?![\w])"#
-        + #"|(?<=[a-z,;] )([A-Z][a-z]{2,})\b"#
+        + #"|(?<=[\p{Ll},;] )(\p{Lu}\p{Ll}{2,})\b"#
         + #"|\b([a-z]{8,})\b"#)
 
     private static let fileStem = try? NSRegularExpression(
@@ -496,7 +500,9 @@ enum ContextSpelling {
                 let byLetters = exact || (nt.first != nil && nt.first == ns.first && ratio >= minRatio)
                 let byWord = kind.isCode && oneWordMisheard(span.text, forms: written[term] ?? [])
                 let similar = exact || byWord ? 1 : soundsLike(span.text, term)
-                guard byLetters || byWord || similar >= soundFloor else { continue }
+                let near = span.n == 1 && persons.contains(term) && nt.first == ns.first
+                    && !known(span.text) && similar >= personSound
+                guard byLetters || byWord || similar >= soundFloor || near else { continue }
                 if !(exact || byWord), span.n > 1 {
                     let said = runs(of: span.text.lowercased())
                     let named = Set((forms[term] ?? []).flatMap { runs(of: $0.lowercased()) })
@@ -577,7 +583,7 @@ enum ContextSpelling {
     // MARK: - Words
 
     static func norm(_ text: String) -> String {
-        String(text.lowercased().unicodeScalars.filter {
+        String(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).unicodeScalars.filter {
             ("a"..."z").contains($0) || ("0"..."9").contains($0)
         }.map(Character.init))
     }
