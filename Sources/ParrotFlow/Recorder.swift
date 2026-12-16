@@ -147,6 +147,9 @@ final class Recorder {
 
     private(set) var isRecording = false
     private(set) var startedAt: Date?
+    /// When the last take's first buffer reached the file, kept after `stop`
+    /// even when it rejects the take.
+    private(set) var lastFirstSampleAt: Date?
 
     /// How many times this recorder has moved its session onto a different
     /// binding. Read by `--audio-recovery` to see whether a device change was
@@ -415,6 +418,7 @@ final class Recorder {
         // Read here rather than at the caller: `teardown` is a line away and
         // the counters are only readable until it runs.
         let firstSample = firstBufferAt
+        lastFirstSampleAt = firstSample
         writeLock.unlock()
 
         teardown()

@@ -109,13 +109,12 @@ enum MeetingCommand {
         var micFile: URL?
         var micTake: Recorder.Recording?
         var micStopped = false
-        var micFirstSample: Date?
         var interrupted = false
         // Dictation deletes a take that lost more than 0.3s. A meeting keeps it:
         // the rest of the hour is still in the file, and this command deletes it.
         var stopConfig = config
         stopConfig.logging.audio = true
-        recorder.onFirstBuffer = { if micFirstSample == nil { micFirstSample = Date() } }
+
         recorder.onCaptureProblem = { problem in
             if let problem { print("! microphone: \(problem)") }
         }
@@ -166,7 +165,7 @@ enum MeetingCommand {
             if !micStopped { micTake = recorder.stop(config: stopConfig) }
             // `onCaptureProblem` arrives on the main queue, which transcription blocks.
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-            micStart = micTake?.firstSampleAt ?? micFirstSample ?? startedAt
+            micStart = micTake?.firstSampleAt ?? recorder.lastFirstSampleAt ?? startedAt
             if micTake == nil {
                 print("! the recorder flagged the microphone take as incomplete; using what reached the file")
             }
