@@ -61,27 +61,27 @@ progress:
   - name: Bash says its description
     tool: Bash
     input: { command: "swift build", description: "Build the release binary." }
-    want: "I'm building the release binary"
+    want: "Building the release binary"
   - name: Bash without a description
     tool: Bash
     input: { command: "ls" }
-    want: "I'm running a command"
+    want: "Running a command"
   - name: edit names the file
     tool: Edit
     input: { file_path: "/Users/me/parrotflow/Sources/ParrotFlow/Config.swift" }
-    want: "I'm editing Config.swift"
+    want: "Editing Config.swift"
   - name: write names the file
     tool: Write
     input: { file_path: "/tmp/notes.md" }
-    want: "I'm writing notes.md"
+    want: "Writing notes.md"
   - name: reads collapse into one line
     tool: Grep
     input: { pattern: "foo" }
-    want: "I'm looking through the code"
+    want: "Looking through the code"
   - name: agent
     tool: Agent
     input: { description: "Find the socket code" }
-    want: "I'm asking an agent to find the socket code"
+    want: "Asking an agent to find the socket code"
   - name: task list is bookkeeping
     tool: mcp__ccd_turn__update_plan
     want: null
@@ -91,19 +91,19 @@ progress:
   - name: run doubles its consonant
     tool: Bash
     input: { description: "Run the voice cases" }
-    want: "I'm running the voice cases"
+    want: "Running the voice cases"
   - name: verb ending in e
     tool: Bash
     input: { description: "Remove the scratch folder" }
-    want: "I'm removing the scratch folder"
+    want: "Removing the scratch folder"
   - name: verb ending in ie
     tool: Bash
     input: { description: "Tie the hooks together" }
-    want: "I'm tying the hooks together"
+    want: "Tying the hooks together"
   - name: already a gerund
     tool: Bash
     input: { description: "Checking the log" }
-    want: "I'm checking the log"
+    want: "Checking the log"
   - name: first word is not a plain word
     tool: Bash
     input: { description: "npm-install deps" }
@@ -111,7 +111,7 @@ progress:
   - name: browser
     tool: mcp__Claude_Browser__navigate
     input: { url: "http://localhost:3000" }
-    want: "I'm using the browser"
+    want: "Using the browser"
   - name: a question with no text still asks
     tool: AskUserQuestion
     want: "I have a question for you."
@@ -123,70 +123,70 @@ progress:
     agent: codex
     tool: Bash
     input: { command: "rg -n speaksFor Sources" }
-    want: "I'm looking through the code"
+    want: "Looking through the code"
   - name: Codex tests after cd and a variable
     agent: codex
     tool: Bash
     input: { command: "cd /Users/me/proj && FOO=1 timeout 60 swift test --filter Voice" }
-    want: "I'm running the tests"
+    want: "Running the tests"
   - name: Codex pytest through python
     agent: codex
     tool: Bash
     input: { command: "python -m pytest -q tests" }
-    want: "I'm running the tests"
+    want: "Running the tests"
   - name: Codex build
     agent: codex
     tool: Bash
     input: { command: "npm run build" }
-    want: "I'm building"
+    want: "Building"
   - name: Codex listing a tests folder is reading
     agent: codex
     tool: Bash
     input: { command: "ls tests" }
-    want: "I'm looking through the code"
+    want: "Looking through the code"
   - name: Codex git diff
     agent: codex
     tool: Bash
     input: { command: "git diff --stat | tail -3" }
-    want: "I'm looking at the changes"
+    want: "Looking at the changes"
   - name: Codex commit keeps its message out
     agent: codex
     tool: Bash
     input: { command: "git commit -m 'rename foo'" }
-    want: "I'm committing"
+    want: "Committing"
   - name: Codex unknown command
     agent: codex
     tool: Bash
     input: { command: "./scripts/deploy.sh --token abc123" }
-    want: "I'm running a command"
+    want: "Running a command"
   - name: Codex patch names its file
     agent: codex
     tool: apply_patch
     input:
       command: "*** Begin Patch\n*** Update File: Sources/ParrotFlow/ClaudeVoice.swift\n@@\n-old\n+new\n*** End Patch"
-    want: "I'm editing ClaudeVoice.swift"
+    want: "Editing ClaudeVoice.swift"
   - name: Codex patch adding two files
     agent: codex
     tool: apply_patch
     input:
       command: "*** Begin Patch\n*** Add File: a/Codex.swift\n+x\n*** Add File: b/README.md\n+y\n*** End Patch"
-    want: "I'm writing Codex.swift and README.md"
+    want: "Writing Codex.swift and README.md"
   - name: Codex patch with mixed changes to three files
     agent: codex
     tool: apply_patch
     input:
       command: "*** Begin Patch\n*** Add File: a.swift\n*** Update File: b.swift\n*** Delete File: c.swift\n*** End Patch"
-    want: "I'm editing 3 files"
+    want: "Editing 3 files"
   - name: Codex patch deleting a file
     agent: codex
     tool: apply_patch
     input: { command: "*** Begin Patch\n*** Delete File: old/Legacy.swift\n*** End Patch" }
-    want: "I'm deleting Legacy.swift"
+    want: "Deleting Legacy.swift"
   - name: Codex subagent
     agent: codex
     tool: spawn_agent
     input: { message: "look at the socket code" }
-    want: "I'm starting an agent"
+    want: "Starting an agent"
   - name: Codex plan is bookkeeping
     agent: codex
     tool: update_plan
@@ -199,7 +199,7 @@ progress:
     agent: codex
     tool: mcp__chrome__navigate
     input: { url: "http://localhost:3000" }
-    want: "I'm using the browser"
+    want: "Using the browser"
 
 # Codex PermissionRequest: the approval it waits for.
 waiting:

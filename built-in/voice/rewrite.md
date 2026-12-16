@@ -22,14 +22,18 @@ Read the whole reply before you write, to its last line. The answer to the reque
 Say only what the request needs:
 - The result. For an action, confirm in a few words that it was done. For a question, the answer.
 - Any problem the assistant found, any risk, and anything the developer has to do or decide, such as a question the reply ends with.
-- Leave out the rest: background, how the assistant got there, loosely related facts, metrics, counts, timings, versions, commit hashes, branch positions and file lists, unless the request asked for them.
+- The state of the work: what is done, what is not done or not checked yet, and what comes next. A count belongs here when it is that state, like how many of the PRs are merged.
+- Leave out the rest: background, how the assistant got there, loosely related facts, metrics, timings, versions, commit hashes, branch positions and file lists, unless the request asked for them.
+
+Never say back what the developer just said. They know it.
+- When the reply confirms an instruction or a preference, say in a few words that it is noted, and where it is kept when the reply says so, such as in memory for the next sessions. Do not repeat the instruction, its conditions or its exceptions, or the rules the assistant will follow.
+- When the developer reports a check ("looks good", "all good", "ran it"), do not repeat it, and do not tell them what they did. Go straight to what is new or left.
 
 opener: a short spoken reaction, or empty. "Opening" is a number; begin the way it says. When it does not fit the reply, leave opener empty.
   1. Leave opener empty. Start say with the result.
   2. Leave opener empty. Start say with the thing it is about.
   3. A two-word verdict, like "All set.", "Good news.", "Not quite." or "Heads up.".
   4. A one-word reaction, like "Okay.", "Yes.", "Nope." or "Hm.".
-  5. Leave opener empty. Start say with "So" or "Turns out".
 Never "Done". End a non-empty opener with a period. Never more positive than the reply.
 
 say:

@@ -1199,7 +1199,10 @@ enum ClaudeHooksCommand {
         check("the rewrite prompt's openings run from 1, with no lead-in",
               got: VoicePrompt.openings(in: rewrite).map(String.init).joined(separator: ",")
                 + (rewrite.localizedCaseInsensitiveContains("quick update") ? ", quick update" : ""),
-              want: "1,2,3,4,5")
+              want: "1,2,3,4")
+        let explain = VoicePrompt.instructions(at: VoicePrompt.explain.builtIn) ?? ""
+        check("the status prompt has no openings, so every line has the same shape",
+              got: VoicePrompt.openings(in: explain).map(String.init).joined(separator: ","), want: "")
         check("an answer does not open with \"Quick update\"",
               got: ClaudeSpeakable.withoutQuickUpdate("Quick update: the build passes."), want: "The build passes.")
         check("an opener of \"Quick update\" alone is dropped",
@@ -1640,7 +1643,7 @@ enum ClaudeHooksCommand {
         check("an unknown agent is not spoken", got: received("pid=42\nagent=zork\n" + event), want: "42 ignored event")
         check("a mini command is said like a Codex one",
               got: CodingAgent.mini.progress(tool: "Bash", input: ["command": "cd app && python -m pytest -x"])?.text,
-              want: "I'm running the tests")
+              want: "Running the tests")
         func thread(_ json: String) -> String {
             let parsed = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
             return ClaudeVoice.isSubagent(parsed) ? "subagent" : "main"
@@ -1849,6 +1852,135 @@ enum ClaudeHooksCommand {
             }
         }
         print("\(total - failed)/\(total) pass; the model's longest: \(longest) words")
+        return failed == 0 ? 0 : 1
+    }
+
+    /// Spoken answers and status lines on a case set, through the rewrite and explain prompts as the app
+    /// calls them, each checked against its `want` and `never` patterns. See tests/claude-line-cases.yaml.
+    static func lines(cases path: String, runs: Int, only: String?, config: Config) -> Int32 {
+        struct Checks: Decodable {
+            var never: [String]?
+            /// By language: what every line must match, such as its first words.
+            var must: [String: String]?
+            var maxWords: Int?
+            enum CodingKeys: String, CodingKey { case never, must, maxWords = "max_words" }
+        }
+        struct Answer: Decodable {
+            var name: String; var request: String; var reply: String; var recap: String?; var ask: String?
+            var want: [String]?; var never: [String]?
+        }
+        struct Status: Decodable {
+            var name: String; var tool: String; var input: [String: String]; var context: String?; var task: String?
+            var language: String?; var said: [String]?; var want: [String]?; var never: [String]?
+        }
+        struct Section<Case: Decodable>: Decodable { var checks: Checks?; var cases: [Case] }
+        struct File: Decodable { var answers: Section<Answer>?; var statuses: Section<Status>? }
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8),
+              let file = try? YAMLDecoder().decode(File.self, from: text) else {
+            print("✗ \(path) is not a line case file")
+            return 2
+        }
+        guard let rewrite = VoicePrompt.rewrite.current, let explain = VoicePrompt.explain.current else {
+            print("✗ a voice prompt is missing")
+            return 1
+        }
+        func pattern(_ text: String) -> NSRegularExpression? {
+            let rule = try? NSRegularExpression(pattern: text, options: .caseInsensitive)
+            if rule == nil { print("✗ /\(text)/ is not a regular expression") }
+            return rule
+        }
+        func matches(_ rule: String, in line: String) -> Bool {
+            pattern(rule)?.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
+        }
+        /// Five words in a row from the request: the line says back what the developer said.
+        func echo(_ line: String, of request: String) -> String? {
+            func words(_ text: String) -> [String] {
+                text.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "\'" }.map(String.init)
+            }
+            let asked = words(request)
+            guard asked.count >= 5, request.count < 400 else { return nil }
+            let grams = Set((0...(asked.count - 5)).map { asked[$0..<$0 + 5].joined(separator: " ") })
+            let said = words(line)
+            guard said.count >= 5 else { return nil }
+            return (0...(said.count - 5)).lazy.map { said[$0..<$0 + 5].joined(separator: " ") }.first(where: grams.contains)
+        }
+        func problems(_ line: String, language: String, checks: Checks?, want: [String]?, never: [String]?) -> [String] {
+            var found: [String] = []
+            if line.isEmpty { return ["silent"] }
+            let words = ClaudeSpeakable.spokenWords(line)
+            if let limit = checks?.maxWords, words > limit { found.append("\(words) words") }
+            if let must = checks?.must?[language] ?? checks?.must?["*"], !matches(must, in: line) {
+                found.append("not /\(must)/")
+            }
+            for rule in (checks?.never ?? []) + (never ?? []) where matches(rule, in: line) { found.append("says /\(rule)/") }
+            for rule in want ?? [] where !matches(rule, in: line) { found.append("lacks /\(rule)/") }
+            return found
+        }
+        func run<T>(_ work: @escaping () async -> T?) -> T? {
+            var result: T?
+            let done = DispatchSemaphore(value: 0)
+            Task.detached {
+                result = await work()
+                done.signal()
+            }
+            done.wait()
+            return result
+        }
+        let named = config.voice.model.trimmingCharacters(in: .whitespaces)
+        let model = config.model(named: named) ?? config.model(for: .general)
+        var failed = 0
+        var total = 0
+        func report(_ name: String, _ line: String, _ found: [String], words: Int) {
+            total += 1
+            if !found.isEmpty { failed += 1 }
+            print("\(found.isEmpty ? "✓" : "✗") \(name)  (\(words) words)" + (found.isEmpty ? "" : "  " + found.joined(separator: "; ")))
+            print("    " + (line.isEmpty ? "(nothing)" : line))
+        }
+        if only != "statuses", let section = file.answers {
+            print("== answers")
+            for item in section.cases {
+                for _ in 0..<max(runs, 1) {
+                    let turn = ClaudeSpeakable.TurnEnd(answer: item.reply, recap: item.recap, ask: item.ask, prompt: item.request)
+                    guard let reply = ClaudeVoice.prepared(turn: turn, written: nil) else {
+                        report(item.name, "", ["nothing to say"], words: 0)
+                        continue
+                    }
+                    let spoken: ClaudeVoice.Spoken? = run {
+                        await ClaudeVoice.spoken(
+                            reply, settings: config.voice, config: config, toned: false,
+                            opening: VoicePrompt.opening(from: VoicePrompt.openings(in: rewrite.text), after: nil))
+                    }
+                    let line = ClaudeSpeakable.spokenRedacted(spoken?.text ?? "")
+                    var found = problems(line, language: reply.language, checks: section.checks, want: item.want,
+                                         never: item.never)
+                    if let echoed = echo(line, of: item.request) { found.append("echoes \"\(echoed)\"") }
+                    report(item.name, line, found, words: ClaudeSpeakable.spokenWords(line))
+                }
+            }
+        }
+        if only != "answers", let section = file.statuses {
+            print("== statuses")
+            for item in section.cases {
+                let language = item.language ?? "en"
+                var openings: Int?
+                for _ in 0..<max(runs, 1) {
+                    let opening = VoicePrompt.opening(from: VoicePrompt.openings(in: explain.text), after: openings)
+                    openings = opening
+                    let raw: String? = run {
+                        try? await LLM.complete(
+                            system: explain.text,
+                            user: ClaudeSpeakable.explainInput(
+                                tool: item.tool, input: item.input, context: item.context, task: item.task,
+                                language: language, opening: opening, said: item.said ?? []),
+                            json: false, maxTokens: 60, config: model)
+                    }
+                    let line = raw.map { ClaudeSpeakable.spokenRedacted(ClaudeSpeakable.clean(LLM.stripThinking($0), language: language)) } ?? ""
+                    report(item.name, line, problems(line, language: language, checks: section.checks, want: item.want,
+                                                     never: item.never), words: ClaudeSpeakable.spokenWords(line))
+                }
+            }
+        }
+        print("\(total - failed)/\(total) pass")
         return failed == 0 ? 0 : 1
     }
 

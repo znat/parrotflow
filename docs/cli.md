@@ -1390,6 +1390,7 @@ $PF --claude-spoken <session.jsonl>              # what the last turn would say
 $PF --claude-catch-up <missed.json>              # one session's missed answers, as one summary
 $PF --claude-explain '<PreToolUse json>' [--context "<text>"]  # one progress line, explained
 $PF --claude-remind <cases.yaml> [--runs N]      # session reminders on a case set, scored
+$PF --claude-lines <cases.yaml> [--runs N] [--only answers|statuses]  # spoken answers and status lines, scored
 $PF --claude-say "<text>" [--tone "<instructions>"] [--voice <name>]  # say it
 $PF --claude-say "<text>" --output <clip.wav>     # into a 24 kHz WAV instead of the speakers
 $PF --claude-say "<text>" --language en           # the English voice, whatever the text reads as
@@ -1425,6 +1426,11 @@ fails when its reminder matches a `never` pattern, when it is said for a
 `want: none` case, or when it is silent for another. It exits 1 when any case
 fails. The set is
 `tests/claude-reminder-cases.yaml`. It calls the voice's `model`.
+`--claude-lines` does the same for spoken answers (`rewrite.md`) and status
+lines (`explain.md`). A line fails when it misses a `want` pattern, matches a
+`never` one, runs over `max_words`, or does not match its language's `must`
+pattern. An answer also fails when it says five words in a row from a short
+request back. The set is `tests/claude-line-cases.yaml`.
 mini-swe-agent has no hooks to install. It speaks through a plugin. See
 [integrations/mini-swe-agent/README.md](../integrations/mini-swe-agent/README.md).
 

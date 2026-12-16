@@ -512,20 +512,20 @@ enum ClaudeSpeakable {
         switch tool {
         case "Bash":
             let said = string("description").map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 }
-            return Line(text: said.map(firstPerson) ?? "I'm running a command", kind: .command)
+            return Line(text: said.map(statusLine) ?? "Running a command", kind: .command)
         case "Edit", "MultiEdit", "NotebookEdit":
-            return Line(text: "I'm editing \(file())", kind: .edit)
+            return Line(text: "Editing \(file())", kind: .edit)
         case "Write":
-            return Line(text: "I'm writing \(file())", kind: .edit)
+            return Line(text: "Writing \(file())", kind: .edit)
         case "Read", "Grep", "Glob", "LS":
-            return Line(text: "I'm looking through the code", kind: .read)
+            return Line(text: "Looking through the code", kind: .read)
         case "WebSearch":
-            return Line(text: "I'm searching the web", kind: .web)
+            return Line(text: "Searching the web", kind: .web)
         case "WebFetch":
-            return Line(text: "I'm reading a web page", kind: .web)
+            return Line(text: "Reading a web page", kind: .web)
         case "Task", "Agent":
             let said = string("description").map { lowercasedFirst($0) }
-            return Line(text: said.map { "I'm asking an agent to \($0)" } ?? "I'm starting an agent", kind: .agent)
+            return Line(text: said.map { "Asking an agent to \($0)" } ?? "Starting an agent", kind: .agent)
         case "AskUserQuestion":
             let first = (input["questions"] as? [[String: Any]])?.first?["question"] as? String
             return Line(text: first.map { "Quick question. \($0)" } ?? "I have a question for you.",
@@ -534,19 +534,20 @@ enum ClaudeSpeakable {
             return Line(text: "The plan's ready when you want to look.", kind: .question, urgent: true)
         default:
             if tool.hasPrefix("mcp__"), tool.contains("Browser") || tool.contains("chrome") {
-                return Line(text: "I'm using the browser", kind: .web)
+                return Line(text: "Using the browser", kind: .web)
             }
             return nil
         }
     }
 
-    /// "Check the dev app" → "I'm checking the dev app". Command
+    /// "Check the dev app" → "Checking the dev app". Command
     /// descriptions are imperatives, which sound like a sign being read out.
-    static func firstPerson(_ description: String) -> String {
+    static func statusLine(_ description: String) -> String {
         let words = description.split(separator: " ", maxSplits: 1).map(String.init)
         guard let verb = words.first?.lowercased(), verb.allSatisfy(\.isLetter) else { return description }
         let rest = words.count > 1 ? " " + words[1] : ""
-        return "I'm " + gerund(verb) + rest
+        let doing = gerund(verb)
+        return doing.prefix(1).uppercased() + doing.dropFirst() + rest
     }
 
     private static let doubled: Set<String> = [

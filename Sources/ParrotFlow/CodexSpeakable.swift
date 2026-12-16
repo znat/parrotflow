@@ -18,7 +18,8 @@ enum CodexSpeakable {
             return commandLine(command)
         case "apply_patch":
             let (verb, files) = patch(command)
-            return Line(text: "I'm \(ClaudeSpeakable.gerund(verb)) \(files)", kind: .edit)
+            let doing = ClaudeSpeakable.gerund(verb)
+            return Line(text: doing.prefix(1).uppercased() + doing.dropFirst() + " " + files, kind: .edit)
         case "spawn_agent":
             return ClaudeSpeakable.progress(tool: "Agent", input: [:])
         case "request_user_input":
@@ -48,32 +49,32 @@ enum CodexSpeakable {
     private static let building: Set<String> = ["make", "xcodebuild", "ninja", "cmake"]
     private static let wrappers: Set<String> = ["sudo", "env", "time", "nice", "command", "exec"]
 
-    /// "cd proj && FOO=1 swift test" → "I'm running the tests".
+    /// "cd proj && FOO=1 swift test" → "Running the tests".
     static func commandLine(_ command: String) -> Line {
         let words = mainCommand(command)
         let program = ClaudeSpeakable.basename(words.first ?? "")
         let rest = words.dropFirst()
         if reading.contains(program) {
-            return Line(text: "I'm looking through the code", kind: .read)
+            return Line(text: "Looking through the code", kind: .read)
         }
         if program == "git" {
             switch rest.first {
             case "diff", "status", "log", "show", "blame":
-                return Line(text: "I'm looking at the changes", kind: .read)
-            case "commit": return Line(text: "I'm committing", kind: .command)
-            case "push": return Line(text: "I'm pushing", kind: .command)
-            default: return Line(text: "I'm running git", kind: .command)
+                return Line(text: "Looking at the changes", kind: .read)
+            case "commit": return Line(text: "Committing", kind: .command)
+            case "push": return Line(text: "Pushing", kind: .command)
+            default: return Line(text: "Running git", kind: .command)
             }
         }
         // "swift test", "npm run build", "python -m pytest".
         let task = testing.contains(program) ? program : rest.first { !$0.hasPrefix("-") && $0 != "run" }
         if let task, task == "test" || testing.contains(task) {
-            return Line(text: "I'm running the tests", kind: .command)
+            return Line(text: "Running the tests", kind: .command)
         }
         if building.contains(program) || task == "build" {
-            return Line(text: "I'm building", kind: .command)
+            return Line(text: "Building", kind: .command)
         }
-        return Line(text: "I'm running a command", kind: .command)
+        return Line(text: "Running a command", kind: .command)
     }
 
     /// The words of the first part of a shell line that does the work: past
