@@ -177,15 +177,22 @@ cases:
     input: "First we test. Then we review."
     expect: "First we test. Then we review."
 
-  # Shift-enter in Slack: the caret is reported in front of the newline rather
-  # than after it, so `before` looks identical to no line break at all. The
-  # newline in `after` is the only sign, and the break is already a separator.
+  # The caret at the end of a line, with more lines below it. Slack always has
+  # a blank line under the last one, so this is the end of every Slack message.
   - probe: newline
-    before: "That's fantastic."
+    before: "would cost 5.5 k dollars per month."
     after: "\n"
-    input: "Even better."
+    input: "And that is without potential savings."
+    rule:   "new sentence"
+    expect: " And that is without potential savings."
+
+  # Shift-enter in Slack: the caret is on the new line, with a blank one below.
+  - probe: newline
+    before: "for a total of 7.1k $.\n"
+    after: "\n"
+    input: "The same number of minutes."
     rule:   "line start"
-    expect: "Even better."
+    expect: "The same number of minutes."
 
   # --- a new line starts a sentence, with no leading space ---
   - probe: newline

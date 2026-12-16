@@ -264,19 +264,18 @@ class Neighbourhood:
     # --- the leading edge ---
     @property
     def line_start(self) -> bool:
-        """The caret is at the start of a line.
+        """The caret is at the start of a line: nothing or a newline behind it.
 
-        Two ways to be: a newline behind, or a newline in front. The second is
-        Slack — press shift-enter after "That's fantastic." and the box reports
-        total 18, before 17, after "\n". The caret is given as 17, in front of
-        the newline, while the text lands after it. The break is the separator
-        either way, so nothing goes in front of it.
+        A newline in front used to count too. That stood in for Slack reporting
+        the caret before a line break it was really after. `InputBox` now reads
+        the caret through text markers (#175), and with the caret right, a
+        newline in front is a line that carries on below: "per month.‸\n" took
+        no space and glued "month.And".
         """
         if self.blind:
             return False
-        return (not cast("str", self.before).strip()
-                or cast("str", self.before).endswith("\n")
-                or (self.after is not None and self.after.startswith("\n")))
+        before = cast("str", self.before)
+        return not before.strip() or before.endswith("\n")
 
     @property
     def opens_sentence(self) -> bool:

@@ -113,6 +113,35 @@ enum AppOffsetsTests {
         precondition(AppOffsets.withBlankLines("do it.\nBut I also", paragraphs: ["do it", "", "But I also"])
             == "do it.\nBut I also", "paragraphs that leave a character out")
 
+        // Carets, read off tests/fixtures/paragraphs.html in Chrome through text
+        // markers: the app's text up to the caret, then the leaf it sits in.
+        let tuesday = "Hey Mik, good to hear from you!\nI'm taking off until Tuesday.\n"
+            + "Does Tuesday morning work for you?"
+        let upToTuesday = "Hey Mik, good to hear from you!I'm taking off until Tuesday."
+        precondition(AppOffsets.carets(after: upToTuesday, in: tuesday) == 61...62,
+                     "either side of a paragraph break")
+        precondition(AppOffsets.caret(in: 61...62, leaf: "I'm taking off until Tuesday.", index: 29,
+                                      value: tuesday) == 61, "the end of line two")
+        precondition(AppOffsets.caret(in: 61...62, leaf: "Does Tuesday morning work for you?", index: 0,
+                                      value: tuesday) == 62, "the start of line three")
+        precondition(AppOffsets.caret(in: 61...62, leaf: nil, index: nil, value: tuesday) == 61,
+                     "no leaf: the end of the line")
+        precondition(AppOffsets.carets(after: "Hey Mik, good", in: tuesday) == 13...13,
+                     "no break, one place")
+
+        // The two Slack dictations of 2026-12-16, each with a blank line below.
+        let blank = "Good morning, Peter.\nFor a total of 7.1k $.\n\n"
+        let carets = AppOffsets.carets(after: "Good morning, Peter.For a total of 7.1k $.", in: blank)
+        precondition(carets == 43...45, "a line and two blank ones")
+        precondition(AppOffsets.caret(in: 43...45, leaf: "", index: 0, value: blank) == 44,
+                     "on the first blank line")
+        let below = "Good morning, Peter.\nFor a total of 7.1k $.\nThe same at 5.5k per month.\n"
+        precondition(AppOffsets.caret(
+            in: AppOffsets.carets(after: "Good morning, Peter.For a total of 7.1k $.The same at 5.5k per month.",
+                                  in: below) ?? 0...0,
+            leaf: "The same at 5.5k per month.", index: 27, value: below) == 71,
+                     "the end of a line with a blank one below")
+
         print("app offsets: every case passed")
     }
 }
