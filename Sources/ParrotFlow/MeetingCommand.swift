@@ -54,13 +54,12 @@ enum MeetingCommand {
         }
         let started = (try? FileManager.default.attributesOfItem(atPath: url.path)[.creationDate] as? Date) ?? Date()
         var config: Config?
-        if options.out == nil {
-            do {
-                config = try ConfigStore.load()
-            } catch {
-                print("✗ config: \(CheckConfigCommand.describe(error))")
-                return 1
-            }
+        do {
+            config = try ConfigStore.load()
+        } catch {
+            print("✗ config: \(CheckConfigCommand.describe(error))")
+            guard options.out != nil else { return 1 }
+            print("! the transcript does not go through the pipeline")
         }
         let folder = options.folder(config)
         return run {
@@ -70,7 +69,7 @@ enum MeetingCommand {
             let others = channels.count == 2 ? channels[1] : mixed(channels)
             return try await finish(
                 mine: mine, others: others, startedAt: started, options: options, under: folder, into: nil,
-                audio: url.path
+                audio: url.path, config: config
             )
         }
     }
@@ -209,7 +208,7 @@ enum MeetingCommand {
                 return try await finish(
                     mine: recording ? mine : nil, others: others,
                     startedAt: startedAt, options: options, under: base, into: folder,
-                    audio: savedAudio ? "audio.m4a" : nil
+                    audio: savedAudio ? "audio.m4a" : nil, config: config
                 )
             } catch {
                 if savedAudio, let folder {
@@ -292,12 +291,24 @@ enum MeetingCommand {
     @available(macOS 14, *)
     static func finish(
         mine: [Float]?, others: [Float], startedAt: Date, options: Options,
-        under base: URL, into claimed: URL?, audio: String?
+        under base: URL, into claimed: URL?, audio: String?, config: Config?
     ) async throws -> URL {
         let clock = Date()
+        var polish: ((String) async -> String)?
+        if let config {
+            let pipeline = Pipeline.resolved(config: config)
+            // The pipeline logs every rewrite with its text; a meeting's text,
+            // the other side's included, stays out of the dictation log.
+            polish = { text in
+                let logging = Log.textEnabled
+                Log.textEnabled = false
+                defer { Log.textEnabled = logging }
+                return await pipeline.run(text, config: config)
+            }
+        }
         let result = try await MeetingTranscript.transcribe(
             mine: mine, others: others, title: options.title, startedAt: startedAt,
-            threshold: options.threshold
+            threshold: options.threshold, polish: polish
         ) { step in
             print("  \(step)…")
         }

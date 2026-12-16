@@ -131,6 +131,7 @@ enum MeetingTranscript {
     /// the whole room for a one-channel file).
     static func transcribe(
         mine: [Float]?, others: [Float], title: String, startedAt: Date, threshold: Double? = nil,
+        polish: ((String) async -> String)? = nil,
         report: @escaping (String) -> Void
     ) async throws -> Result {
         report("loading the speech model")
@@ -164,9 +165,22 @@ enum MeetingTranscript {
         let labels = Array(Set(all.map(\.speaker))).sorted { number($0) < number($1) }
         let speakers = labels.map { Speaker(label: $0, seconds: seconds[$0] ?? 0, voiceprint: voiceprints[$0]) }
 
+        var turns = turns(from: all)
+        if let polish, !turns.isEmpty {
+            report("running the pipeline on \(turns.count) turns")
+            var polished: [Turn] = []
+            for turn in turns {
+                let text = await polish(turn.text).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !text.isEmpty {
+                    polished.append(Turn(speaker: turn.speaker, start: turn.start, end: turn.end, text: text))
+                }
+            }
+            turns = polished
+        }
+
         return Result(
             title: title, startedAt: startedAt, duration: duration, hasMine: mine != nil,
-            words: all, turns: turns(from: all), speakers: speakers, regions: regions, echoDropped: dropped
+            words: all, turns: turns, speakers: speakers, regions: regions, echoDropped: dropped
         )
     }
 
@@ -256,25 +270,51 @@ enum MeetingTranscript {
         return (kept, mine.count - kept.count)
     }
 
-    /// Consecutive words of one speaker, broken again after a long silence.
-    static func turns(from words: [Word]) -> [Turn] {
-        var turns: [Turn] = []
-        var current: [Word] = []
-        func flush() {
-            guard let first = current.first, let last = current.last else { return }
-            turns.append(Turn(
-                speaker: first.speaker, start: first.start, end: last.end,
-                text: current.map(\.text).joined(separator: " ")
-            ))
-            current = []
-        }
-        for word in words {
-            if let last = current.last, last.speaker != word.speaker || word.start - last.end > 20 {
-                flush()
+    private struct Run {
+        var words: [Word]
+        var speaker: String { words[0].speaker }
+        var start: Double { words[0].start }
+        var end: Double { MeetingTranscript.spokenEnd(of: words[words.count - 1]) }
+    }
+
+    /// The speech model stretches the last word before a silence across the
+    /// silence: "it." measured 28.6s to 34.2s. No spoken word lasts a second.
+    static func spokenEnd(of word: Word) -> Double { min(word.end, word.start + 1) }
+
+    /// Each speaker's words, cut where that speaker pauses, so one person's
+    /// sentence is never split by the other's overlapping words. A run of a few
+    /// words inside a longer run of someone else's ("okay", "yeah") is left out
+    /// of the turns; its words stay in `words`. Runs then go in order of start,
+    /// and runs of one speaker that end up next to each other join.
+    static func turns(from words: [Word], pause: Double = 1.5) -> [Turn] {
+        var runs: [Run] = []
+        var open: [String: Int] = [:]
+        for word in words.sorted(by: { $0.start < $1.start }) {
+            if let index = open[word.speaker], word.start - runs[index].end <= pause {
+                runs[index].words.append(word)
+            } else {
+                open[word.speaker] = runs.count
+                runs.append(Run(words: [word]))
             }
-            current.append(word)
         }
-        flush()
+        let kept = runs.filter { run in
+            run.words.count > 3 || !runs.contains {
+                $0.speaker != run.speaker && $0.words.count > run.words.count
+                    && run.start >= $0.start && run.end <= $0.end + 0.5
+            }
+        }
+        var turns: [Turn] = []
+        for run in kept.sorted(by: { $0.start < $1.start }) {
+            let text = run.words.map(\.text).joined(separator: " ")
+            if let last = turns.last, last.speaker == run.speaker, run.start - last.end <= 20 {
+                turns[turns.count - 1] = Turn(
+                    speaker: last.speaker, start: last.start, end: max(last.end, run.end),
+                    text: last.text + " " + text
+                )
+            } else {
+                turns.append(Turn(speaker: run.speaker, start: run.start, end: run.end, text: text))
+            }
+        }
         return turns
     }
 
