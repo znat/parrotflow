@@ -1474,9 +1474,9 @@ enum PillMetrics {
     static let tabDwell: TimeInterval = 0.12
 
     /// Transparent drawing margin between the surface and the window edge.
-    /// Seven points contains the three-point hard shadow and outline without
-    /// creating a broad invisible region that could swallow document clicks.
-    static let bleed: CGFloat = 7
+    /// It holds the hard shadow and the glow's blur without a broad invisible
+    /// region that could swallow document clicks.
+    static let bleed = ContextIdentity.bleed
     static let dockBleed = bleed
 
     /// Every state uses the same tight margin; state changes only resize the
@@ -2309,7 +2309,7 @@ struct PillView: View {
         // One quiet platinum/charcoal surface in every state. Warning offers
         // retain amber/scarlet in their outline and text.
         .foregroundStyle(theme.foreground)
-        .contextSurface(shape, border: border, theme: theme)
+        .contextSurface(shape, border: border, theme: theme, light: light)
         // The tight margin needed by the hard-offset shadow. See
         // `PillMetrics.dockBleed`.
         //
@@ -2327,6 +2327,15 @@ struct PillView: View {
 
     private var effectiveColorScheme: ColorScheme {
         model.theme.resolved(against: colorScheme)
+    }
+
+    private var light: ContextLight {
+        switch model.state {
+        case .recording: return .listen
+        case .working: return .work
+        case .offer(_, _, _, true), .alert, .voice: return .arrive
+        case .offer, .notice, .clipboard: return .none
+        }
     }
 
     private var border: Color {

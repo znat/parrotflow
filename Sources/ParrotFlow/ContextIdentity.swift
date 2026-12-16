@@ -24,6 +24,10 @@ enum ContextIdentity {
     static let defaultPrimary = "#5F46CA"
     static let radius: CGFloat = 6
     static let shadowOffset: CGFloat = 3
+    static let glowBlur: CGFloat = 6
+    /// Window margin round a lit surface. The glow has to fade out inside it,
+    /// or its edge is cut square.
+    static let bleed: CGFloat = 14
 
     static let lightSurface = NSColor(
         srgbRed: 0xF4 / 255, green: 0xF2 / 255, blue: 0xFD / 255, alpha: 1
@@ -161,28 +165,114 @@ struct ContextTheme {
     }
 }
 
+/// How much light a Context surface gives off.
+///
+/// `arrive` is one comet round the edge when the surface opens, over a still
+/// glow. `listen` breathes the glow and keeps the comet going: the mic is open.
+/// `work` keeps the comet going faster over a still glow.
+enum ContextLight: Equatable {
+    case none, arrive, listen, work
+
+    var turn: TimeInterval { self == .work ? 6.4 : 9.6 }
+}
+
 struct ContextSurface<S: InsettableShape>: ViewModifier {
     let shape: S
     let border: Color
     let theme: ContextTheme
+    var light: ContextLight = .none
     @Environment(\.displayScale) private var scale
 
     func body(content: Content) -> some View {
         content
             .background {
+                if light != .none {
+                    ContextGlow(shape: shape, theme: theme, light: light)
+                }
                 shape.fill(theme.hardShadow)
                     .offset(x: ContextIdentity.shadowOffset, y: ContextIdentity.shadowOffset)
                 shape.fill(theme.surface)
             }
             .overlay(shape.strokeBorder(border, lineWidth: 1 / scale))
+            .overlay {
+                if light != .none {
+                    ContextComet(shape: shape, theme: theme, light: light)
+                }
+            }
+    }
+}
+
+/// The accent blurred under the hard shadow. It stays still and only its
+/// opacity moves, so the blur is drawn once.
+private struct ContextGlow<S: InsettableShape>: View {
+    let shape: S
+    let theme: ContextTheme
+    let light: ContextLight
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var breath = false
+
+    private var breathes: Bool { light == .listen && !reduceMotion }
+
+    var body: some View {
+        shape
+            .fill(theme.accent)
+            .blur(radius: ContextIdentity.glowBlur)
+            .opacity(breathes ? (breath ? 0.5 : 0.22) : (theme.dark ? 0.4 : 0.3))
+            .animation(breathes ? .easeInOut(duration: 1.2).repeatForever(autoreverses: true) : .default,
+                       value: breath)
+            .onChange(of: breathes, initial: true) { _, now in breath = now }
+            .allowsHitTesting(false)
+    }
+}
+
+/// A short bright arc that runs round the edge: accent, then white at its head.
+private struct ContextComet<S: InsettableShape>: View {
+    let shape: S
+    let theme: ContextTheme
+    let light: ContextLight
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var angle: Double = -90
+    @State private var shown = 1.0
+
+    var body: some View {
+        shape
+            .strokeBorder(
+                AngularGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .clear, location: 0.72),
+                        .init(color: theme.accent, location: 0.9),
+                        .init(color: .white, location: 0.975),
+                        .init(color: .clear, location: 1)
+                    ],
+                    center: .center, angle: .degrees(angle)
+                ),
+                lineWidth: 1.5
+            )
+            .opacity(reduceMotion ? 0 : shown)
+            .onChange(of: light, initial: true) { _, _ in run() }
+            .allowsHitTesting(false)
+    }
+
+    private func run() {
+        guard !reduceMotion, light != .none else { return }
+        var reset = Transaction()
+        reset.disablesAnimations = true
+        withTransaction(reset) { angle = -90; shown = 1 }
+        if light == .arrive {
+            withAnimation(.easeInOut(duration: 4.8)) { angle = 270 }
+            withAnimation(.easeOut(duration: 0.8).delay(4.0)) { shown = 0 }
+        } else {
+            withAnimation(.linear(duration: light.turn).repeatForever(autoreverses: false)) { angle = 270 }
+        }
     }
 }
 
 extension View {
     func contextSurface<S: InsettableShape>(
-        _ shape: S, border: Color, theme: ContextTheme
+        _ shape: S, border: Color, theme: ContextTheme, light: ContextLight = .none
     ) -> some View {
-        modifier(ContextSurface(shape: shape, border: border, theme: theme))
+        modifier(ContextSurface(shape: shape, border: border, theme: theme, light: light))
     }
 }
 

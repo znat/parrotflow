@@ -263,7 +263,7 @@ enum LaunchMetrics {
         NSSize(width: width + bleed * 2, height: height(for: moment) + bleed * 2)
     }
     /// Transparent room for the three-point shadow and one-point outline.
-    static let bleed: CGFloat = 7
+    static let bleed = ContextIdentity.bleed
     static let mark: CGFloat = 54
 }
 
@@ -428,23 +428,16 @@ struct LaunchView: View {
             height: LaunchMetrics.height(for: model.moment) - LaunchMetrics.padding * 2
         )
         .padding(LaunchMetrics.padding)
-        .background {
-            surfaceShape.fill(theme.hardShadow)
-                .offset(x: ContextIdentity.shadowOffset, y: ContextIdentity.shadowOffset)
-            surfaceShape.fill(theme.surface)
-        }
         .overlay {
             if model.moment == .ready {
                 countdownBar.clipShape(surfaceShape)
             }
         }
+        .contextSurface(surfaceShape, border: theme.edge, theme: theme, light: .arrive)
         .overlay(alignment: .topTrailing) {
             if model.moment == .ready {
                 LaunchClose(theme: theme, action: onHide).padding(10)
             }
-        }
-        .overlay {
-            surfaceShape.strokeBorder(theme.edge, lineWidth: 1 / scale)
         }
         .onHover(perform: onHover)
         .padding(LaunchMetrics.bleed)
