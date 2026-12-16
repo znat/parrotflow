@@ -67,6 +67,7 @@ enum AudioRecoveryCommand {
         results.append(checkAForeignFormatIsReported(config: config))
         results.append(checkPartialLossIsRefused(config: config))
         results.append(checkOneLostBufferIsForgiven(config: config))
+        results.append(checkAMeetingKeepsTheGap(config: config))
 
         let passed = results.filter { $0 }.count
         print("")
@@ -324,6 +325,48 @@ enum AudioRecoveryCommand {
             return say(false, name, "it was handed on with nothing said about the loss")
         }
         return say(true, name, "\"\(reported)\"")
+    }
+
+    /// A meeting's take keeps lost audio as silence, so the audio after it is
+    /// not pulled earlier against the call.
+    private static func checkAMeetingKeepsTheGap(config: Config) -> Bool {
+        let name = "a meeting keeps lost audio as silence"
+        guard let good = format(config.audio.sampleRate), let foreign = format(24000) else {
+            return say(false, name, "no format")
+        }
+        var keep = config
+        keep.logging.audio = true
+        let recorder = Recorder()
+        recorder.fillsGaps = true
+        recorder.currentInput = { nil }
+        guard let url = try? recorder.openCapture(config: keep, markRecording: true) else {
+            return say(false, name, "could not open a file")
+        }
+        defer { try? FileManager.default.removeItem(at: url) }
+        for _ in 0..<20 { recorder.process(buffer: tone(good, frames: 4096)) }
+        for _ in 0..<8 { recorder.process(buffer: tone(foreign, frames: 4096)) }
+        for _ in 0..<4 { recorder.process(buffer: tone(good, frames: 4096)) }
+        pause(overTheFloor)
+        _ = recorder.stop(config: keep)
+
+        let gap = Int(4096 * config.audio.sampleRate / 24000) * 8
+        let expected = 24 * 4096 + gap
+        guard let file = try? AVAudioFile(forReading: url),
+              let read = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                          frameCapacity: AVAudioFrameCount(file.length)),
+              (try? file.read(into: read)) != nil,
+              let samples = read.floatChannelData?[0] else {
+            return say(false, name, "the take was not kept")
+        }
+        guard Int(file.length) == expected else {
+            return say(false, name, "\(file.length) frames, wanted \(expected)")
+        }
+        let start = 20 * 4096
+        let silent = (start..<start + gap).allSatisfy { samples[$0] == 0 }
+        let after = (start + gap..<expected).contains { samples[$0] != 0 }
+        return say(silent && after, name, silent && after
+            ? String(format: "%.2fs of silence, then the tone", Double(gap) / config.audio.sampleRate)
+            : "the gap is not where it was lost")
     }
 
     /// Twenty good buffers, then `buffers` in a format the file refuses.

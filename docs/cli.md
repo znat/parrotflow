@@ -672,7 +672,7 @@ Mac plays (the call). Your microphone becomes `Me`. The call is split into
 
 | Flag | What it does |
 |---|---|
-| `--title <text>` | The meeting's title, in the folder name and the front matter. Default `Meeting`. |
+| `--title <text>` | The meeting's title, in the folder name and the front matter. Default `Meeting`. The folder name keeps its first 200 bytes. |
 | `--out <folder>` | Write here instead of `meetings.notes_dir`. |
 | `--keep-audio`, `--no-audio` | Keep `audio.m4a` or not, whatever `meetings.keep_audio` says. |
 | `--threshold <0…2>` | The diarizer's clustering distance. Higher merges more voices into one speaker. For tuning only. |
@@ -699,7 +699,9 @@ of `transcript.md` and kept in `segments.json`.
 same one as a dictation: vocabulary, fillers, sentence repair, numbers.
 Steps that need a field or the screen, such as `join` and context spelling,
 do nothing. The words in `segments.json` stay as heard. A meeting's text is
-not written to the dictation log, whatever `logging.text` says.
+not written to the dictation log, whatever `logging.text` says. A prompt
+step whose model is not on this Mac is skipped, with a line that names it: a
+meeting holds other people's words.
 
 What was measured, on a 39s meeting made with `say`: three speakers, eight
 turns, every turn given to the right speaker. With the call mixed into the

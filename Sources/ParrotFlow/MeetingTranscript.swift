@@ -349,7 +349,14 @@ enum MeetingTranscript {
             .replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return format.string(from: date) + " " + (safe.isEmpty ? "Meeting" : safe)
+        // A file name is at most 255 bytes. The date and a " 2" take 20.
+        var short = ""
+        for character in safe {
+            guard short.utf8.count + character.utf8.count <= 200 else { break }
+            short.append(character)
+        }
+        short = short.trimmingCharacters(in: .whitespacesAndNewlines)
+        return format.string(from: date) + " " + (short.isEmpty ? "Meeting" : short)
     }
 
     /// Creates a new folder for the meeting under `base`. Never reuses one: a

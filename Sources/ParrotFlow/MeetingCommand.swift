@@ -109,10 +109,12 @@ enum MeetingCommand {
         var micTake: Recorder.Recording?
         var micStopped = false
         var interrupted = false
-        // Dictation deletes a take that lost more than 0.3s. A meeting keeps it:
-        // the rest of the hour is still in the file, and this command deletes it.
+        // Dictation deletes a take that lost more than 0.3s or ran under
+        // min_duration_seconds. A meeting keeps it: this command deletes it.
         var stopConfig = config
         stopConfig.logging.audio = true
+        stopConfig.audio.minDurationSeconds = 0
+        recorder.fillsGaps = true
 
         recorder.onCaptureProblem = { problem in
             if let problem { print("! microphone: \(problem)") }
@@ -288,6 +290,24 @@ enum MeetingCommand {
         return code
     }
 
+    /// The pipeline without the prompt steps that would send a meeting off
+    /// this Mac. A meeting holds other people's words.
+    static func onThisMac(_ pipeline: Pipeline, config: Config) -> Pipeline {
+        Pipeline(steps: pipeline.steps.filter { step in
+            guard step.stage == .transform else { return true }
+            guard let name = step.transform, let transform = config.transform(named: name) else {
+                return false
+            }
+            guard transform.isPrompt else { return true }
+            let model = config.model(for: transform)
+            guard model.api.isLocal else {
+                print("! \"\(name)\" runs on \(model.host); a meeting stays on this Mac, so it is skipped")
+                return false
+            }
+            return true
+        })
+    }
+
     @available(macOS 14, *)
     static func finish(
         mine: [Float]?, others: [Float], startedAt: Date, options: Options,
@@ -296,7 +316,7 @@ enum MeetingCommand {
         let clock = Date()
         var polish: ((String) async -> String)?
         if let config {
-            let pipeline = Pipeline.resolved(config: config)
+            let pipeline = onThisMac(Pipeline.resolved(config: config), config: config)
             // The pipeline logs every rewrite with its text; a meeting's text,
             // the other side's included, stays out of the dictation log.
             polish = { text in
