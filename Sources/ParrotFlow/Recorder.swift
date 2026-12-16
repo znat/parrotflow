@@ -154,6 +154,8 @@ final class Recorder {
     /// Writes silence where a buffer could not be written, so later audio keeps
     /// its time. A meeting aligns the file against system audio.
     var fillsGaps = false
+    /// How silence reaches the file. `--audio-recovery` makes it fail.
+    var writesSilence: (AVAudioFile, AVAudioPCMBuffer) throws -> Void = { try $0.write(from: $1) }
 
     /// How many times this recorder has moved its session onto a different
     /// binding. Read by `--audio-recovery` to see whether a device change was
@@ -267,6 +269,8 @@ final class Recorder {
     private var droppedFrames: Int64 = 0
     private var refusedBuffers: Int = 0
     private var failedWrites: Int = 0
+    /// Silence owed to the file. Audio waits behind it, so it is never early.
+    private var unwrittenGap: AVAudioFrameCount = 0
 
     init() {
         sink.recorder = self
@@ -377,6 +381,7 @@ final class Recorder {
         droppedFrames = 0
         refusedBuffers = 0
         failedWrites = 0
+        unwrittenGap = 0
         writeLock.unlock()
 
         if markRecording { beginRecording() }
@@ -584,7 +589,10 @@ final class Recorder {
         // would let `stop` report a healthy RMS over a clip that is empty or
         // short, and hand it to transcription.
         // No file at all is a buffer arriving after `teardown`, not a failure.
-        if let audioFile {
+        if let audioFile, fillsGaps, unwrittenGap > 0, !writeSilence(0, to: audioFile) {
+            droppedFrames += Int64(buffer.frameLength)
+            unwrittenGap += buffer.frameLength
+        } else if let audioFile {
             do {
                 try audioFile.write(from: buffer)
                 // The clip's real beginning. Taken from the same branch that
@@ -613,17 +621,25 @@ final class Recorder {
         publishLevel(rms, seconds: Double(buffer.frameLength) / target.sampleRate)
     }
 
-    /// Called under `writeLock`. Counted as dropped, never as captured.
-    private func writeSilence(_ frames: AVAudioFrameCount, to file: AVAudioFile) {
-        guard frames > 0,
-              let silence = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames),
-              let channels = silence.floatChannelData else { return }
-        silence.frameLength = frames
-        for channel in 0..<Int(file.processingFormat.channelCount) {
-            channels[channel].update(repeating: 0, count: Int(frames))
+    /// Adds `frames` to the silence owed and writes all of it. False when some
+    /// is still owed. Called under `writeLock`. Counted as dropped, never as
+    /// captured.
+    @discardableResult
+    private func writeSilence(_ frames: AVAudioFrameCount, to file: AVAudioFile) -> Bool {
+        unwrittenGap += frames
+        while unwrittenGap > 0 {
+            let chunk = min(unwrittenGap, 16384)
+            guard let silence = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: chunk),
+                  let channels = silence.floatChannelData else { return false }
+            silence.frameLength = chunk
+            for channel in 0..<Int(file.processingFormat.channelCount) {
+                channels[channel].update(repeating: 0, count: Int(chunk))
+            }
+            guard (try? writesSilence(file, silence)) != nil else { return false }
+            unwrittenGap -= chunk
+            if firstBufferAt == nil { firstBufferAt = Date() }
         }
-        guard (try? file.write(from: silence)) != nil else { return }
-        if firstBufferAt == nil { firstBufferAt = Date() }
+        return true
     }
 
     /// Whether a buffer can be handed to the file as it stands. Field by field,

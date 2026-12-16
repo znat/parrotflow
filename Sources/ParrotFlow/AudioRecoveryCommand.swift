@@ -68,6 +68,7 @@ enum AudioRecoveryCommand {
         results.append(checkPartialLossIsRefused(config: config))
         results.append(checkOneLostBufferIsForgiven(config: config))
         results.append(checkAMeetingKeepsTheGap(config: config))
+        results.append(checkAMeetingKeepsTheGap(config: config, silenceFailsFirst: true))
 
         let passed = results.filter { $0 }.count
         print("")
@@ -329,8 +330,12 @@ enum AudioRecoveryCommand {
 
     /// A meeting's take keeps lost audio as silence, so the audio after it is
     /// not pulled earlier against the call.
-    private static func checkAMeetingKeepsTheGap(config: Config) -> Bool {
-        let name = "a meeting keeps lost audio as silence"
+    ///
+    /// With `silenceFailsFirst`, every silence write fails until the good audio
+    /// after the gap arrives, which has to wait behind it.
+    private static func checkAMeetingKeepsTheGap(config: Config, silenceFailsFirst: Bool = false) -> Bool {
+        let name = silenceFailsFirst
+            ? "a gap that failed to write still comes first" : "a meeting keeps lost audio as silence"
         guard let good = format(config.audio.sampleRate), let foreign = format(24000) else {
             return say(false, name, "no format")
         }
@@ -339,6 +344,14 @@ enum AudioRecoveryCommand {
         let recorder = Recorder()
         recorder.fillsGaps = true
         recorder.currentInput = { nil }
+        var failures = silenceFailsFirst ? 8 : 0
+        recorder.writesSilence = { file, silence in
+            if failures > 0 {
+                failures -= 1
+                throw CocoaError(.fileWriteUnknown)
+            }
+            try file.write(from: silence)
+        }
         guard let url = try? recorder.openCapture(config: keep, markRecording: true) else {
             return say(false, name, "could not open a file")
         }
