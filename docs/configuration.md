@@ -1988,18 +1988,21 @@ URL query strings. An
   end. With no model, or when the call fails, the recap is said. Without
   one, the reply's summary (the lines after a "Summary", "TL;DR" or "Bottom
   line" heading) or its first two sentences, then its closing question.
-- **Which session:** a line starts with its project, in a varied way
-  ("Update from parrotflow:", "parrotflow here:"), when the line before came
-  from another active session. The project is the folder the session first
-  ran in. A `cd` into a subfolder later does not rename it. A session that was quiet for two minutes is
-  named again when its window is not in front. Coming back to a session not
-  heard for 90 seconds, a reminder comes first: one sentence, at most 20
-  words, on what the session is working on. It never says a result or a
-  status, since the answer comes right after it. `model` writes it from the
-  session's title (Claude Code's, or Codex's thread name). With no title, it
-  uses the latest request, and the latest summary only to name the topic. A
-  reminder over 20 words is dropped, not cut, and so is one with no topic to
-  name.
+- **Which session:** a line starts with the session's title, in a varied way
+  ("Update from Voice highlight for chat panel:"), when the line before came
+  from another active session. The title is the one the Claude app's sidebar
+  shows: a name you set with `/rename` wins, then the app's name, then the one
+  Claude Code wrote. It is read again at most every 30 seconds, so a rename
+  is heard. A session with no title is not named by its folder or its id.
+  Its reminder opens the line instead: one sentence, at most 20 words, on
+  what the session is working on. A session that was quiet for two minutes
+  is named again when its window is not in front. The reminder never says a
+  result or a status, since the answer comes right after it. `model` writes
+  it from the session's title (Claude Code's, or Codex's thread name). With
+  no title, it uses the latest request, and the latest summary only to name
+  the topic. A reminder over 20 words is dropped, not cut, and so is one with
+  no topic to name. The pill and the Answers menu show the title too, cut at
+  40 characters.
 - **Which window:** with `frame`, a glow in `feedback.primary_color` sits
   around the speaking session's window and brightens with the voice. The
   window is found from the Claude process: the app it runs in (the Claude
