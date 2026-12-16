@@ -251,6 +251,7 @@ private struct ContextComet<S: InsettableShape>: View {
             )
             .opacity(reduceMotion ? 0 : shown * 0.5)
             .onChange(of: light, initial: true) { _, _ in run() }
+            .onChange(of: reduceMotion) { _, _ in run() }
             .allowsHitTesting(false)
     }
 
