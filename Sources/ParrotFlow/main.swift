@@ -304,7 +304,7 @@ if let index = arguments.firstIndex(of: "--meeting-transcribe") {
 if let index = arguments.firstIndex(of: "--meeting-record") {
     var seconds: Double?
     if arguments.indices.contains(index + 1), !arguments[index + 1].hasPrefix("--") {
-        guard let value = Double(arguments[index + 1]), value.isFinite, value > 0 else {
+        guard let value = Double(arguments[index + 1]), value.isFinite, value > 0, value < Double(Int.max) else {
             print("✗ \(arguments[index + 1]): give the length in seconds, like 60, or leave it out")
             print(MeetingCommand.usage)
             exit(2)

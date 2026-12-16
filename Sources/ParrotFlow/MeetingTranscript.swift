@@ -234,8 +234,8 @@ enum MeetingTranscript {
     }
 
     /// Words the microphone picked up from the speakers: the same word heard on
-    /// system audio within 0.6s. A lone word left between two echoed ones is
-    /// echo the recognizer spelled differently. Whole runs are never dropped:
+    /// system audio within 0.6s. A lone word less than a second from two echoed
+    /// ones is echo the recognizer spelled differently. Whole runs are never dropped:
     /// with short pauses that also removed what you said.
     static func withoutEcho(_ mine: [Word], heard others: [Word]) -> ([Word], Int) {
         guard !mine.isEmpty, !others.isEmpty else { return (mine, 0) }
@@ -249,7 +249,8 @@ enum MeetingTranscript {
         }
         let matched = echoed
         for index in mine.indices.dropFirst().dropLast() where !matched[index] {
-            if matched[index - 1] && matched[index + 1] { echoed[index] = true }
+            let close = mine[index].start - mine[index - 1].end < 1 && mine[index + 1].start - mine[index].end < 1
+            if close && matched[index - 1] && matched[index + 1] { echoed[index] = true }
         }
         let kept = mine.indices.filter { !echoed[$0] }.map { mine[$0] }
         return (kept, mine.count - kept.count)
@@ -302,7 +303,9 @@ enum MeetingTranscript {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd HHmm"
-        let safe = title
+        let safe = String(String.UnicodeScalarView(title.unicodeScalars.map {
+            $0.properties.generalCategory == .control ? " " : $0
+        }))
             .replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: "-")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -379,7 +382,19 @@ enum MeetingTranscript {
     }
 
     private static func yamlString(_ text: String) -> String {
-        let escaped = text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        var escaped = ""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\\": escaped += "\\\\"
+            case "\"": escaped += "\\\""
+            case "\n": escaped += "\\n"
+            case "\r": escaped += "\\r"
+            case "\t": escaped += "\\t"
+            case _ where scalar.properties.generalCategory == .control:
+                escaped += String(format: "\\u%04X", scalar.value)
+            default: escaped.unicodeScalars.append(scalar)
+            }
+        }
         return "\"\(escaped)\""
     }
 

@@ -32,7 +32,17 @@ final class SystemAudioTap {
 
     var heardAnything: Bool { lock.withLock { peak > 0 } }
 
+    /// Leaves nothing behind when it throws.
     func start() throws {
+        do {
+            try open()
+        } catch {
+            _ = stop()
+            throw error
+        }
+    }
+
+    private func open() throws {
         let description = CATapDescription(stereoGlobalTapButExcludeProcesses: Self.ownProcess.map { [$0] } ?? [])
         description.uuid = UUID()
         description.isPrivate = true
@@ -155,7 +165,6 @@ final class SystemAudioTap {
 
     private func check(_ status: OSStatus, _ step: String) throws {
         guard status == noErr else {
-            _ = stop()
             throw MeetingError.noSystemAudio("could not \(step) (OSStatus \(status))")
         }
     }

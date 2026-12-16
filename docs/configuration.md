@@ -1785,9 +1785,11 @@ Okay, let's start with the ingest job. Where are we on that?
 The retry queue is what keeps falling over.
 ```
 
-With `keep_audio: false`, the audio is only in memory while it is transcribed.
-Nothing else is written. `logging.audio` does not apply: the microphone clip
-of a meeting is deleted even when dictation clips are kept.
+With `keep_audio: false`, nothing is kept. While the meeting records, the
+microphone goes to a temporary WAV in `audio.output_dir`, the way a dictation
+does. It is deleted once the meeting is transcribed, even when `logging.audio`
+keeps dictation clips. If the process is killed before that, the WAV stays
+behind. System audio is only in memory.
 
 With `keep_audio: true`, `audio.m4a` is written before transcription starts. If
 transcription fails, the audio is still there.

@@ -53,7 +53,16 @@ enum MeetingCommand {
             return 1
         }
         let started = (try? FileManager.default.attributesOfItem(atPath: url.path)[.creationDate] as? Date) ?? Date()
-        let folder = options.folder(try? ConfigStore.load())
+        var config: Config?
+        if options.out == nil {
+            do {
+                config = try ConfigStore.load()
+            } catch {
+                print("✗ config: \(CheckConfigCommand.describe(error))")
+                return 1
+            }
+        }
+        let folder = options.folder(config)
         return run {
             let channels = try MeetingTranscript.channels(of: url)
             guard let first = channels.first else { throw MeetingError.unreadable(url.lastPathComponent) }
@@ -97,9 +106,19 @@ enum MeetingCommand {
             tapping = false
         }
         let startedAt = Date()
+        var micFile: URL?
+        var micTake: Recorder.Recording?
+        var micStopped = false
+        recorder.onUnexpectedStop = { _ in
+            guard !micStopped else { return }
+            micStopped = true
+            micTake = recorder.stop(config: config)
+            print("! the microphone stopped at \(Int(Date().timeIntervalSince(startedAt)))s;"
+                  + " the rest of the meeting has the call only")
+        }
         if recording {
             do {
-                try recorder.start(config: config)
+                micFile = try recorder.start(config: config)
             } catch {
                 print("! microphone: \(error.localizedDescription)")
                 recording = false
@@ -129,11 +148,19 @@ enum MeetingCommand {
         let system = tapping ? tap.stop() : []
         var mic: [Float] = []
         var micStart: Date?
-        if recording, let take = recorder.stop(config: config) {
-            mic = (try? MeetingTranscript.channels(of: take.url).first) ?? []
-            micStart = take.firstSampleAt
+        if recording, let micFile {
+            if !micStopped { micTake = recorder.stop(config: config) }
+            micStart = micTake?.firstSampleAt ?? startedAt
+            if micTake == nil {
+                print("! the recorder flagged the microphone take as incomplete; using what reached the file")
+            }
+            do {
+                mic = try MeetingTranscript.channels(of: micFile).first ?? []
+            } catch {
+                print("! the microphone could not be read (\(error.localizedDescription)); the transcript has the call only")
+            }
             // Not `logging.audio`: a meeting's audio is kept by `keep_audio` alone.
-            try? FileManager.default.removeItem(at: take.url)
+            try? FileManager.default.removeItem(at: micFile)
         }
         if tapping && !tap.heardAnything {
             print("! system audio was silent. If a call was playing, allow ParrotFlow (or your terminal) in")
@@ -141,7 +168,11 @@ enum MeetingCommand {
         }
 
         let keep = options.keepsAudio(config)
-        let (mine, others) = aligned(mic: mic, micStart: micStart, system: system, systemStart: tapping ? tap.startedAt : nil)
+        let (mine, others) = aligned(
+            mic: mic, micStart: micStart,
+            system: tapping ? system : [Float](repeating: 0, count: mic.count),
+            systemStart: tapping ? tap.startedAt : nil
+        )
         print("■ stopped after \(Int(Date().timeIntervalSince(startedAt)))s")
         return run {
             let base = options.folder(config)
@@ -161,7 +192,7 @@ enum MeetingCommand {
             }
             do {
                 return try await finish(
-                    mine: tapping && recording ? mine : nil, others: tapping ? others : mine,
+                    mine: recording ? mine : nil, others: others,
                     startedAt: startedAt, options: options, under: base, into: folder,
                     audio: savedAudio ? "audio.m4a" : nil
                 )
