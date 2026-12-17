@@ -54,7 +54,9 @@ final class SettingsModel: ObservableObject {
         diff()
     }
 
-    func write(_ changes: [ConfigEdit.Change]) {
+    /// Nil when written, otherwise why not.
+    @discardableResult
+    func write(_ changes: [ConfigEdit.Change]) -> String? {
         do {
             try ConfigEdit.apply(changes)
             writeError = nil
@@ -62,6 +64,42 @@ final class SettingsModel: ObservableObject {
             writeError = error.localizedDescription
         }
         refreshText()
+        return writeError
+    }
+
+    /// `tryWrite` for a control with no field of its own to show the reason
+    /// in: a refusal goes to the warning at the top of the window.
+    @discardableResult
+    func checkedWrite(_ changes: [ConfigEdit.Change]) -> Bool {
+        guard let refusal = tryWrite(changes) else { return true }
+        writeError = refusal
+        return false
+    }
+
+    /// Writes the changes only if the file they make loads with no new
+    /// problem. Returns what is wrong otherwise, and leaves the file alone.
+    /// Steps are named by position, so the changes apply to the text the
+    /// window shows, and only while the file still holds that text.
+    func tryWrite(_ changes: [ConfigEdit.Change]) -> String? {
+        if !FileManager.default.fileExists(atPath: ConfigStore.fileURL.path) {
+            try? ConfigStore.createIfMissing()
+            refreshText()
+        }
+        let shown = text
+        guard (try? String(contentsOf: ConfigStore.fileURL, encoding: .utf8)) == shown else {
+            refreshText()
+            return "config.yaml changed while the window was open. Nothing was written. Look again, then retry."
+        }
+        let next = ConfigEdit.applying(changes, to: shown)
+        if let refusal = ConfigEdit.refusal(of: next, from: shown) { return refusal }
+        do {
+            try next.write(to: ConfigStore.fileURL, atomically: true, encoding: .utf8)
+            writeError = nil
+        } catch {
+            writeError = error.localizedDescription
+        }
+        refreshText()
+        return writeError
     }
 
     /// The file changed but did not load: show its lines, keep the last good config.
