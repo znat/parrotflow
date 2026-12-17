@@ -10,8 +10,8 @@ private struct StepInfo {
     init(_ text: String, in config: Config) {
         let target = ConfigEdit.stepTarget(text)
         let name = target.name
-        id = name
-        transform = ["transform", "prompt", ""].contains(target.kind) ? config.transforms.first { $0.name == name } : nil
+        transform = ["transform", "prompt", ""].contains(target.kind) ? config.transform(named: name) : nil
+        id = transform?.name ?? name
     }
 
     init(transform: Config.Transform) {
@@ -142,15 +142,14 @@ struct TranscriptionPage: View {
     /// The transform a step runs, nil for `input` and the other built-in steps.
     private func transformName(_ step: ConfigEdit.Step) -> String? {
         let target = ConfigEdit.stepTarget(step.text)
-        if ["transform", "prompt"].contains(target.kind) { return target.name }
-        guard target.kind.isEmpty, Pipeline.stage(named: target.name) == nil,
-              model.config.transforms.contains(where: { $0.name == target.name }) else { return nil }
-        return target.name
+        if ["transform", "prompt"].contains(target.kind) { return model.config.transform(named: target.name)?.name ?? target.name }
+        guard target.kind.isEmpty, Pipeline.stage(named: target.name) == nil else { return nil }
+        return model.config.transform(named: target.name)?.name
     }
 
     private var outside: [Config.Transform] {
-        let used = Set(steps.compactMap(transformName))
-        return model.config.transforms.filter { !used.contains($0.name) }
+        let used = Set(steps.compactMap(transformName).map { $0.lowercased() })
+        return model.config.transforms.filter { !used.contains($0.name.lowercased()) }
     }
 
     /// A pipeline written as a block list, or `[]`. A one-line list with steps
@@ -742,16 +741,21 @@ struct TransformAside: View {
 
     /// The pipeline steps this transform or built-in step runs as. Usually one.
     private var stepIndices: [Int] {
-        ConfigEdit.steps(in: model.text).indices.filter { ConfigEdit.stepTarget(ConfigEdit.steps(in: model.text)[$0].text).name == id }
+        let steps = ConfigEdit.steps(in: model.text)
+        return steps.indices.filter { ConfigEdit.stepTarget(steps[$0].text).name.caseInsensitiveCompare(id) == .orderedSame }
     }
 
     private var condition: some View {
         let indices = stepIndices
+        let steps = ConfigEdit.steps(in: model.text)
+        let fixed = [.vocabulary, .contextSpelling].contains(Pipeline.stage(named: id))
         return ForEach(indices, id: \.self) { index in
             VStack(alignment: .leading, spacing: 16) {
                 Text(indices.count > 1 ? "In the pipeline, step \(index + 1)" : "In the pipeline")
                     .font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.secondary)
-                if ConfigEdit.stepTakesKeys(index, in: model.text) {
+                if fixed {
+                    Note(text: "This pass always runs in its own place, so a condition here would be ignored. Turn it on or off in its own settings.")
+                } else if ConfigEdit.stepTakesKeys(index, in: model.text) {
                     field("Only when", tip: "An expression over what the stages above published: `language == \"fr\"`, `input.ok`, "
                         + "`text.matches(/^ok/)`. Empty, the step runs on every dictation. Checked before it is written. Written to the "
                         + "step’s `when:`.") {
@@ -773,7 +777,8 @@ struct TransformAside: View {
                     Note(text: "Switched off, or written on one line. Switch it on, or edit its condition in config.yaml.")
                 }
             }
-            .id("condition-\(id)-\(index)")
+            // Position and content: a pending draft is dropped when another step takes this place.
+            .id("condition-\(id)-\(index)-\(steps[index].text)-\(steps[index].condition)")
             .padding(.top, 16)
             .overlay(alignment: .top) { Rectangle().fill(Ink.line).frame(height: 1) }
         }
@@ -798,6 +803,8 @@ private struct CheckedField: View {
     let commit: (String) -> String?
     @EnvironmentObject private var settings: SettingsModel
     @State private var text = ""
+    /// The saved value `text` started from.
+    @State private var base = ""
     @State private var problem: String?
     @FocusState private var focused: Bool
 
@@ -837,20 +844,34 @@ private struct CheckedField: View {
                     .font(.system(size: 11.5)).foregroundStyle(Ink.tertiary)
             }
         }
-        .onAppear { text = value }
-        .onChange(of: value) { _, now in if !focused, problem == nil { text = now } }
+        .onAppear(perform: restore)
+        .onChange(of: value) { _, _ in if !edited, problem == nil { restore() } }
         .onChange(of: settings.revision) { _, _ in restore() }
         .onChange(of: focused) { _, now in if !now { save() } }
     }
 
+    private func trimmed(_ string: String) -> String {
+        string.trimmingCharacters(in: multiline ? .newlines : .whitespaces)
+    }
+
+    private var edited: Bool { trimmed(text) != trimmed(base) }
+
     private func save() {
-        let draft = multiline ? text.trimmingCharacters(in: .newlines) : text.trimmingCharacters(in: .whitespaces)
-        guard draft != value.trimmingCharacters(in: multiline ? .newlines : .whitespaces) else { problem = nil; return }
+        guard edited else { restore(); return }
+        guard trimmed(value) == trimmed(base) else {
+            base = value
+            problem = "config.yaml changed while you were editing. Restore shows the new value. Save again to keep yours."
+            return
+        }
+        let draft = trimmed(text)
+        guard draft != trimmed(value) else { problem = nil; return }
         problem = commit(draft)
+        if problem == nil { base = draft; text = draft }
     }
 
     private func restore() {
         text = value
+        base = value
         problem = nil
     }
 }

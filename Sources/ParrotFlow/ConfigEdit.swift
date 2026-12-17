@@ -153,12 +153,14 @@ enum ConfigEdit {
         try updated.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    /// Why these changes must not be written: the file they make does not
-    /// load, has a problem the current one has not, or adds a regular
-    /// expression that does not compile. Nil when they can be written.
+    /// Why these changes must not be written: they change nothing, or the file
+    /// they make does not load, has a problem the current one has not, or adds
+    /// a regular expression that does not compile. Nil when they can be written.
     static func refusal(of changes: [Change], in yaml: String) -> String? {
         let next = applying(changes, to: yaml)
-        guard next != yaml else { return nil }
+        guard next != yaml else {
+            return "Nothing was written: this part of config.yaml is in a form the window cannot edit. Edit it in the file."
+        }
         let loaded: Config
         do {
             loaded = try ConfigStore.decode(next)
@@ -179,7 +181,8 @@ enum ConfigEdit {
             }
         }
         let oldApps = Set(old?.transcription.pipeline?.steps.compactMap(\.app) ?? [])
-        for app in loaded.transcription.pipeline?.steps.compactMap(\.app) ?? [] where !oldApps.contains(app) {
+        for app in loaded.transcription.pipeline?.steps.compactMap(\.app) ?? []
+        where !oldApps.contains(app) && Pipeline.Step.isPattern(app) {
             if (try? NSRegularExpression(pattern: Pipeline.Step.pattern(for: app))) == nil {
                 return "app: \(app) is not a valid regular expression."
             }
@@ -380,8 +383,19 @@ enum ConfigEdit {
                 if !on, text.hasPrefix("# ") { text.removeFirst(2) }
                 return text
             }
-            let first = body.first.map { String($0.dropFirst(2)) } ?? ""
-            let condition = body.dropFirst().map { $0.trimmingCharacters(in: .whitespaces) }
+            var first = body.first.map { String($0.dropFirst(2)) } ?? ""
+            var rest = Array(body.dropFirst())
+            let targets = ["transform", "stage", "prompt"]
+            // `- app: /x/` then `  transform: y`: the step is named by its second line.
+            if !first.hasPrefix("{"), !["", "transform", "stage", "prompt"].contains(ConfigEdit.stepTarget(first).kind),
+               let at = rest.firstIndex(where: { line in
+                   Self.indent(line) == 2 && targets.contains(ConfigEdit.stepTarget(line.trimmingCharacters(in: .whitespaces)).kind)
+               }) {
+                let named = rest.remove(at: at).trimmingCharacters(in: .whitespaces)
+                rest.insert(first, at: 0)
+                first = named
+            }
+            let condition = rest.map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty && !$0.hasPrefix("#") }.joined(separator: " ")
             return Span(step: Step(text: first, condition: condition, on: on, lines: item), full: lead..<item.upperBound)
         }
@@ -548,7 +562,8 @@ enum ConfigEdit {
             guard let value else { return }
             let head = stepHead(first)
             if !head.body.contains(":") {
-                let kind = Pipeline.stage(named: head.body) == nil ? "transform" : "stage"
+                let name = head.body.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+                let kind = Pipeline.stage(named: name) == nil ? "transform" : "stage"
                 lines[first] = String(repeating: " ", count: indent) + "- \(kind): \(head.body)" + head.comment
             }
             let last = item.last { Self.isContent(lines[$0]) } ?? first
@@ -572,7 +587,8 @@ enum ConfigEdit {
             guard let item = transformItem(name), let at = keyLine(key, in: item) else { return }
             let opens = at == item.range.lowerBound
             let pad = String(repeating: " ", count: opens ? item.indent + 2 : Self.indent(lines[at]))
-            let head = opens ? String(repeating: " ", count: item.indent) + "- \(key):" : "\(pad)\(key):"
+            let head = (opens ? String(repeating: " ", count: item.indent) + "- \(key):" : "\(pad)\(key):")
+                + Self.trailingComment(lines[at])
             lines.replaceSubrange(at..<keyEnd(at, in: item), with: [head]
                 + body.map { $0.trimmingCharacters(in: .whitespaces).isEmpty ? "" : pad + "  " + $0 })
         }

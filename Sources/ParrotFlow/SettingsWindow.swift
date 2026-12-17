@@ -78,12 +78,27 @@ final class SettingsModel: ObservableObject {
 
     /// Writes the changes only if the file they make loads with no new
     /// problem. Returns what is wrong otherwise, and leaves the file alone.
+    /// Steps are named by position, so the changes apply to the text the
+    /// window shows, and only while the file still holds that text.
     func tryWrite(_ changes: [ConfigEdit.Change]) -> String? {
-        guard ConfigEdit.applying(changes, to: text) != text else {
-            return "Nothing was written: this part of config.yaml is in a form the window cannot edit. Edit it in the file."
+        if !FileManager.default.fileExists(atPath: ConfigStore.fileURL.path) {
+            try? ConfigStore.createIfMissing()
+            refreshText()
         }
-        if let refusal = ConfigEdit.refusal(of: changes, in: text) { return refusal }
-        return write(changes)
+        let shown = text
+        guard (try? String(contentsOf: ConfigStore.fileURL, encoding: .utf8)) == shown else {
+            refreshText()
+            return "config.yaml changed while the window was open. Nothing was written. Look again, then retry."
+        }
+        if let refusal = ConfigEdit.refusal(of: changes, in: shown) { return refusal }
+        do {
+            try ConfigEdit.applying(changes, to: shown).write(to: ConfigStore.fileURL, atomically: true, encoding: .utf8)
+            writeError = nil
+        } catch {
+            writeError = error.localizedDescription
+        }
+        refreshText()
+        return writeError
     }
 
     /// The file changed but did not load: show its lines, keep the last good config.
