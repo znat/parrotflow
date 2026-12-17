@@ -1467,7 +1467,8 @@ scripts/tone-lab.py                              # a page to try tones on recent
 `--claude-rows` reads each Claude app window's sidebar rows and prints which
 running session each one is. It needs Accessibility, so run it from a terminal
 that has it. With seconds, it shows the speaking mark on the first matched row
-and a waiting mark on the second, for that long. `--any` marks the first two
+and a waiting mark on the second, and the glow on the first window's chat pane,
+for that long. `--any` marks the first two
 rows of every window instead, matched or not. It exits 1 when no row matches.
 
 `--claude-say` speaks in the text's language. With no remote voice, it waits

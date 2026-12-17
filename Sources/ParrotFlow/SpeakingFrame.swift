@@ -33,14 +33,19 @@ final class SpeakingFrame {
     private var holder: Int?
     private var watchers: [NSObjectProtocol] = []
     private var lastRect: CGRect?
+    /// From the followed window's edges to the part that glows: the Claude app's chat pane.
+    private var insets = NSEdgeInsetsZero
+    private var placed: CGRect?
 
     /// Frames `window` (a window or a pane) and follows it. `rect` is where it
     /// was last seen: if the element dies or starts answering for another pane,
     /// the one still at `rect` is used instead, never the one with focus.
     /// `breathing`: the focused session, silent. The voice's level stops it.
+    /// `insets`: the glow goes round this part of the element.
     /// False when the element could not be placed, and the glow is hidden.
     @discardableResult
-    func show(window: AXUIElement, host: pid_t, rect: CGRect?, breathing: Bool = false) -> Bool {
+    func show(window: AXUIElement, host: pid_t, rect: CGRect?, breathing: Bool = false,
+              insets: NSEdgeInsets = NSEdgeInsetsZero) -> Bool {
         hiding?.cancel()
         breathe(breathing)
         follow?.invalidate()
@@ -49,6 +54,7 @@ final class SpeakingFrame {
         targetHost = host
         lastRect = rect
         holder = nil
+        self.insets = insets
         guard let frame = resolve() else {
             hide(now: true)
             return false
@@ -359,7 +365,31 @@ final class SpeakingFrame {
         }
     }
 
-    private func place(_ panel: NSPanel, around window: CGRect) {
+    /// Moves the glow within the followed window, as the chat pane moves when the sidebar opens or closes.
+    func reinset(_ insets: NSEdgeInsets) {
+        let old = self.insets
+        guard (insets.top, insets.left, insets.bottom, insets.right) != (old.top, old.left, old.bottom, old.right)
+        else { return }
+        self.insets = insets
+        if let panel, let placed, target != nil { place(panel, around: placed) }
+    }
+
+    /// The host's window at `rect`.
+    static func window(at rect: CGRect, host: pid_t) -> AXUIElement? {
+        let windows = value(AXUIElementCreateApplication(host), kAXWindowsAttribute) as? [AXUIElement] ?? []
+        return windows.first { frame(of: $0).map { close($0, rect) } ?? false }
+    }
+
+    static func insets(of part: CGRect, in whole: CGRect) -> NSEdgeInsets {
+        NSEdgeInsets(top: whole.maxY - part.maxY, left: part.minX - whole.minX,
+                     bottom: part.minY - whole.minY, right: whole.maxX - part.maxX)
+    }
+
+    private func place(_ panel: NSPanel, around whole: CGRect) {
+        placed = whole
+        let window = CGRect(x: whole.minX + insets.left, y: whole.minY + insets.bottom,
+                            width: whole.width - insets.left - insets.right,
+                            height: whole.height - insets.top - insets.bottom)
         let outer = window.insetBy(dx: -margin, dy: -margin)
         if panel.frame != outer { panel.setFrame(outer, display: false) }
         let bounds = CGRect(origin: .zero, size: outer.size)
@@ -371,7 +401,7 @@ final class SpeakingFrame {
             layer.frame = bounds
             layer.path = edge
         }
-        restack(around: window)
+        restack(around: whole)
     }
 
     // MARK: - Finding the window

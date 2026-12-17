@@ -1,7 +1,8 @@
 import AppKit
 
 /// `--claude-rows [seconds]`: the Claude app's sidebar rows, and the running session each one is.
-/// With seconds, the first matched row shows the speaking mark and the second a waiting mark.
+/// With seconds, the first matched row shows the speaking mark and the second a waiting mark, and the
+/// first window's chat pane glows.
 /// `anyRows`: the first two rows of each window instead, to see the marks on any window.
 enum ClaudeRowsCommand {
     static func run(seconds: Double?, anyRows: Bool, config: Config) -> Int32 {
@@ -49,14 +50,26 @@ enum ClaudeRowsCommand {
             (row.session, index % 2 == 0 ? SidebarMark.speaking : .waiting(2))
         }) { first, _ in first }
         marks.show(shown, rows: rows)
+        let glow = SpeakingFrame()
+        glow.color = ContextIdentity.nsColor(config.feedback.primaryColor)
+        if let window = windows.first(where: { $0.pane != nil }), let pane = window.pane,
+           let element = SpeakingFrame.window(at: window.rect, host: window.host) {
+            glow.show(window: element, host: window.host, rect: window.rect,
+                      insets: SpeakingFrame.insets(of: pane, in: window.rect))
+            print("glow on the pane at \(SpeakingFrame.describe(pane))")
+        }
         let end = Date() + seconds
         var phase = 0.0
         while Date() < end {
             phase += 0.05
-            marks.level(Float(0.02 + 0.03 * abs(sin(phase * 3))))
+            let level = Float(0.02 + 0.03 * abs(sin(phase * 3)))
+            marks.level(level)
+            glow.level(level)
             RunLoop.main.run(until: Date() + 0.05)
         }
         marks.hideAll()
+        glow.hide(now: true)
+        RunLoop.main.run(until: Date() + 0.4)
         return 0
     }
 }
