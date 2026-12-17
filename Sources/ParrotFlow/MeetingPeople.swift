@@ -1,4 +1,5 @@
 import Foundation
+import Yams
 
 /// Puts names on a meeting's speakers: from the voices this Mac knows after a
 /// meeting, and by hand with `--meeting-name`.
@@ -17,6 +18,8 @@ enum MeetingPeople {
     ) -> [String] {
         var said: [String] = []
         for index in result.speakers.indices where result.speakers[index].person == nil {
+            result.speakers[index].guess = nil
+            result.speakers[index].score = nil
             let speaker = result.speakers[index]
             if result.hasMine, speaker.label == MeetingTranscript.mine {
                 result.speakers[index].person = people.me
@@ -101,19 +104,27 @@ enum MeetingPeople {
         }
 
         let isMe = result.hasMine && label == MeetingTranscript.mine
-        var key = people.find(text) ?? email.flatMap { people.find($0) }
-        if key == nil {
-            let added = people.add(name: text, email: email, me: isMe && people.me == nil)
+        var changed: [Int] = []
+        var added: Int?
+        let key: String
+        if let found = people.find(text) ?? email.flatMap({ people.find($0) }) {
+            key = found
+        } else {
+            let new = people.add(name: text, email: email)
+            key = new.key
+            added = new.file
+            changed.append(new.file)
+        }
+        if isMe { changed += people.setMe(key).filter { !changed.contains($0) } }
+        for file in changed {
             do {
-                try people.save(added.file)
+                try people.save(file)
             } catch {
-                print("✗ \(people.files[added.file].url.path): \(error.localizedDescription)")
+                print("✗ \(people.files[file].url.path): \(error.localizedDescription)")
                 return 1
             }
-            print("+ \(text) in \(people.files[added.file].url.path)")
-            key = added.key
         }
-        guard let key else { return 1 }
+        if let added { print("+ \(text) in \(people.files[added].url.path)") }
 
         result.speakers[index].person = key
         result.speakers[index].guess = nil
@@ -169,21 +180,29 @@ enum MeetingPeople {
 
     private static func read(_ folder: URL) -> MeetingTranscript.Segments? {
         do {
-            return try MeetingTranscript.Segments.read(from: folder)
+            var segments = try MeetingTranscript.Segments.read(from: folder)
+            if segments.hasMine == nil { segments.hasMine = frontMatter(folder)?.speakers?["S1"] == "me" }
+            return segments
         } catch {
             print("✗ \(folder.appendingPathComponent("segments.json").path): \(error.localizedDescription)")
             return nil
         }
     }
 
-    /// Files written before `segments.json` kept the audio path have it only here.
-    private static func frontMatterAudio(_ folder: URL) -> String? {
+    /// Files written before `segments.json` kept `hasMine` and the audio path
+    /// have them only in the front matter.
+    private static func frontMatterAudio(_ folder: URL) -> String? { frontMatter(folder)?.audio }
+
+    private struct FrontMatter: Decodable {
+        let audio: String?
+        let speakers: [String: String?]?
+    }
+
+    private static func frontMatter(_ folder: URL) -> FrontMatter? {
         guard let text = try? String(contentsOf: folder.appendingPathComponent("transcript.md"), encoding: .utf8)
         else { return nil }
-        for line in text.split(separator: "\n").prefix(40) where line.hasPrefix("audio: ") {
-            let value = line.dropFirst("audio: ".count)
-            return String(value.hasPrefix("\"") && value.hasSuffix("\"") ? value.dropFirst().dropLast() : value)
-        }
-        return nil
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        guard lines.first == "---", let end = lines.dropFirst().firstIndex(of: "---") else { return nil }
+        return try? YAMLDecoder().decode(FrontMatter.self, from: lines[1..<end].joined(separator: "\n"))
     }
 }

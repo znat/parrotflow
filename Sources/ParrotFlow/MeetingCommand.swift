@@ -336,12 +336,15 @@ enum MeetingCommand {
         let (known, problems) = People.load(config: config)
         problems.forEach { print("! people: \($0)") }
         var named: [String] = []
-        do {
-            var voices = try Voiceprints.load()
+        if var voices = try? Voiceprints.load() {
             named = MeetingPeople.identify(&result, meeting: folder.lastPathComponent, people: known, voices: &voices)
-            if !named.isEmpty { try voices.save() }
-        } catch {
-            print("! voices: \(error.localizedDescription); nobody is named")
+            do {
+                if !named.isEmpty { try voices.save() }
+            } catch {
+                print("! voices: \(error.localizedDescription); the voices matched here were not learned")
+            }
+        } else {
+            print("! voices: \(Voiceprints.url.path) could not be read; nobody is named")
         }
         try MeetingTranscript.write(result, into: folder, audio: audio, people: known)
         let people = result.speakers.map {

@@ -469,7 +469,7 @@ enum MeetingTranscript {
         let turns: [Turn]
         let words: [Word]
         /// Missing in files written before they were added.
-        let hasMine: Bool?
+        var hasMine: Bool?
         let audio: String?
 
         init(_ result: Result, audio: String?) {
@@ -494,8 +494,7 @@ enum MeetingTranscript {
         var result: Result {
             Result(
                 title: title, startedAt: startedAt, duration: duration,
-                hasMine: hasMine ?? (words.contains { $0.speaker == MeetingTranscript.mine }
-                    && speakers.first { $0.label == MeetingTranscript.mine }?.voiceprint == nil),
+                hasMine: hasMine ?? false,
                 words: words, turns: turns, speakers: speakers, regions: regions, echoDropped: 0
             )
         }

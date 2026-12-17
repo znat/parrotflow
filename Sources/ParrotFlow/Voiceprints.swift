@@ -37,7 +37,8 @@ struct Voiceprints: Codable {
     /// Empty when there is no file yet. Throws on a file it cannot read, so it
     /// is never overwritten with nothing.
     static func load() throws -> Voiceprints {
-        guard let data = try? Data(contentsOf: url) else { return Voiceprints() }
+        guard FileManager.default.fileExists(atPath: url.path) else { return Voiceprints() }
+        let data = try Data(contentsOf: url)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(Voiceprints.self, from: data)

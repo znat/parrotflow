@@ -728,7 +728,8 @@ $PF --meeting-match "<meeting folder>"                        # name voices lear
 `--meeting-name` gives a speaker a name and rewrites `transcript.md` with it.
 A new name is added to a people file: the one whose `domains` hold the email,
 else your personal `people.yaml`. A name, other name or email already in a
-file is reused. Naming `S1` names you, and marks you with `me: true`.
+file is reused. Naming `S1` names you: that person gets `me: true`, and
+nobody else keeps it.
 
 Naming also keeps that speaker's voiceprint in `voices/index.json`, beside
 `config.yaml`. After every meeting, each speaker on the call is compared with
@@ -737,7 +738,7 @@ the voices kept there:
 | Score | What happens |
 |---|---|
 | 0.75 or more | Named. Its voiceprint is kept too, if it spoke for 15s or more. |
-| 0.55 to 0.75 | Left unnamed, with the guess in `segments.json`. `--meeting-speakers` shows it. |
+| 0.55 to under 0.75 | Left unnamed, with the guess in `segments.json`. `--meeting-speakers` shows it. |
 | Under 0.55 | Left unnamed. |
 
 The scores are cosine similarity between voiceprints. Measured on six

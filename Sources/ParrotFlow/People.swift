@@ -56,8 +56,8 @@ struct People {
 
     static var personalURL: URL { ConfigStore.directory.appendingPathComponent("people.yaml") }
 
-    /// Every file, personal first. A file that is missing is empty; one that
-    /// cannot be read is left out and said.
+    /// Every file, personal first. A missing personal file is empty. A personal
+    /// file that cannot be read loads nothing, so it is never saved over.
     static func load(config: Config?) -> (People, [String]) {
         var problems: [String] = []
         var files: [File] = []
@@ -67,8 +67,9 @@ struct People {
         for url in paths where !files.contains(where: { $0.url.standardizedFileURL == url.standardizedFileURL }) {
             let personal = files.isEmpty
             var file = File(url: url, label: personal ? personalLabel : defaultLabel(url))
-            if let text = try? String(contentsOf: url, encoding: .utf8) {
+            if FileManager.default.fileExists(atPath: url.path) {
                 do {
+                    let text = try String(contentsOf: url, encoding: .utf8)
                     let written = try YAMLDecoder().decode(Written.self, from: text)
                     if !personal, let name = written.name, !name.isEmpty { file.label = name }
                     file.domains = (written.domains ?? []).map { $0.lowercased() }
@@ -121,6 +122,23 @@ struct People {
             }
         }
         return nil
+    }
+
+    /// Marks one person as you and nobody else. Returns the files to save.
+    mutating func setMe(_ key: String) -> [Int] {
+        guard let owner = files.firstIndex(where: { file in file.people.contains { file.key($0) == key } })
+        else { return [] }
+        var changed: [Int] = []
+        for index in files.indices {
+            for slot in files[index].people.indices {
+                let wanted = index == owner && files[index].key(files[index].people[slot]) == key
+                if files[index].people[slot].me != wanted {
+                    files[index].people[slot].me = wanted
+                    if !changed.contains(index) { changed.append(index) }
+                }
+            }
+        }
+        return changed
     }
 
     /// Adds a person to the file whose `domains` hold their email, else to
