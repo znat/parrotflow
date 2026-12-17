@@ -69,13 +69,19 @@ final class SettingsModel: ObservableObject {
 
     /// `tryWrite` for a control with no field of its own to show the reason
     /// in: a refusal goes to the warning at the top of the window.
-    func checkedWrite(_ changes: [ConfigEdit.Change]) {
-        if let refusal = tryWrite(changes) { writeError = refusal }
+    @discardableResult
+    func checkedWrite(_ changes: [ConfigEdit.Change]) -> Bool {
+        guard let refusal = tryWrite(changes) else { return true }
+        writeError = refusal
+        return false
     }
 
     /// Writes the changes only if the file they make loads with no new
     /// problem. Returns what is wrong otherwise, and leaves the file alone.
     func tryWrite(_ changes: [ConfigEdit.Change]) -> String? {
+        guard ConfigEdit.applying(changes, to: text) != text else {
+            return "Nothing was written: this part of config.yaml is in a form the window cannot edit. Edit it in the file."
+        }
         if let refusal = ConfigEdit.refusal(of: changes, in: text) { return refusal }
         return write(changes)
     }

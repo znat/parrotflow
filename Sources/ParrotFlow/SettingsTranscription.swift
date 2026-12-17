@@ -506,10 +506,10 @@ struct TranscriptionPage: View {
         case .step(let from):
             let to = from < index ? index - 1 : index
             guard steps.indices.contains(from), to != from else { return false }
-            model.checkedWrite([.moveStepTo(from, to: to)])
+            return model.checkedWrite([.moveStepTo(from, to: to)])
         case .transform(let name):
             guard editable else { return false }
-            model.checkedWrite([.insertStep("transform: \(ConfigEdit.scalar(name))", at: index)])
+            guard model.checkedWrite([.insertStep("transform: \(ConfigEdit.scalar(name))", at: index)]) else { return false }
             selected = name
         }
         return true
@@ -520,8 +520,7 @@ struct TranscriptionPage: View {
         outsideTargeted = false
         guard case .step(let index)? = items.first.flatMap(Dragged.init),
               steps.indices.contains(index), transformName(steps[index]) != nil else { return false }
-        model.checkedWrite([.removeStep(index)])
-        return true
+        return model.checkedWrite([.removeStep(index)])
     }
 
     // MARK: Offers
