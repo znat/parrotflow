@@ -799,11 +799,8 @@ enum ClaudeSpeakable {
             guard let data = lines[index].data(using: .utf8),
                   let entry = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
             else { continue }
-            if isPrompt(entry) {
-                let content = (entry["message"] as? [String: Any])?["content"]
-                asked = content as? String ?? (content as? [[String: Any]])?
-                    .compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
-                    .joined(separator: "\n")
+            if let text = turnStart(entry) {
+                asked = typed(text) ? text : nil
                 start = index
                 break
             }
@@ -849,15 +846,24 @@ enum ClaudeSpeakable {
           "<agent-message", "<cross-session-message"].contains { prompt.hasPrefix($0) }
     }
 
-    /// A line the person typed, as opposed to a tool result or a reminder the
-    /// harness slipped in.
-    private static func isPrompt(_ entry: [String: Any]) -> Bool {
-        guard entry["type"] as? String == "user", entry["isMeta"] as? Bool != true,
-              let message = entry["message"] as? [String: Any] else { return false }
-        if let text = message["content"] as? String { return typed(text) }
-        let blocks = message["content"] as? [[String: Any]] ?? []
-        return !blocks.contains { $0["type"] as? String == "tool_result" }
-            && blocks.contains { $0["type"] as? String == "text" }
+    /// The text of a line that starts a turn: one the person typed, or a notice
+    /// that arrives as a prompt and gets a `Stop` of its own. Nil for a tool
+    /// result or a reminder the harness slipped in.
+    private static func turnStart(_ entry: [String: Any]) -> String? {
+        guard entry["type"] as? String == "user", let message = entry["message"] as? [String: Any] else { return nil }
+        let text: String
+        if let content = message["content"] as? String {
+            text = content
+        } else {
+            let blocks = message["content"] as? [[String: Any]] ?? []
+            guard !blocks.contains(where: { $0["type"] as? String == "tool_result" }) else { return nil }
+            let texts = blocks.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
+            guard !texts.isEmpty else { return nil }
+            text = texts.joined(separator: "\n")
+        }
+        // Claude Code writes another session's message as meta, like its reminders.
+        if entry["isMeta"] as? Bool == true, typed(text) { return nil }
+        return text
     }
 }
 

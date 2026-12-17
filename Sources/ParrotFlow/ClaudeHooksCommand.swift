@@ -1292,6 +1292,15 @@ enum ClaudeHooksCommand {
                 .map { $0 ?? "-" }.joined(separator: " | "),
               want: "rename foo | Renamed it. | no earlier")
         try? FileManager.default.removeItem(at: rollout)
+        let noticed = ClaudeSpeakable.lastTurn(lines: [
+            #"{"type":"user","message":{"role":"user","content":"watch CI"}}"#,
+            #"{"type":"assistant","message":{"content":[{"type":"text","text":"Watching."}]}}"#,
+            #"{"type":"user","message":{"role":"user","content":"<task-notification>done</task-notification>"}}"#,
+            #"{"type":"assistant","message":{"content":[{"type":"text","text":"CI passed."}]}}"#,
+        ])
+        check("a notice's turn has no prompt from the person, and the turn before keeps its own",
+              got: [noticed?.prompt, noticed?.earlier?.prompt].map { $0 ?? "-" }.joined(separator: " | "),
+              want: "- | watch CI")
         check("a compressed Codex rollout is not read",
               got: ClaudeVoice.transcript(["transcript_path": "/s/rollout-1.jsonl.zst"])?.path ?? "not read", want: "not read")
         check("a plain Codex rollout is read",

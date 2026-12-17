@@ -253,7 +253,7 @@ turns:
     answer: "New answer."
     recap: null
     earlier: "Old answer."
-  - name: a background task notice does not start a turn
+  - name: a background task notice starts a turn, so the answer before it is not said again
     lines:
       - '{"type":"user","message":{"role":"user","content":"first"}}'
       - '{"type":"assistant","message":{"content":[{"type":"text","text":"Old answer."}]}}'
@@ -261,9 +261,38 @@ turns:
       - '{"type":"assistant","message":{"content":[{"type":"text","text":"Waiting on CI."}]}}'
       - '{"type":"user","message":{"role":"user","content":"[SYSTEM NOTIFICATION - NOT USER INPUT]\n<task-notification>done</task-notification>"}}'
       - '{"type":"assistant","message":{"content":[{"type":"text","text":"CI passed."}]}}'
-    answer: "Waiting on CI.\n\nCI passed."
+    answer: "CI passed."
     recap: null
-    earlier: "Old answer."
+    earlier: "Waiting on CI."
+  - name: a notice with no tool call after the answer does not bring that answer back
+    lines:
+      - '{"type":"user","message":{"role":"user","content":"fix the review"}}'
+      - '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Monitor","input":{}}]}}'
+      - '{"type":"user","message":{"content":[{"type":"tool_result","content":"started"}]}}'
+      - '{"type":"assistant","message":{"content":[{"type":"text","text":"All 11 points are fixed. CI is running."}]}}'
+      - '{"type":"user","message":{"role":"user","content":"<task-notification>\n<task-id>b1</task-id>\n</task-notification>"}}'
+      - '{"type":"assistant","message":{"content":[{"type":"text","text":"One check fails, as expected."}]}}'
+    answer: "One check fails, as expected."
+    recap: null
+    earlier: "All 11 points are fixed. CI is running."
+  - name: another session's message starts a turn, though it is written as meta
+    lines:
+      - '{"type":"user","message":{"role":"user","content":"start the agent"}}'
+      - '{"type":"assistant","message":{"content":[{"type":"text","text":"The agent is running."}]}}'
+      - '{"type":"user","isMeta":true,"message":{"role":"user","content":"<system-reminder>x</system-reminder>"}}'
+      - '{"type":"user","isMeta":true,"message":{"role":"user","content":"Another Claude session sent a message:\n<agent-message from=\"a1\">done</agent-message>"}}'
+      - '{"type":"assistant","message":{"content":[{"type":"text","text":"The change is merged."}]}}'
+    answer: "The change is merged."
+    recap: null
+    earlier: "The agent is running."
+  - name: a skill's text is not a prompt
+    lines:
+      - '{"type":"user","message":{"role":"user","content":"review it"}}'
+      - '{"type":"assistant","message":{"content":[{"type":"text","text":"Part one."}]}}'
+      - '{"type":"user","isMeta":true,"message":{"role":"user","content":[{"type":"text","text":"Base directory for this skill: /s"}]}}'
+      - '{"type":"assistant","message":{"content":[{"type":"text","text":"Part two."}]}}'
+    answer: "Part one.\n\nPart two."
+    recap: null
   - name: a reminder line is not a prompt
     lines:
       - '{"type":"user","message":{"role":"user","content":"first"}}'
