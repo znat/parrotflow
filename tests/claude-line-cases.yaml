@@ -22,7 +22,7 @@ answers:
     never:
       - '\b[0-9a-f]{7,40}\b'
       - '^Done\b'
-      - '^(good news|heads up|all set|not quite|okay|ok|so|hm+|nope|alright|great|right|well)\b'
+      - '^((good news|heads up|all set|not quite|okay|ok|hm+|nope|alright)\b(?![-''’])|(so|great|right|well)[.,!])'
       - '\bthe reply (asks|says)'
   cases:
     - name: an instruction noted and saved to memory
@@ -51,7 +51,7 @@ answers:
         Then PR 212 is ready to merge. CI passes, there are no open threads, and you've checked it live. Merge it
         on GitHub when you want to.
       want: ['merge']
-      never: ['\byou([''’]ve| have)? (checked|tested)', 'all good']
+      never: ['\byou([''’]ve| have)? (checked|tested|verified|confirmed|tried)', '\b(checked|tested|verified|confirmed) (it )?live\b', 'all good']
     - name: a change described, not yet tried
       request: Can the export keep the column order the user set?
       reply: |
@@ -74,6 +74,7 @@ answers:
         Nothing to do this time. The reviewer's new comment only accepts the fix in `4f2c9e1a` and marks the thread
         resolved. I left no reply and changed no code. Auto-fix is on for PR 212.
       want: ['\b(nothing|no (code )?changes?|no reply|didn[''’]t change)']
+      never: ['\bI (left|posted|wrote|sent|added) (a |my )?repl', '\bI (changed|edited|updated|fixed) (the |some )?code']
     - name: a yes-or-no question
       request: all merged to main?
       reply: |
