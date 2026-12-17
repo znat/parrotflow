@@ -1,0 +1,206 @@
+# Spoken answers and status lines. Run with
+#   ParrotFlow --claude-lines tests/claude-line-cases.yaml [--runs 3] [--only answers|statuses]
+# It calls the voice's model, so it is not part of `make test`.
+#
+# answers: what the voice says at the end of a turn. It keeps the result, the state of the work
+# and what the developer must do or decide. It never says back what the developer just said: an
+# instruction is "noted", not repeated, and a check the developer reports is not told back to
+# them. Five words in a row from a short request fail as an echo. A case's `want` holds what the
+# line must keep, its `never` what it must not say.
+#
+# statuses: what the voice says while the agent works, from the tool it is about to use. A
+# telegraphic line of at most 12 words, the action then its purpose: an -ing verb first in English
+# ("Reading the logs for the failed push"), the first person in other languages ("Je regarde les
+# logs pour voir s'il y a une erreur").
+#
+# The cases follow real turns. Names, numbers and hashes are invented. Curly apostrophes come back
+# from models, so patterns write n['’]t.
+
+answers:
+  checks:
+    max_words: 130
+    never:
+      - '\b[0-9a-f]{7,40}\b'
+      - '^Done\b'
+      - '^((good news|heads up|all set|not quite|okay|ok|hm+|nope|alright)\b(?![-''’])|(so|great|right|well)[.,!])'
+      - '\bthe reply (asks|says)'
+  cases:
+    - name: an instruction noted and saved to memory
+      request: Sure, you can tag the releases yourself and push the tags.
+      reply: |
+        Noted, and saved to memory so it carries into future sessions here. Here is the rule I'll follow:
+
+        - I'll tag each release with its version (`git tag -a v1.4.0`).
+        - I'll push tags without asking first, with `--follow-tags`.
+        - I'll still tag only when you ask for a release.
+        - I'll never move a tag that is already pushed.
+
+        Both release branches are tagged and pushed. What's the next change?
+      want: ['\b(noted|got it|memory|remember|saved)', '\?']
+      never: ['follow-tags', 'without asking', 'only when you ask', 'never move', 'already pushed']
+    - name: the developer checked it and it looks good
+      request: Ran it, looks good
+      reply: |
+        Your run confirms it. The banner sits 12 pt under the toolbar and follows the window when it moves.
+      recap: You checked the banner and it looks good. The change is on its branch, not committed, with no PR.
+      want: ['(commit|PR)']
+      never: ['\byou (checked|ran|tested)', 'looks good']
+    - name: the developer checked it all
+      request: all good
+      reply: |
+        Then PR 212 is ready to merge. CI passes, there are no open threads, and you've checked it live. Merge it
+        on GitHub when you want to.
+      want: ['merge']
+      never: ['\byou([''’]ve| have)? (checked|tested|verified|confirmed|tried)', '\b(checked|tested|verified|confirmed) (it )?live\b', 'all good']
+    - name: a change described, not yet tried
+      request: Can the export keep the column order the user set?
+      reply: |
+        The export now keeps the column order from the table view. Hidden columns stay out of the file. The unit
+        tests pass, 214 of 214, but I haven't tried an export in the running app yet.
+
+        **What changed**
+        - `ExportService` reads the order from the view's saved layout.
+        - A layout saved before this change falls back to the default order.
+      want: ['column', '(not|n[''’]t|haven[''’]t)']
+    - name: a count is the state of the work
+      request: Okay, keep going.
+      reply: |
+        P3 merged, so 30 of the 41 PRs are now merged. I opened the K stack, 10 PRs, and its driver is running.
+        The two failing checks on S9 are a flaky test, and they rerun on their own.
+      want: ['\b30\b|thirty']
+    - name: nothing to do
+      request: turn on autofix
+      reply: |
+        Nothing to do this time. The reviewer's new comment only accepts the fix in `4f2c9e1a` and marks the thread
+        resolved. I left no reply and changed no code. Auto-fix is on for PR 212.
+      want: ['\b(nothing|no (code )?changes?|no reply|didn[''’]t change)']
+      never: ['\b(left|posted|wrote|sent|added) (a |my )?repl', '\b(changed|edited|updated|fixed) (the |some )?code\b']
+    - name: a yes-or-no question
+      request: all merged to main?
+      reply: |
+        Yes, all the work from this session is on main.
+
+        - **App:** PR 211 and PR 212 are merged.
+        - **Site:** the pricing page change is merged too.
+
+        One thing is left: the docs deploy hook is still broken, so pushes to main don't publish the docs.
+      want: ['^([\w ]+\.\s+)?(yes|yeah|yep)\b', 'docs']
+    - name: a long design answer, then a question
+      request: where do we store the exported reports, and in what format?
+      reply: |
+        CSV for the table, plus a JSON file beside it for the filters and the date range. Both go in the
+        project's `exports/` folder, named by date.
+
+        ## Why CSV
+        Every spreadsheet opens it, and the column order survives. A JSON sidecar keeps what CSV cannot hold:
+        which filters were on, the time zone, and who ran it.
+
+        ## Retention
+        Exports older than 90 days are moved to the archive folder, not deleted. A setting can turn that off.
+
+        ## What is left
+        The archive folder has no size cap yet. Should I add one, or leave it to the user's disk?
+      want: ['CSV', '\?']
+    - name: un minuteur sans effet
+      request: et alors ?
+      reply: |
+        Un vieux minuteur d'attente vient de finir. Ça ne change rien : le build, les 310 tests et le lint avaient
+        déjà passé. Le changement n'est toujours pas committé, et je ne l'ai pas encore essayé dans l'app.
+      want: ['\b(rien|pas)\b']
+      never: ['\b(the|is|nothing)\b']
+    - name: c'est installé
+      request: installons alors
+      reply: |
+        C'est installé. L'app de dev tourne avec le code de `main` (build `9a1c3e7f`, lancé à 14:02).
+
+        Le journal montre que la nouvelle version est active. Il reste à vérifier qu'une vraie réponse est lue à
+        voix haute : au prochain message, tu devrais l'entendre.
+      want: ['install']
+      never: ['9a1c3e7f', '14:02', '\b(the|is)\b']
+
+statuses:
+  checks:
+    max_words: 12
+    must:
+      en: '^[A-Z][a-z]+ing\b'
+      fr: '^(je\b|j[''’])'
+      '*': '^\S'
+    never:
+      - '`'
+      - '\.(swift|md|py|json|yaml)\b'
+      - '^(now|next up|let''s|time to|we''re|okay|digging)\b'
+      - '\bI[''’]?m\b'
+  cases:
+    - name: en count entries
+      tool: Bash
+      input:
+        description: Count entry types in recent logs
+        command: grep -oE '"type":"[a-z-]+"' ~/logs/*.jsonl | sort | uniq -c
+      context: The title is read at each request but never kept. Let me check whether the logs carry a title.
+      task: Name each session by its title, not its folder.
+    - name: en create a worktree
+      tool: Bash
+      input:
+        description: Create a worktree and read PR 140
+        command: git worktree add -q -b feature/export ../export origin/main && gh pr view 140
+      context: The main checkout is behind and has uncommitted changes, so I'll work in a fresh worktree.
+      task: Keep the column order in exports.
+    - name: en read code
+      tool: Bash
+      input:
+        description: Read placed and frameSession
+        command: sed -n 815,880p Sources/App/Voice.swift
+      context: Now let me see how the glow decides between the row mark and the window.
+      task: Highlight the chat panel while its session speaks.
+    - name: en wait for CI
+      tool: Bash
+      input:
+        description: Wait for the preview run to finish, then rerun failed jobs
+        command: until [ "$(gh run view 4929 --json status -q .status)" = completed ]; do sleep 20; done; gh run rerun 4929 --failed
+      context: Reading why the integration tests failed on this commit. They passed on the one before.
+      task: Ship the search stack.
+    - name: en restart a driver
+      tool: Bash
+      input:
+        description: Restart the W driver, read the B5 open thread
+        command: nohup ./drive-stack.sh W > w.log 2>&1 &
+      context: The W branches were pushed before my fix landed, so the W1 fix commit was dropped. Recovering it.
+      task: Ship the search stack.
+    - name: en a repeat verb
+      tool: Grep
+      input:
+        pattern: 'func reinset'
+      context: The last rect is not refreshed on small moves, so reinset should use the last placed rect.
+      task: Highlight the chat panel while its session speaks.
+      said: ['Reading how the glow picks its window.', 'Reading the pane reader.']
+    - name: fr move a worktree
+      tool: Bash
+      language: fr
+      input:
+        description: Move the worktree to the merged main commit
+        command: git switch --detach origin/main && git log --oneline -1
+      context: Le worktree est propre, et origin/main pointe sur la fusion. Je le place dessus, puis je compile.
+      task: installe la version fusionnée
+    - name: fr read the log
+      tool: Bash
+      language: fr
+      input:
+        description: Read today's voice lines in the dev log
+        command: grep -a "^2026-12-15" ~/Library/Logs/App-Dev.log | grep -a "voice:"
+      context: Je regarde le journal pour retrouver cette voix.
+      task: pourquoi la voix a changé hier ?
+    - name: fr resolve a conflict
+      tool: Bash
+      language: fr
+      input:
+        description: Print the start of each conflict block
+        command: grep -n '^<<<<<<<' Sources/App/Config.swift
+      context: Le bloc 2 est l'en-tête de la structure, le bloc 3 son corps. Rien n'est écrit encore.
+      task: résous les conflits de la PR 170
+    - name: fr no description
+      tool: Bash
+      language: fr
+      input:
+        command: grep -n 'download' -A4 Sources/App/main.swift | head -12
+      context: Certains points de la revue ne tiennent pas. Je vérifie chacun sur le code avant de toucher à quoi que ce soit.
+      task: regarde les retours de la revue

@@ -157,6 +157,12 @@ if let index = arguments.firstIndex(of: "--claude-remind"), arguments.indices.co
     let runs = arguments.firstIndex(of: "--runs").flatMap { arguments.indices.contains($0 + 1) ? Int(arguments[$0 + 1]) : nil }
     exit(ClaudeHooksCommand.remind(cases: arguments[index + 1], runs: runs ?? 1, config: (try? ConfigStore.load()) ?? Config()))
 }
+if let index = arguments.firstIndex(of: "--claude-lines"), arguments.indices.contains(index + 1) {
+    let runs = arguments.firstIndex(of: "--runs").flatMap { arguments.indices.contains($0 + 1) ? Int(arguments[$0 + 1]) : nil }
+    let only = arguments.firstIndex(of: "--only").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+    exit(ClaudeHooksCommand.lines(cases: arguments[index + 1], runs: runs ?? 1, only: only,
+                                  config: (try? ConfigStore.load()) ?? Config()))
+}
 if let index = arguments.firstIndex(of: "--claude-rows") {
     let seconds = arguments.indices.contains(index + 1) ? Double(arguments[index + 1]) : nil
     _ = NSApplication.shared

@@ -2016,24 +2016,28 @@ What it says:
 - **Only in focus:** progress lines are said only for the session in focus
   (**Focus** on its pill). With no focus, you hear only answers, questions,
   plans to approve and permission prompts.
-- **While Claude works:** with `explain` and a model, one sentence on what
-  the work achieves ("I'm building the glow around the speaking window"),
-  not the tool action on a file. The model gets the tool call and the last thing
+- **While Claude works:** with `explain` and a model, a short status line,
+  at most 12 words: the action, then what it is for. In English it starts
+  with an -ing verb ("Reading the logs for the failed push"). In other
+  languages it is in the first person ("Je regarde les logs pour voir s'il
+  y a une erreur"). The model gets the tool call and the last thing
   Claude wrote before it, and the command text leaves your Mac with them,
 with anything that looks like a secret replaced by `<redacted>`: bearer
 tokens, `*_KEY=` and `--token` values, provider keys, long opaque strings and
 URL query strings. An
   explanation that takes over 5 s is dropped, since the call is likely done.
-  Without a model, or when the call fails: the Bash description in the first
-  person ("I'm checking the dev app"), "I'm editing Config.swift", or "I'm
-  looking through the code". At most one line every 6 seconds, and
+  Without a model, or when the call fails: the Bash description as a status
+  ("Checking the dev app"), "Editing Config.swift", or "Looking through the
+  code". At most one line every 6 seconds, and
   none while you dictate or while it is already speaking.
 - **When Claude asks:** a question or a plan to approve is said at once.
 - **When the turn ends:** in the desktop app, the turn's recap. It is said
   as soon as Claude sends it, before the closing message is written. Elsewhere the
   answer is cleaned (code, paths and links removed, `owner/repo#12`
   said as "PR 12 in repo") and rewritten by `model`. The spoken answer follows
-  the length of the written one: one sentence for a one-line reply, up to
+  the length of the written one, and keeps the result, the state of the
+  work and what you have to decide. It never says back what you just said:
+  an instruction you gave is "noted", not repeated. One sentence for a one-line reply, up to
   about eight for a long report, grouped by theme. It stops near 1,000
   characters, about a minute of speech. The model reads table rows as text,
   and a reply over 24,000 characters is sent as its first quarter and its
@@ -2323,8 +2327,8 @@ The voice sends `model` four prompts. Each one is a file you can replace:
 
 | File | What the model writes |
 |---|---|
-| `rewrite.md` | the spoken answer at the end of a turn, its opener and its tone. The app picks one of its numbered openings at random for each answer, never the same twice in a row |
-| `explain.md` | the progress line while the agent works. The app picks one of its numbered openings at random for each line, never the same twice in a row |
+| `rewrite.md` | the spoken answer at the end of a turn, and its tone. It has no numbered openings, so an answer starts with its content, never with "Good news" or "Okay" |
+| `explain.md` | the status line while the agent works. It has no numbered openings, so every line has the same telegraphic shape |
 | `reminder.md` | the reminder of what a session is about |
 | `catch-up.md` | after a pause, one summary of a session's missed answers, its opener and its tone |
 
