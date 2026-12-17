@@ -14,7 +14,12 @@ pipeline, or between the two lists to add or remove a step. Removing a step
 deletes its `when:` or `app:`; switching it off keeps it as a comment.
 **New Transform…** adds a prompt, replace or script transform under
 `transforms:`. A script one also gets `transforms/NAME/NAME.py`, which returns
-the text unchanged until you edit it. Each
+the text unchanged until you edit it. The side panel edits a step's `when:`
+and `app:` and a transform's `replace:` table. Each of these is checked before
+it is written: a value that would not load, would add a problem
+`--check-config` reports, or holds a regular expression that does not compile,
+stays in the field with the reason under it, and the file keeps the last good
+value. Esc or Restore puts the saved value back. Each
 control writes `config.yaml` when it changes, and keeps its comments. A problem in the file shows as a warning at
 the top of the window. Everything else is edited in the file:
 

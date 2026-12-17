@@ -4207,6 +4207,12 @@ enum ConfigStore {
 
     """
 
+    /// The config this text would load as, without the vocabulary. The
+    /// settings window checks an edit with it before writing.
+    static func decode(_ text: String) throws -> Config {
+        try YAMLDecoder().decode(Config.self, from: text, userInfo: [.configDirectory: directory])
+    }
+
     /// Reads and decodes the config. Missing keys fall back to the struct defaults.
     static func load() throws -> Config {
         try createIfMissing()
@@ -4224,9 +4230,7 @@ enum ConfigStore {
             // A relative `command:` is relative to the file that declared it,
             // so a config carries its scripts beside it and a `--pipeline`
             // fixture carries its own.
-            var decoded = try YAMLDecoder().decode(
-                Config.self, from: text, userInfo: [.configDirectory: directory]
-            )
+            var decoded = try decode(text)
             decoded.vocabulary = loadVocabulary(packs: decoded.transcription.vocabulary.packs)
             config = decoded
         }

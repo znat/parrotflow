@@ -31,11 +31,16 @@ enum ConfigEdit {
         case removeStep(Int)
         /// A step commented out, or back in.
         case switchStep(Int, on: Bool)
+        /// A key of a pipeline step, such as `when:`, written as is. Nil
+        /// removes it. A bare step like `- input` becomes `- stage: input`.
+        case stepKey(Int, key: String, value: String?)
         /// An item appended to `transforms:`, the list made if it is missing.
         /// `lines` start with `- name:` and carry no indent of their own.
         case addTransform(lines: [String])
         /// A key of the `transforms:` item with this name. Nil removes it.
         case transform(String, key: String, value: String?)
+        /// A key of a transform with these lines under it, as written.
+        case transformLines(String, key: String, lines: [String])
         /// A key of a transform written as a literal block (`prompt: |`).
         case transformBlock(String, key: String, text: String)
         /// `use:` inside the mapping at `path`, block or `{use: x, …}` flow.
@@ -101,6 +106,34 @@ enum ConfigEdit {
 
         """
 
+    /// The value of `key` on step `index`, unquoted. Nil when it is not written.
+    static func stepValue(_ index: Int, key: String, in yaml: String) -> String? {
+        let doc = Doc(yaml)
+        return doc.stepKeyLine(index, key: key).map { doc.value(at: $0, key: key) }
+    }
+
+    /// Whether `stepKey` can write to this step: on, and not a `{…}` flow mapping.
+    static func stepTakesKeys(_ index: Int, in yaml: String) -> Bool {
+        Doc(yaml).stepTakesKeys(index)
+    }
+
+    /// What is written under `key` in the transform, outdented. A value on the
+    /// key's own line comes back as one line.
+    static func transformText(_ name: String, key: String, in yaml: String) -> String? {
+        Doc(yaml).transformText(name, key: key)
+    }
+
+    /// A value for a block line: plain when YAML reads it back as written,
+    /// single-quoted otherwise.
+    static func plainOrQuoted(_ value: String) -> String {
+        let risky = value.isEmpty || value != value.trimmingCharacters(in: .whitespaces)
+            || value.contains(": ") || value.contains(" #") || value.hasSuffix(":")
+            || "-?:,[]{}#&*!|>'\"%@`".contains(value.first!)
+            || ["true", "false", "yes", "no", "on", "off", "null", "~"].contains(value.lowercased())
+            || Double(value) != nil
+        return risky ? "'" + value.replacingOccurrences(of: "'", with: "''") + "'" : value
+    }
+
     static func steps(in yaml: String) -> [Step] {
         Doc(yaml).steps().map { $0.step }
     }
@@ -119,6 +152,50 @@ enum ConfigEdit {
         try updated.write(to: url, atomically: true, encoding: .utf8)
     }
 
+    /// Why these changes must not be written: the file they make does not
+    /// load, has a problem the current one has not, or adds a regular
+    /// expression that does not compile. Nil when they can be written.
+    static func refusal(of changes: [Change], in yaml: String) -> String? {
+        let next = applying(changes, to: yaml)
+        guard next != yaml else { return nil }
+        let loaded: Config
+        do {
+            loaded = try ConfigStore.decode(next)
+        } catch {
+            return describe(error)
+        }
+        let old = try? ConfigStore.decode(yaml)
+        let before = Set(old?.problems() ?? [])
+        if let new = loaded.problems().first(where: { !before.contains($0) }) { return new }
+        let oldRules = Set(old?.transforms.flatMap(\.rules).map(\.source) ?? [])
+        for rule in loaded.transforms.flatMap(\.rules) where !oldRules.contains(rule.source) {
+            guard let pattern = loaded.expanded(rule.pattern) else { continue }
+            if (try? NSRegularExpression(pattern: pattern)) == nil {
+                return "\(rule.source) is not a valid regular expression."
+            }
+        }
+        let oldApps = Set(old?.transcription.pipeline?.steps.compactMap(\.app) ?? [])
+        for app in loaded.transcription.pipeline?.steps.compactMap(\.app) ?? [] where !oldApps.contains(app) {
+            if (try? NSRegularExpression(pattern: Pipeline.Step.pattern(for: app))) == nil {
+                return "app: \(app) is not a valid regular expression."
+            }
+        }
+        return nil
+    }
+
+    /// The load error as `--check-config` says it, without Swift's words.
+    private static func describe(_ error: Error) -> String {
+        var text = CheckConfigCommand.describe(error).replacingOccurrences(
+            of: #"Index \d+\."#, with: "", options: .regularExpression)
+        let shapes = ["Mapping": "lines of `key: value`", "Dictionary": "lines of `key: value`",
+                      "Sequence": "a list", "Array": "a list", "String": "text"]
+        if let match = text.range(of: #"Expected to decode (\w+) but found (\w+) instead\.?"#, options: .regularExpression) {
+            let wanted = text[match].split(separator: " ").dropFirst(3).first.map(String.init) ?? ""
+            text.replaceSubrange(match, with: "expected \(shapes[wanted] ?? wanted.lowercased()) here.")
+        }
+        return text
+    }
+
     static func applying(_ changes: [Change], to yaml: String) -> String {
         var doc = Doc(yaml)
         for change in changes {
@@ -134,6 +211,8 @@ enum ConfigEdit {
             case .removeStep(let index): doc.removeStep(index)
             case .switchStep(let index, let on): doc.switchStep(index, on: on)
             case .addTransform(let block): doc.addTransform(block)
+            case .stepKey(let index, let key, let value): doc.setStepKey(index, key: key, value: value)
+            case .transformLines(let name, let key, let body): doc.setTransformLines(name, key: key, body: body)
             case .transform(let name, let key, let value): doc.setTransform(name, key: key, value: value)
             case .transformBlock(let name, let key, let text): doc.setTransformBlock(name, key: key, text: text)
             case .use(let path, let value):
@@ -393,7 +472,88 @@ enum ConfigEdit {
             if !on { closeIfEmpty(key) }
         }
 
+        // MARK: Step keys
+
+        func stepTakesKeys(_ index: Int) -> Bool {
+            let spans = steps()
+            guard spans.indices.contains(index), spans[index].step.on else { return false }
+            return !stepHead(spans[index].step.lines.lowerBound).body.hasPrefix("{")
+        }
+
+        /// The first line of a step after its dash: what it names, and its comment.
+        private func stepHead(_ first: Int) -> (body: String, comment: String) {
+            let head = String(lines[first].dropFirst(Self.indent(lines[first]) + 2))
+            let comment = Self.trailingComment(head)
+            return (head.dropLast(comment.count).trimmingCharacters(in: .whitespaces), comment)
+        }
+
+        func stepKeyLine(_ index: Int, key: String) -> Int? {
+            let spans = steps()
+            guard spans.indices.contains(index) else { return nil }
+            let item = spans[index].step.lines
+            let indent = Self.indent(lines[item.lowerBound])
+            return item.dropFirst().first {
+                Self.isContent(lines[$0]) && Self.indent(lines[$0]) == indent + 2 && Self.keyRange(lines[$0], key: key) != nil
+            }
+        }
+
+        /// The scalar after `key:` on this line, its quotes and comment taken off.
+        func value(at line: Int, key: String) -> String {
+            let text = lines[line]
+            guard let range = Self.keyRange(text, key: key) else { return "" }
+            var raw = String(text[range.upperBound...].dropFirst())
+            raw = String(raw.dropLast(Self.trailingComment(raw).count)).trimmingCharacters(in: .whitespaces)
+            if raw.count >= 2, raw.hasPrefix("'"), raw.hasSuffix("'") {
+                return String(raw.dropFirst().dropLast()).replacingOccurrences(of: "''", with: "'")
+            }
+            if raw.count >= 2, raw.hasPrefix("\""), raw.hasSuffix("\"") {
+                return String(raw.dropFirst().dropLast())
+                    .replacingOccurrences(of: "\\\"", with: "\"").replacingOccurrences(of: "\\\\", with: "\\")
+            }
+            return raw
+        }
+
+        mutating func setStepKey(_ index: Int, key: String, value: String?) {
+            guard stepTakesKeys(index) else { return }
+            let item = steps()[index].step.lines
+            let first = item.lowerBound
+            let indent = Self.indent(lines[first])
+            let pad = String(repeating: " ", count: indent + 2)
+            if let at = stepKeyLine(index, key: key) {
+                var end = at + 1
+                while end < item.upperBound, Self.isContent(lines[end]), Self.indent(lines[end]) > indent + 2 { end += 1 }
+                let kept = value.map { [pad + "\(key): \($0)" + Self.trailingComment(lines[at])] } ?? []
+                lines.replaceSubrange(at..<end, with: kept)
+                return
+            }
+            guard let value else { return }
+            let head = stepHead(first)
+            if !head.body.contains(":") {
+                lines[first] = String(repeating: " ", count: indent) + "- stage: \(head.body)" + head.comment
+            }
+            let last = item.last { Self.isContent(lines[$0]) } ?? first
+            lines.insert(pad + "\(key): \(value)", at: last + 1)
+        }
+
         // MARK: Transforms
+
+        func transformText(_ name: String, key: String) -> String? {
+            guard let item = transformItem(name), let at = keyLine(key, in: item) else { return nil }
+            let line = at == item.range.lowerBound ? String(lines[at].dropFirst(item.indent + 2)) : lines[at]
+            guard let range = Self.keyRange(line, key: key) else { return nil }
+            let inline = String(line[range.upperBound...].dropFirst()).trimmingCharacters(in: .whitespaces)
+            if !inline.isEmpty, !inline.hasPrefix("#") { return inline }
+            let body = Array(lines[(at + 1)..<keyEnd(at, in: item)])
+            let cut = body.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.map(Self.indent).min() ?? 0
+            return body.map { String($0.dropFirst(min(cut, Self.indent($0)))) }.joined(separator: "\n")
+        }
+
+        mutating func setTransformLines(_ name: String, key: String, body: [String]) {
+            guard let item = transformItem(name), let at = keyLine(key, in: item) else { return }
+            let pad = String(repeating: " ", count: at == item.range.lowerBound ? item.indent + 2 : Self.indent(lines[at]))
+            lines.replaceSubrange(at..<keyEnd(at, in: item), with: ["\(pad)\(key):"]
+                + body.map { $0.trimmingCharacters(in: .whitespaces).isEmpty ? "" : pad + "  " + $0 })
+        }
 
         mutating func addTransform(_ block: [String]) {
             guard let at = find(["transforms"]) else {

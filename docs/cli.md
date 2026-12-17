@@ -218,6 +218,10 @@ $PF --config-edit-test config.yaml move-step-to 0 3
 $PF --config-edit-test config.yaml insert-step 5 'transform: dates_fr'
 $PF --config-edit-test config.yaml remove-step 2
 $PF --config-edit-test config.yaml add-transform shorter prompt   # or replace, script
+$PF --config-edit-test config.yaml step-key 2 when 'language == "fr"'   # - removes it
+$PF --config-edit-test config.yaml transform-lines fillers.replace '"": [um, uh]\nOK: [okay]'
+$PF --config-edit-test config.yaml transform-text fillers.replace   # what the window shows
+$PF --config-edit-test config.yaml step-key 3 app '/sl(ack/' --check  # ok, or why it is refused
 $PF --config-edit-test config.yaml switch-step 2 off
 $PF --config-edit-test config.yaml transform grammar.offer true
 $PF --config-edit-test config.yaml transform grammar.failed -    # remove the key
@@ -236,7 +240,11 @@ the comment lines above it. `move-step-to` puts it at that place in the list.
 `insert-step` writes a new step above step `i`, or at the end when `i` is the
 step count. `remove-step` deletes a step and the comments above it. `add-transform` appends the
 starter entry the settings window writes, and makes `transforms:` if it is
-missing. It does not write the script a `script` transform names.
+missing. It does not write the script a `script` transform names. `step-key` sets a key
+on a step, and turns a bare `- input` into `- stage: input` so it can take one.
+`transform-lines` replaces what is under a transform's key. `--check` runs the
+check the settings window runs before it writes, against the config folder's
+transforms.
 `switch-step off` comments the step out, and `on` uncomments it. A pipeline
 left with no live step is written `pipeline: []`, because an empty
 `pipeline:` reads as null and runs the built-in steps. `transform` and `transform-block` edit one key of the

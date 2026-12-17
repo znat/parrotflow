@@ -7,9 +7,12 @@ import Foundation
 /// name), `copy` (value is the new name), `add` (value is `k: v;k: v`),
 /// `steps` (lists the pipeline), `move-step <i> <+1|-1>`, `move-step-to <i> <j>`,
 /// `insert-step <i> <text>`, `remove-step <i>`, `switch-step <i> on|off`,
-/// `add-transform <name> prompt|replace|script`,
+/// `add-transform <name> prompt|replace|script`, `step-key <i> <key> <value|->`
+/// (value written as is), `transform-lines <name>.<key> <text, \n for lines>`,
 /// `transform <name>.<key> <value|->`, `transform-block <name>.<key> <text, \n for lines>`,
 /// `use <a.b> <value>` and `transform-use <name> <value>` (the `use:` inside a mapping).
+/// `transform-text <name>.<key>` prints what the settings window shows for that key.
+/// With `--check`, prints `ok` or why the settings window would refuse the change.
 enum ConfigEditTestCommand {
     static func run(_ args: [String]) -> Int32 {
         func usage() -> Int32 {
@@ -41,6 +44,12 @@ enum ConfigEditTestCommand {
         case "add-transform":
             guard let body = ConfigEdit.Body(rawValue: value) else { return usage() }
             change = .addTransform(lines: ConfigEdit.newTransform(args[2], body))
+        case "step-key":
+            guard let index = Int(args[2]), args.count > 4 else { return usage() }
+            change = .stepKey(index, key: args[3], value: args[4] == "-" ? nil : args[4])
+        case "transform-lines":
+            change = .transformLines(path.first ?? "", key: path.dropFirst().joined(separator: "."),
+                                     lines: value.components(separatedBy: "\\n"))
         case "remove-step":
             guard let index = Int(args[2]), index >= 0, index < ConfigEdit.steps(in: text).count else { return usage() }
             change = .removeStep(index)
@@ -56,6 +65,9 @@ enum ConfigEditTestCommand {
                                      text: value.replacingOccurrences(of: "\\n", with: "\n"))
         case "use": change = .use(path, value: value)
         case "transform-use": change = .transformUse(path.first ?? "", value: value)
+        case "transform-text":
+            print(ConfigEdit.transformText(path.first ?? "", key: path.dropFirst().joined(separator: "."), in: text) ?? "(none)")
+            return 0
         case "steps":
             for step in ConfigEdit.steps(in: text) {
                 print("\(step.on ? "on " : "off") \(step.text)\(step.condition.isEmpty ? "" : "  [\(step.condition)]")")
@@ -64,6 +76,10 @@ enum ConfigEditTestCommand {
         default:
             print("unknown op \(args[1])")
             return 2
+        }
+        if CommandLine.arguments.contains("--check") {
+            print(ConfigEdit.refusal(of: [change], in: text).map { "refused: \($0)" } ?? "ok")
+            return 0
         }
         print(ConfigEdit.applying([change], to: text), terminator: "")
         return 0

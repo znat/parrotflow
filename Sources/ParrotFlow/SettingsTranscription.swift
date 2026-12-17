@@ -376,7 +376,7 @@ struct TranscriptionPage: View {
     private var bodyHelp: String {
         switch newBody {
         case .prompt: return "Asks the local model. You write the prompt in the panel on the right."
-        case .replace: return "A substitution table. Edit it in config.yaml."
+        case .replace: return "A substitution table. You edit it in the panel on the right."
         case .script: return "A program of yours. Writes transforms/NAME/NAME.py, which returns the text unchanged."
         }
     }
@@ -631,9 +631,10 @@ struct TransformAside: View {
                     } else {
                         Text(info.id == "input"
                              ? "Reads what the field holds either side of the caret, at the press. Publishes `input.*` and changes nothing."
-                             : "A step built into the app. Nothing to set here.")
+                             : "A step built into the app.")
                             .font(.system(size: 13)).foregroundStyle(Ink.secondary)
                     }
+                    condition
                 } else {
                     Text("Pick a step or a chip to see its transform.").font(.system(size: 13)).foregroundStyle(Ink.tertiary)
                 }
@@ -694,9 +695,17 @@ struct TransformAside: View {
                 }
             }
         case .replace:
-            field("Replace table", tip: "A substitution table. It costs nothing to run. `{{name}}` pulls in a list from `lists:`. Written to "
-                + "`transforms[].replace`.") {
-                Text("Edit the table in config.yaml.").font(.system(size: 13)).foregroundStyle(Ink.tertiary)
+            field("Replace table", tip: "One line per output: `wanted: [heard, heard]`. A heard form in slashes is a regular expression, "
+                + "and then `$1` in the output is what it captured. `{{name}}` pulls in a list from `lists:`. It costs nothing to run. "
+                + "Written to `transforms[].replace`.") {
+                if transform.source != nil {
+                    Text("Read from \(transform.source?.url.lastPathComponent ?? "its file"). Edit it there.")
+                        .font(.system(size: 13)).foregroundStyle(Ink.tertiary)
+                } else {
+                    CheckedField(value: ConfigEdit.transformText(name, key: "replace", in: model.text) ?? "", multiline: true) {
+                        model.tryWrite([.transformLines(name, key: "replace", lines: $0.components(separatedBy: "\n"))])
+                    }
+                }
             }
         }
         SwitchRow(title: "Offer on the pill",
@@ -713,11 +722,119 @@ struct TransformAside: View {
         }
     }
 
+    // MARK: The step's condition
+
+    /// The pipeline step this transform or built-in step runs as, the first if there are two.
+    private var stepIndex: Int? {
+        ConfigEdit.steps(in: model.text).firstIndex { ConfigEdit.stepTarget($0.text).name == id }
+    }
+
+    @ViewBuilder
+    private var condition: some View {
+        if let index = stepIndex {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("In the pipeline").font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.secondary)
+                if ConfigEdit.stepTakesKeys(index, in: model.text) {
+                    field("Only when", tip: "An expression over what the stages above published: `language == \"fr\"`, `input.ok`, "
+                        + "`text.matches(/^ok/)`. Empty, the step runs on every dictation. Checked before it is written. Written to the "
+                        + "step’s `when:`.") {
+                        CheckedField(value: ConfigEdit.stepValue(index, key: "when", in: model.text) ?? "", prompt: "Every dictation") {
+                            model.tryWrite([.stepKey(index, key: "when", value: $0.isEmpty ? nil : ConfigEdit.plainOrQuoted($0))])
+                        }
+                    }
+                    field("Only in apps", tip: "A regular expression in slashes, matched against the name and bundle id of the app "
+                        + "you dictate into, as one string and ignoring case: `/slack/`, `/term|ghostty|iterm/`. To leave apps out, anchor a "
+                        + "lookahead: `/^(?!.*mail)/`. Empty, it runs in every app. Written to the step’s `app:`.") {
+                        CheckedField(value: ConfigEdit.stepValue(index, key: "app", in: model.text) ?? "", prompt: "Every app, or /slack/") {
+                            model.tryWrite([.stepKey(index, key: "app", value: $0.isEmpty ? nil : ConfigEdit.plainOrQuoted($0))])
+                        }
+                    }
+                    if let unless = ConfigEdit.stepValue(index, key: "unless", in: model.text) {
+                        Note(text: "Also skipped when \(unless) (`unless:`). Edit that in config.yaml.")
+                    }
+                } else {
+                    Note(text: "Switched off, or written on one line. Switch it on, or edit its condition in config.yaml.")
+                }
+            }
+            .id("condition-\(id)-\(index)")
+            .padding(.top, 16)
+            .overlay(alignment: .top) { Rectangle().fill(Ink.line).frame(height: 1) }
+        }
+    }
+
     private func field<Content: View>(_ title: String, tip: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             FieldLabel(title: title, tip: tip)
             content()
         }
+    }
+}
+
+/// A field that checks what you typed before writing it. A refused value
+/// stays in the field with the reason under it, and the file keeps the last
+/// good one. Esc or Restore puts the saved value back.
+private struct CheckedField: View {
+    let value: String
+    var prompt = ""
+    var multiline = false
+    /// Writes the value, or returns why it cannot.
+    let commit: (String) -> String?
+    @EnvironmentObject private var settings: SettingsModel
+    @State private var text = ""
+    @State private var problem: String?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Group {
+                if multiline {
+                    TextEditor(text: $text)
+                        .scrollContentBackground(.hidden)
+                        .padding(6)
+                        .frame(minHeight: 120)
+                } else {
+                    TextField("", text: $text, prompt: Text(prompt))
+                        .textFieldStyle(.plain)
+                        .padding(.horizontal, 8)
+                        .frame(height: 30)
+                        .onSubmit(save)
+                }
+            }
+            .font(.system(size: 12.5, design: .monospaced))
+            .background(RoundedRectangle(cornerRadius: 8).fill(Ink.surface))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(problem != nil ? Ink.danger : focused ? Ink.accent : Ink.field))
+            .focused($focused)
+            .onExitCommand(perform: restore)
+            if let problem {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(problem).font(.system(size: 12)).foregroundStyle(Ink.danger)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button("Restore", action: restore)
+                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Ink.accent)
+                }
+                Text("Not saved. The file still has the last value that worked.")
+                    .font(.system(size: 11.5)).foregroundStyle(Ink.tertiary)
+            } else if multiline, focused {
+                Text("Saved when you leave the field. Esc puts back the saved table.")
+                    .font(.system(size: 11.5)).foregroundStyle(Ink.tertiary)
+            }
+        }
+        .onAppear { text = value }
+        .onChange(of: value) { _, now in if !focused, problem == nil { text = now } }
+        .onChange(of: settings.revision) { _, _ in restore() }
+        .onChange(of: focused) { _, now in if !now { save() } }
+    }
+
+    private func save() {
+        let draft = multiline ? text.trimmingCharacters(in: .newlines) : text.trimmingCharacters(in: .whitespaces)
+        guard draft != value.trimmingCharacters(in: multiline ? .newlines : .whitespaces) else { problem = nil; return }
+        problem = commit(draft)
+    }
+
+    private func restore() {
+        text = value
+        problem = nil
     }
 }
 

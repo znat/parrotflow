@@ -64,6 +64,14 @@ final class SettingsModel: ObservableObject {
         refreshText()
     }
 
+    /// Writes the changes only if the file they make loads with no new
+    /// problem. Returns what is wrong otherwise, and leaves the file alone.
+    func tryWrite(_ changes: [ConfigEdit.Change]) -> String? {
+        if let refusal = ConfigEdit.refusal(of: changes, in: text) { return refusal }
+        write(changes)
+        return nil
+    }
+
     /// The file changed but did not load: show its lines, keep the last good config.
     func reread() {
         refreshText()
