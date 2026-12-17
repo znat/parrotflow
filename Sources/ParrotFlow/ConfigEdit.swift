@@ -157,7 +157,11 @@ enum ConfigEdit {
     /// they make does not load, has a problem the current one has not, or adds
     /// a regular expression that does not compile. Nil when they can be written.
     static func refusal(of changes: [Change], in yaml: String) -> String? {
-        let next = applying(changes, to: yaml)
+        refusal(of: applying(changes, to: yaml), from: yaml)
+    }
+
+    /// `refusal(of:in:)` for a candidate already made from `yaml`.
+    static func refusal(of next: String, from yaml: String) -> String? {
         guard next != yaml else {
             return "Nothing was written: this part of config.yaml is in a form the window cannot edit. Edit it in the file."
         }

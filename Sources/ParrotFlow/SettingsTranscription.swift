@@ -759,14 +759,16 @@ struct TransformAside: View {
                     field("Only when", tip: "An expression over what the stages above published: `language == \"fr\"`, `input.ok`, "
                         + "`text.matches(/^ok/)`. Empty, the step runs on every dictation. Checked before it is written. Written to the "
                         + "step’s `when:`.") {
-                        CheckedField(value: ConfigEdit.stepValue(index, key: "when", in: model.text) ?? "", prompt: "Every dictation") {
+                        CheckedField(value: ConfigEdit.stepValue(index, key: "when", in: model.text) ?? "", prompt: "Every dictation",
+                                     stamp: steps[index].condition) {
                             model.tryWrite([.stepKey(index, key: "when", value: $0.isEmpty ? nil : ConfigEdit.plainOrQuoted($0))])
                         }
                     }
                     field("Only in apps", tip: "A regular expression in slashes, matched against the name and bundle id of the app "
                         + "you dictate into, as one string and ignoring case: `/slack/`, `/term|ghostty|iterm/`. To leave apps out, anchor a "
                         + "lookahead: `/^(?!.*mail)/`. Empty, it runs in every app. Written to the step’s `app:`.") {
-                        CheckedField(value: ConfigEdit.stepValue(index, key: "app", in: model.text) ?? "", prompt: "Every app, or /slack/") {
+                        CheckedField(value: ConfigEdit.stepValue(index, key: "app", in: model.text) ?? "", prompt: "Every app, or /slack/",
+                                     stamp: steps[index].condition) {
                             model.tryWrite([.stepKey(index, key: "app", value: $0.isEmpty ? nil : ConfigEdit.plainOrQuoted($0))])
                         }
                     }
@@ -777,8 +779,7 @@ struct TransformAside: View {
                     Note(text: "Switched off, or written on one line. Switch it on, or edit its condition in config.yaml.")
                 }
             }
-            // Position and content: a pending draft is dropped when another step takes this place.
-            .id("condition-\(id)-\(index)-\(steps[index].text)-\(steps[index].condition)")
+            .id("condition-\(id)-\(index)-\(steps[index].text)")
             .padding(.top, 16)
             .overlay(alignment: .top) { Rectangle().fill(Ink.line).frame(height: 1) }
         }
@@ -799,12 +800,16 @@ private struct CheckedField: View {
     let value: String
     var prompt = ""
     var multiline = false
+    /// Anything else the value belongs with, such as the step's other conditions.
+    /// If it changes during an edit, the edit is a conflict.
+    var stamp = ""
     /// Writes the value, or returns why it cannot.
     let commit: (String) -> String?
     @EnvironmentObject private var settings: SettingsModel
     @State private var text = ""
     /// The saved value `text` started from.
     @State private var base = ""
+    @State private var baseStamp = ""
     @State private var problem: String?
     @FocusState private var focused: Bool
 
@@ -846,6 +851,7 @@ private struct CheckedField: View {
         }
         .onAppear(perform: restore)
         .onChange(of: value) { _, _ in if !edited, problem == nil { restore() } }
+        .onChange(of: stamp) { _, _ in if !edited, problem == nil { restore() } }
         .onChange(of: settings.revision) { _, _ in restore() }
         .onChange(of: focused) { _, now in if !now { save() } }
     }
@@ -858,8 +864,9 @@ private struct CheckedField: View {
 
     private func save() {
         guard edited else { restore(); return }
-        guard trimmed(value) == trimmed(base) else {
+        guard trimmed(value) == trimmed(base), stamp == baseStamp else {
             base = value
+            baseStamp = stamp
             problem = "config.yaml changed while you were editing. Restore shows the new value. Save again to keep yours."
             return
         }
@@ -872,6 +879,7 @@ private struct CheckedField: View {
     private func restore() {
         text = value
         base = value
+        baseStamp = stamp
         problem = nil
     }
 }

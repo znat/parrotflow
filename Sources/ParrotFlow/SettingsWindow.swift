@@ -90,9 +90,10 @@ final class SettingsModel: ObservableObject {
             refreshText()
             return "config.yaml changed while the window was open. Nothing was written. Look again, then retry."
         }
-        if let refusal = ConfigEdit.refusal(of: changes, in: shown) { return refusal }
+        let next = ConfigEdit.applying(changes, to: shown)
+        if let refusal = ConfigEdit.refusal(of: next, from: shown) { return refusal }
         do {
-            try ConfigEdit.applying(changes, to: shown).write(to: ConfigStore.fileURL, atomically: true, encoding: .utf8)
+            try next.write(to: ConfigStore.fileURL, atomically: true, encoding: .utf8)
             writeError = nil
         } catch {
             writeError = error.localizedDescription
