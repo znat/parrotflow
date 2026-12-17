@@ -174,7 +174,7 @@ enum MeetingTranscript {
         let duration = Double(max(others.count, mine?.count ?? 0)) / sampleRate
 
         var seconds: [String: Double] = [:]
-        for word in all { seconds[word.speaker, default: 0] += word.end - word.start }
+        for word in all { seconds[word.speaker, default: 0] += spokenEnd(of: word) - word.start }
         let labels = Array(Set(all.map(\.speaker))).sorted { number($0) < number($1) }
         let speakers = labels.map { Speaker(label: $0, seconds: seconds[$0] ?? 0, voiceprint: voiceprints[$0]) }
 
@@ -440,7 +440,7 @@ enum MeetingTranscript {
         return String(format: "%02d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
     }
 
-    private static func yamlString(_ text: String) -> String {
+    static func yamlString(_ text: String) -> String {
         var escaped = ""
         for scalar in text.unicodeScalars {
             switch scalar {

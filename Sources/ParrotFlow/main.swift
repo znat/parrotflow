@@ -310,16 +310,19 @@ if let index = arguments.firstIndex(of: "--meeting-speakers") {
 }
 
 if let index = arguments.firstIndex(of: "--meeting-name") {
-    guard arguments.indices.contains(index + 3) else {
+    let operands = arguments.dropFirst(index + 1).prefix(3)
+    let emailAt = arguments.firstIndex(of: "--email")
+    let email = emailAt.flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+    guard operands.count == 3, !operands.contains(where: { $0.hasPrefix("--") }),
+          operands.last?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false,
+          emailAt == nil || email.map({ !$0.hasPrefix("--") && !$0.isEmpty }) == true
+    else {
         print(MeetingPeople.usage)
         exit(2)
     }
-    let email = arguments.firstIndex(of: "--email").flatMap {
-        arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
-    }
-    exit(MeetingPeople.name(
-        folder: arguments[index + 1], label: arguments[index + 2], as: arguments[index + 3], email: email
-    ))
+    exit(People.locked {
+        MeetingPeople.name(folder: arguments[index + 1], label: arguments[index + 2], as: arguments[index + 3], email: email)
+    })
 }
 
 if let index = arguments.firstIndex(of: "--meeting-match") {
@@ -327,7 +330,7 @@ if let index = arguments.firstIndex(of: "--meeting-match") {
         print(MeetingPeople.usage)
         exit(2)
     }
-    exit(MeetingPeople.match(folder: arguments[index + 1]))
+    exit(People.locked { MeetingPeople.match(folder: arguments[index + 1]) })
 }
 
 if let index = arguments.firstIndex(of: "--meeting-record") {

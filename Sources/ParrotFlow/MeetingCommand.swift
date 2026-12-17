@@ -335,16 +335,18 @@ enum MeetingCommand {
         let folder = try claimed ?? MeetingTranscript.claimFolder(title: result.title, at: startedAt, under: base)
         let (known, problems) = People.load(config: config)
         problems.forEach { print("! people: \($0)") }
-        var named: [String] = []
-        if var voices = try? Voiceprints.load() {
-            named = MeetingPeople.identify(&result, meeting: folder.lastPathComponent, people: known, voices: &voices)
+        let named: [String] = People.locked {
+            guard var voices = try? Voiceprints.load() else {
+                print("! voices: \(Voiceprints.url.path) could not be read; nobody is named")
+                return []
+            }
+            let named = MeetingPeople.identify(&result, meeting: folder.lastPathComponent, people: known, voices: &voices)
             do {
                 if !named.isEmpty { try voices.save() }
             } catch {
                 print("! voices: \(error.localizedDescription); the voices matched here were not learned")
             }
-        } else {
-            print("! voices: \(Voiceprints.url.path) could not be read; nobody is named")
+            return named
         }
         try MeetingTranscript.write(result, into: folder, audio: audio, people: known)
         let people = result.speakers.map {

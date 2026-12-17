@@ -728,7 +728,8 @@ $PF --meeting-match "<meeting folder>"                        # name voices lear
 `--meeting-name` gives a speaker a name and rewrites `transcript.md` with it.
 A new name is added to a people file: the one whose `domains` hold the email,
 else your personal `people.yaml`. A name, other name or email already in a
-file is reused. Naming `S1` names you: that person gets `me: true`, and
+file is reused, and `--email` picks the person before the name does. When S1
+is your microphone, naming it names you: that person gets `me: true`, and
 nobody else keeps it.
 
 Naming also keeps that speaker's voiceprint in `voices/index.json`, beside

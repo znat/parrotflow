@@ -107,7 +107,13 @@ enum MeetingPeople {
         var changed: [Int] = []
         var added: Int?
         let key: String
-        if let found = people.find(text) ?? email.flatMap({ people.find($0) }) {
+        let byName = people.find(text)
+        let byEmail = email.flatMap { people.find($0) }
+        if let byName, email != nil, byName != byEmail, byEmail != nil || people.person(byName)?.email != nil {
+            print("✗ \(text) is \(byName) in the people files, not \(byEmail ?? email ?? "")")
+            return 1
+        }
+        if let found = byEmail ?? byName {
             key = found
         } else {
             let new = people.add(name: text, email: email)

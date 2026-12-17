@@ -114,10 +114,11 @@ struct People {
 
     /// A key by name, other name or email, any case.
     func find(_ text: String) -> String? {
-        let wanted = text.trimmingCharacters(in: .whitespaces).lowercased()
+        let wanted = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !wanted.isEmpty else { return nil }
         for file in files {
             for person in file.people {
-                let names = [person.name, person.email ?? ""] + person.aliases
+                let names = [person.name] + person.aliases + (person.email.map { [$0] } ?? [])
                 if names.contains(where: { $0.lowercased() == wanted }) { return file.key(person) }
             }
         }
@@ -193,7 +194,16 @@ struct People {
             && text.first.map { $0.isLetter || $0.isNumber } == true
             && text.contains(where: \.isLetter) && text.last != " "
             && !["true", "false", "null", "yes", "no", "on", "off"].contains(text.lowercased())
-        return plain ? text : "\"" + text.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        return plain ? text : MeetingTranscript.yamlString(text)
+    }
+
+    /// Held across a whole read, change and write of the people files and the
+    /// voices, so two commands at once do not drop each other's additions.
+    static func locked<T>(_ body: () throws -> T) rethrows -> T {
+        try? FileManager.default.createDirectory(at: ConfigStore.directory, withIntermediateDirectories: true)
+        let lock = open(ConfigStore.directory.appendingPathComponent(".people.lock").path, O_CREAT | O_RDWR, 0o600)
+        if lock >= 0 { flock(lock, LOCK_EX) }
+        defer { if lock >= 0 { flock(lock, LOCK_UN); close(lock) } }
+        return try body()
     }
 }
