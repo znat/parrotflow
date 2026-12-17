@@ -1196,10 +1196,10 @@ enum ClaudeHooksCommand {
         check("one opening is used every time", got: VoicePrompt.opening(from: [4], after: 4).map(String.init), want: "4")
         check("no openings, no opening", got: VoicePrompt.opening(from: [], after: nil).map(String.init), want: nil)
         let rewrite = VoicePrompt.instructions(at: VoicePrompt.rewrite.builtIn) ?? ""
-        check("the rewrite prompt's openings run from 1, with no lead-in",
+        check("the rewrite prompt has no openings and no lead-in",
               got: VoicePrompt.openings(in: rewrite).map(String.init).joined(separator: ",")
                 + (rewrite.localizedCaseInsensitiveContains("quick update") ? ", quick update" : ""),
-              want: "1,2,3,4")
+              want: "")
         let explain = VoicePrompt.instructions(at: VoicePrompt.explain.builtIn) ?? ""
         check("the status prompt has no openings, so every line has the same shape",
               got: VoicePrompt.openings(in: explain).map(String.init).joined(separator: ","), want: "")

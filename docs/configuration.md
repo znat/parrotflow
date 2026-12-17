@@ -2270,8 +2270,8 @@ The voice sends `model` four prompts. Each one is a file you can replace:
 
 | File | What the model writes |
 |---|---|
-| `rewrite.md` | the spoken answer at the end of a turn, its opener and its tone. The app picks one of its numbered openings at random for each answer, never the same twice in a row |
-| `explain.md` | the status line while the agent works. It has no numbered openings, so every line has the same telegraphic shape. Numbered items added to it are read as openings, as in `rewrite.md` |
+| `rewrite.md` | the spoken answer at the end of a turn, and its tone. It has no numbered openings, so an answer starts with its content, never with "Good news" or "Okay" |
+| `explain.md` | the status line while the agent works. It has no numbered openings, so every line has the same telegraphic shape |
 | `reminder.md` | the reminder of what a session is about |
 | `catch-up.md` | after a pause, one summary of a session's missed answers, its opener and its tone |
 

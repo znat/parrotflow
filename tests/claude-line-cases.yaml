@@ -22,6 +22,7 @@ answers:
     never:
       - '\b[0-9a-f]{7,40}\b'
       - '^Done\b'
+      - '^(good news|heads up|all set|not quite|okay|ok|so|hm+|nope|alright|great|right|well)\b'
       - '\bthe reply (asks|says)'
   cases:
     - name: an instruction noted and saved to memory
@@ -72,7 +73,7 @@ answers:
       reply: |
         Nothing to do this time. The reviewer's new comment only accepts the fix in `4f2c9e1a` and marks the thread
         resolved. I left no reply and changed no code. Auto-fix is on for PR 212.
-      want: ['\b(nothing|no (code )?change|no reply)']
+      want: ['\b(nothing|no (code )?changes?|no reply|didn[''’]t change)']
     - name: a yes-or-no question
       request: all merged to main?
       reply: |
