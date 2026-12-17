@@ -67,6 +67,12 @@ final class SettingsModel: ObservableObject {
         return writeError
     }
 
+    /// `tryWrite` for a control with no field of its own to show the reason
+    /// in: a refusal goes to the warning at the top of the window.
+    func checkedWrite(_ changes: [ConfigEdit.Change]) {
+        if let refusal = tryWrite(changes) { writeError = refusal }
+    }
+
     /// Writes the changes only if the file they make loads with no new
     /// problem. Returns what is wrong otherwise, and leaves the file alone.
     func tryWrite(_ changes: [ConfigEdit.Change]) -> String? {

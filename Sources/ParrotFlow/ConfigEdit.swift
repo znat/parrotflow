@@ -32,7 +32,8 @@ enum ConfigEdit {
         /// A step commented out, or back in.
         case switchStep(Int, on: Bool)
         /// A key of a pipeline step, such as `when:`, written as is. Nil
-        /// removes it. A bare step like `- input` becomes `- stage: input`.
+        /// removes it. A bare step like `- input` becomes `- stage: input`, and
+        /// a bare transform name `- transform: name`.
         case stepKey(Int, key: String, value: String?)
         /// An item appended to `transforms:`, the list made if it is missing.
         /// `lines` start with `- name:` and carry no indent of their own.
@@ -416,7 +417,7 @@ enum ConfigEdit {
             guard let key = find(["transcription", "pipeline"]) else { return }
             let spans = steps()
             if let first = spans.first {
-                openPipeline(key)
+                guard openPipeline(key) else { return }
                 let pad = String(repeating: " ", count: Self.indent(lines[first.step.lines.lowerBound]))
                 let at = index < spans.count ? spans[max(index, 0)].full.lowerBound : spans[spans.count - 1].step.lines.upperBound
                 lines.insert(pad + "- " + text, at: at)
@@ -463,7 +464,7 @@ enum ConfigEdit {
                   let indent = spans[index].step.lines.first.map({ Self.indent(lines[$0]) }),
                   let key = find(["transcription", "pipeline"])
             else { return }
-            if on { openPipeline(key) }
+            if on, !openPipeline(key) { return }
             let pad = String(repeating: " ", count: indent)
             for i in spans[index].step.lines {
                 let rest = Self.outdent(lines[i], by: indent)
@@ -547,7 +548,8 @@ enum ConfigEdit {
             guard let value else { return }
             let head = stepHead(first)
             if !head.body.contains(":") {
-                lines[first] = String(repeating: " ", count: indent) + "- stage: \(head.body)" + head.comment
+                let kind = Pipeline.stage(named: head.body) == nil ? "transform" : "stage"
+                lines[first] = String(repeating: " ", count: indent) + "- \(kind): \(head.body)" + head.comment
             }
             let last = item.last { Self.isContent(lines[$0]) } ?? first
             lines.insert(pad + "\(key): \(value)", at: last + 1)

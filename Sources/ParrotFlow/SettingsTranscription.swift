@@ -222,7 +222,7 @@ struct TranscriptionPage: View {
             }
             Spacer(minLength: 0)
             Tip(text: tip(info, step))
-            PFSwitch(on: step.on, label: "Run \(info.id)", small: true) { model.write([.switchStep(index, on: !step.on)]) }
+            PFSwitch(on: step.on, label: "Run \(info.id)", small: true) { model.checkedWrite([.switchStep(index, on: !step.on)]) }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -236,11 +236,11 @@ struct TranscriptionPage: View {
         .accessibilityAction(named: "Select") { selected = info.id }
         .onDrag { startDrag(.step(index)) } preview: { dragPreview(info.id) }
         .contextMenu {
-            Button("Move Up") { model.write([.moveStepTo(index, to: index - 1)]) }.disabled(index == 0)
-            Button("Move Down") { model.write([.moveStepTo(index, to: index + 1)]) }.disabled(index == steps.count - 1)
+            Button("Move Up") { model.checkedWrite([.moveStepTo(index, to: index - 1)]) }.disabled(index == 0)
+            Button("Move Down") { model.checkedWrite([.moveStepTo(index, to: index + 1)]) }.disabled(index == steps.count - 1)
             if removable {
                 Divider()
-                Button("Remove from Pipeline") { model.write([.removeStep(index)]) }
+                Button("Remove from Pipeline") { model.checkedWrite([.removeStep(index)]) }
             }
         }
         return VStack(spacing: 4) {
@@ -330,7 +330,7 @@ struct TranscriptionPage: View {
         .onDrag { startDrag(.transform(transform.name)) } preview: { dragPreview(info.id) }
         .contextMenu {
             Button("Add to Pipeline") {
-                model.write([.insertStep("transform: \(ConfigEdit.scalar(transform.name))", at: steps.count)])
+                model.checkedWrite([.insertStep("transform: \(ConfigEdit.scalar(transform.name))", at: steps.count)])
             }
             .disabled(!editable)
         }
@@ -400,6 +400,13 @@ struct TranscriptionPage: View {
     private func createTransform() {
         guard nameProblem == nil else { return }
         let name = newName.trimmingCharacters(in: .whitespaces)
+        let changes: [ConfigEdit.Change] = [.addTransform(lines: ConfigEdit.newTransform(name, newBody))]
+        guard ConfigEdit.applying(changes, to: model.text) != model.text else {
+            model.writeError = "`transforms:` is written on one line. Add \(name) in config.yaml, or write the list as a block."
+            return
+        }
+        // The script goes first: the check refuses a command that is not there.
+        var wrote: URL?
         if newBody == .script {
             let folder = ConfigStore.directory.appendingPathComponent("transforms/\(name)", isDirectory: true)
             let script = folder.appendingPathComponent("\(name).py")
@@ -408,6 +415,7 @@ struct TranscriptionPage: View {
                 if !FileManager.default.fileExists(atPath: script.path) {
                     try ConfigEdit.starterScript.write(to: script, atomically: true, encoding: .utf8)
                     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+                    wrote = script
                 }
             } catch {
                 model.writeError = "could not write \(script.path): \(error.localizedDescription)"
@@ -415,7 +423,8 @@ struct TranscriptionPage: View {
             }
         }
         withAnimation(.snappy(duration: 0.3)) {
-            if let problem = model.tryWrite([.addTransform(lines: ConfigEdit.newTransform(name, newBody))]) {
+            if let problem = model.tryWrite(changes) {
+                if let wrote { try? FileManager.default.removeItem(at: wrote) }
                 model.writeError = problem
                 return
             }
@@ -497,10 +506,10 @@ struct TranscriptionPage: View {
         case .step(let from):
             let to = from < index ? index - 1 : index
             guard steps.indices.contains(from), to != from else { return false }
-            model.write([.moveStepTo(from, to: to)])
+            model.checkedWrite([.moveStepTo(from, to: to)])
         case .transform(let name):
             guard editable else { return false }
-            model.write([.insertStep("transform: \(ConfigEdit.scalar(name))", at: index)])
+            model.checkedWrite([.insertStep("transform: \(ConfigEdit.scalar(name))", at: index)])
             selected = name
         }
         return true
@@ -511,7 +520,7 @@ struct TranscriptionPage: View {
         outsideTargeted = false
         guard case .step(let index)? = items.first.flatMap(Dragged.init),
               steps.indices.contains(index), transformName(steps[index]) != nil else { return false }
-        model.write([.removeStep(index)])
+        model.checkedWrite([.removeStep(index)])
         return true
     }
 
