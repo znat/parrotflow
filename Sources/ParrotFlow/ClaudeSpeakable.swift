@@ -707,16 +707,17 @@ enum ClaudeSpeakable {
         tail(of: url, bytes: tailBytes).flatMap(latestSummary(lines:))
     }
 
-    /// The session's title: the last one the person set, else the last one
-    /// Claude Code wrote. Title lines can sit anywhere in the file.
+    /// The session's title: the last one the person set, else the Claude app's sidebar name, else the
+    /// last one Claude Code wrote. Title lines can sit anywhere in the file.
     static func title(transcript url: URL) -> String? {
         func last(_ type: String) -> [String: Any]? {
             lastEntry(in: url, containing: #""type":"\#(type)""#) { $0["type"] as? String == type }
         }
         let named = last("custom-title")?["customTitle"] as? String
+        let shown = last("agent-name")?["agentName"] as? String
         let made = last("ai-title")?["aiTitle"] as? String
-        return named?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
-            ?? made?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        return [named, shown, made].lazy
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty }.first
     }
 
     /// The last line of a `.jsonl` file that holds `marker` and is a JSON

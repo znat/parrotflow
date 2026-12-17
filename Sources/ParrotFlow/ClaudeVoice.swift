@@ -227,6 +227,9 @@ final class ClaudeVoice {
         var idle = false
         /// A few words about the task, from the latest rewrite.
         var label: String?
+        /// The transcript's title, as the Claude app's sidebar shows it, and when it was last read.
+        var title: String?
+        var titleRead: Date?
         /// Behind Codex's shared app server, the window is found by its title.
         var byTitle = false
         /// No single window had that title; tried again after the next prompt.
@@ -1629,7 +1632,7 @@ final class ClaudeVoice {
         if let id { pillSession = id }
         let stepping = queue.step != nil
         let state = VoicePill.of(
-            queue, name: { stepping ? self.project(of: $0) : self.pillName($0) },
+            queue, name: { stepping ? self.sessions[$0]?.title.map(Self.short) ?? self.project(of: $0) : self.pillName($0) },
             goToSession: id.map { $0 != pillDismissed && host(of: $0) != nil && !watching($0) } ?? false,
             call: call, key: settings.skipKey?.display
         )
@@ -1672,9 +1675,14 @@ final class ClaudeVoice {
 
     private func pillName(_ id: String) -> String? {
         guard let session = sessions[id] else { return nil }
+        if let title = session.title { return Self.short(title) }
         return ClaudeSpeakable.sessionName(
             project: session.project,
             task: session.label ?? ClaudeSpeakable.taskWords(session.task, skipping: session.project))
+    }
+
+    static func short(_ title: String) -> String {
+        title.count > 40 ? String(title.prefix(39)) + "…" : title
     }
 
     private func showPill(_ state: VoicePill?, under window: CGRect? = nil) {
@@ -1742,6 +1750,25 @@ final class ClaudeVoice {
         }
         session.transcript = transcript ?? session.transcript
         sessions[id] = session
+        readTitle(id)
+    }
+
+    /// At most every 30 s: the person can rename a session, and the app names it after the first turn.
+    private func readTitle(_ id: String) {
+        guard let session = sessions[id], let transcript = session.transcript,
+              session.titleRead.map({ Date().timeIntervalSince($0) >= 30 }) ?? true else { return }
+        sessions[id]?.titleRead = Date()
+        let agent = session.agent
+        titleReads.async { [weak self] in
+            let title = agent.title(transcript: transcript)
+            DispatchQueue.main.async { self?.keepTitle(id, title) }
+        }
+    }
+
+    private func keepTitle(_ id: String, _ title: String?) {
+        guard let title, sessions[id]?.title != title else { return }
+        sessions[id]?.title = title
+        Log.write("claude voice: \(project(of: id)) is titled \"\(title)\"")
     }
 
     private var activeSessions: [String: Session] {
@@ -1752,19 +1779,25 @@ final class ClaudeVoice {
     /// that is still active, or when this one was quiet for two minutes and
     /// its window is not in front.
     private func prefix(for id: String) -> String {
-        guard let this = sessions[id], !this.project.isEmpty else { return "" }
+        guard let this = sessions[id] else { return "" }
         // Still on that pane or window: you know which session this is.
         if watching(id) { return "" }
         let other = lastSpokenSession.flatMap { $0 == id ? nil : activeSessions[$0] } != nil
         let quiet = lastSpokenAt.map { Date().timeIntervalSince($0) } ?? .infinity
         guard Self.names(otherSpokeLast: other, quietFor: quiet, inFront: watching(id))
         else { return "" }
-        let recent = activeSessions
-        let sameProject = recent.values.filter { $0.project == this.project }.count > 1
-        let name = sameProject ? [this.project, this.account].compactMap { $0 }.joined(separator: " ") : this.project
         let pick = Self.introductionIndex(after: lastIntroduction, seed: Int(Date().timeIntervalSince1970))
-        lastIntroduction = pick
-        return Self.introduction(name, pick, language: this.language ?? "en")
+        if this.title?.nilIfEmpty != nil { lastIntroduction = pick }
+        return Self.lead(title: this.title, reminder: this.reminder) {
+            Self.introduction($0, pick, language: this.language ?? "en")
+        }
+    }
+
+    /// The title names a session. A folder or an id would not, so a session with no title is told by what
+    /// it is about.
+    static func lead(title: String?, reminder: String?, introduce: (String) -> String) -> String {
+        if let title = title?.nilIfEmpty { return introduce(title) }
+        return reminder?.nilIfEmpty.map { $0 + " " } ?? ""
     }
 
     static func names(otherSpokeLast: Bool, quietFor: TimeInterval, inFront: Bool) -> Bool {
@@ -1842,6 +1875,7 @@ final class ClaudeVoice {
     /// Makes the session's reminder from its title, latest summary and request, off the main queue.
     private func remind(_ id: String, request: String, latest: String?, title: String?) {
         sessions[id]?.task = request
+        keepTitle(id, title)
         let language = sessions[id]?.language ?? ClaudeSpeakable.language(of: request) ?? "en"
         guard config.llmEnabled, sessions[id]?.reminding != true,
               let prompt = VoicePrompt.reminder.current else { return }
@@ -1897,13 +1931,7 @@ final class ClaudeVoice {
     /// What goes before a line: the session's name when it needs one, and
     /// what the session is about after a while away.
     private func opening(for session: String) -> String {
-        let introduced = prefix(for: session)
-        var lead = introduced
-        let away = sessions[session]?.heard.map { Date().timeIntervalSince($0) } ?? .infinity
-        if !introduced.isEmpty, lastSpokenSession != session, away >= 90,
-           let reminder = sessions[session]?.reminder, !reminder.isEmpty {
-            lead = introduced + reminder + " "
-        }
+        let lead = prefix(for: session)
         if sessions[session]?.reminder == nil { remindFromTranscript(session) }
         sessions[session]?.heard = Date()
         lastSpokenSession = session

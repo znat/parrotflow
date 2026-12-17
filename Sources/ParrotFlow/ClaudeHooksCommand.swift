@@ -1143,6 +1143,15 @@ enum ClaudeHooksCommand {
               want: "Ici parrotflow : ")
         check("a language with no introductions uses English", got: ClaudeVoice.introduction("parrotflow", 2, language: "de"),
               want: "parrotflow here: ")
+        let introduce = { ClaudeVoice.introduction($0, 0) }
+        check("a titled session is introduced by its title",
+              got: ClaudeVoice.lead(title: "Voice highlight", reminder: "We're fixing the glow.", introduce: introduce),
+              want: "Update from Voice highlight: ")
+        check("a session with no title is told by what it is about",
+              got: ClaudeVoice.lead(title: nil, reminder: "We're fixing the glow.", introduce: introduce),
+              want: "We're fixing the glow. ")
+        check("a session with no title and no reminder yet opens with nothing",
+              got: ClaudeVoice.lead(title: "", reminder: "", introduce: introduce), want: "")
         check("a capital after a period", got: ClaudeSpeakable.capped("A new term. my examples were wrong."),
               want: "A new term. My examples were wrong.")
         check("the reply and recap lose their secrets",
