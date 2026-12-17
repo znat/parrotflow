@@ -22,6 +22,13 @@ enum ConfigEdit {
         /// A `transcription.pipeline` step swapped with its neighbour, with
         /// the comments above each.
         case moveStep(Int, by: Int)
+        /// A step moved, with the comments above it, to this place in the list.
+        case moveStepTo(Int, to: Int)
+        /// A step written at this place, `count` for the end. `text` is the
+        /// item without its dash: `transform: dates_fr`.
+        case insertStep(String, at: Int)
+        /// A step deleted, with the comments above it.
+        case removeStep(Int)
         /// A step commented out, or back in.
         case switchStep(Int, on: Bool)
         /// A key of the `transforms:` item with this name. Nil removes it.
@@ -89,6 +96,9 @@ enum ConfigEdit {
             case .add(let path, let lines): doc.add(path, lines: lines)
             case .copy(let path, let name): doc.copy(path, as: name)
             case .moveStep(let index, let step): doc.moveStep(index, by: step)
+            case .moveStepTo(let index, let target): doc.moveStep(index, to: target)
+            case .insertStep(let text, let index): doc.insertStep(text, at: index)
+            case .removeStep(let index): doc.removeStep(index)
             case .switchStep(let index, let on): doc.switchStep(index, on: on)
             case .transform(let name, let key, let value): doc.setTransform(name, key: key, value: value)
             case .transformBlock(let name, let key, let text): doc.setTransformBlock(name, key: key, text: text)
@@ -276,11 +286,67 @@ enum ConfigEdit {
             lines.replaceSubrange(a.full.lowerBound..<b.full.upperBound, with: swapped)
         }
 
+        mutating func moveStep(_ index: Int, to target: Int) {
+            let spans = steps()
+            guard index != target, spans.indices.contains(index), spans.indices.contains(target) else { return }
+            let block = Array(lines[spans[index].full])
+            lines.removeSubrange(spans[index].full)
+            let rest = steps()
+            let at = target < rest.count ? rest[target].full.lowerBound : rest[rest.count - 1].step.lines.upperBound
+            lines.insert(contentsOf: block, at: at)
+        }
+
+        mutating func insertStep(_ text: String, at index: Int) {
+            guard let key = find(["transcription", "pipeline"]) else { return }
+            let spans = steps()
+            if let first = spans.first {
+                openPipeline(key)
+                let pad = String(repeating: " ", count: Self.indent(lines[first.step.lines.lowerBound]))
+                let at = index < spans.count ? spans[max(index, 0)].full.lowerBound : spans[spans.count - 1].step.lines.upperBound
+                lines.insert(pad + "- " + text, at: at)
+                return
+            }
+            guard openPipeline(key) else { return }
+            let pad = String(repeating: " ", count: Self.indent(lines[key]) + 2)
+            lines.insert(pad + "- " + text, at: key + 1)
+        }
+
+        mutating func removeStep(_ index: Int) {
+            let spans = steps()
+            guard spans.indices.contains(index), let key = find(["transcription", "pipeline"]) else { return }
+            lines.removeSubrange(spans[index].full)
+            closeIfEmpty(key)
+        }
+
+        /// `pipeline: []` back to a block. False when the value is something
+        /// else on the key's line, such as a flow list with steps in it.
+        @discardableResult
+        private mutating func openPipeline(_ key: Int) -> Bool {
+            let line = lines[key]
+            let comment = Self.trailingComment(line)
+            let value = line.dropLast(comment.count).drop(while: { $0 != ":" }).dropFirst()
+                .trimmingCharacters(in: .whitespaces)
+            guard value.isEmpty || value == "[]" else { return false }
+            lines[key] = String(repeating: " ", count: Self.indent(line)) + "pipeline:" + comment
+            return true
+        }
+
+        /// A pipeline with no step left written as `[]`: an empty `pipeline:`
+        /// reads as null, and null runs the built-in steps instead.
+        private mutating func closeIfEmpty(_ key: Int) {
+            let live = reach(of: key).contains { Self.isContent(lines[$0]) }
+            guard !live, Self.trailingComment(lines[key]).isEmpty,
+                  lines[key].trimmingCharacters(in: .whitespaces) == "pipeline:" else { return }
+            lines[key] += " []"
+        }
+
         mutating func switchStep(_ index: Int, on: Bool) {
             let spans = steps()
             guard spans.indices.contains(index), spans[index].step.on != on,
-                  let indent = spans[index].step.lines.first.map({ Self.indent(lines[$0]) })
+                  let indent = spans[index].step.lines.first.map({ Self.indent(lines[$0]) }),
+                  let key = find(["transcription", "pipeline"])
             else { return }
+            if on { openPipeline(key) }
             let pad = String(repeating: " ", count: indent)
             for i in spans[index].step.lines {
                 let rest = Self.outdent(lines[i], by: indent)
@@ -290,6 +356,7 @@ enum ConfigEdit {
                     lines[i] = pad + (lines[i].trimmingCharacters(in: .whitespaces).isEmpty ? "#" : "# " + rest)
                 }
             }
+            if !on { closeIfEmpty(key) }
         }
 
         // MARK: Transforms

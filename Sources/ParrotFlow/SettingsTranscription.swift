@@ -34,6 +34,8 @@ struct TranscriptionPage: View {
     @Binding var selected: String
     @State private var adding = false
     @State private var phrase = ""
+    @State private var dropTarget: Int?
+    @State private var outsideTargeted = false
 
     private var languages: [String] { model.config.transcription.languages }
     private var phrases: [String] { model.config.transcription.activationPhrases }
@@ -57,6 +59,7 @@ struct TranscriptionPage: View {
                 phraseField.frame(maxWidth: .infinity, alignment: .leading)
             }
             pipeline
+            notInPipeline
             offers
         }
         .onAppear {
@@ -111,23 +114,71 @@ struct TranscriptionPage: View {
 
     // MARK: Pipeline
 
+    /// What a row carries while it is dragged.
+    private enum Dragged {
+        case step(Int)
+        case transform(String)
+
+        init?(_ text: String) {
+            if text.hasPrefix("step:"), let index = Int(text.dropFirst(5)) { self = .step(index) }
+            else if text.hasPrefix("transform:") { self = .transform(String(text.dropFirst(10))) }
+            else { return nil }
+        }
+    }
+
+    /// The transform a step runs, nil for `input` and the other built-in steps.
+    private func transformName(_ step: ConfigEdit.Step) -> String? {
+        let target = ConfigEdit.stepTarget(step.text)
+        if ["transform", "prompt"].contains(target.kind) { return target.name }
+        guard target.kind.isEmpty, Pipeline.stage(named: target.name) == nil,
+              model.config.transforms.contains(where: { $0.name == target.name }) else { return nil }
+        return target.name
+    }
+
+    private var outside: [Config.Transform] {
+        let used = Set(steps.compactMap(transformName))
+        return model.config.transforms.filter { !used.contains($0.name) }
+    }
+
+    /// A pipeline written as a block list, or `[]`. A one-line list with steps
+    /// in it, or no `pipeline:` at all, is edited in the file.
+    private var editable: Bool {
+        !steps.isEmpty || model.config.transcription.pipeline?.steps.isEmpty == true
+    }
+
     private var pipeline: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 0) {
                     Text("Pipeline").font(.system(size: 15, weight: .semibold))
                     Tip(text: "Each step rewrites the text in turn, so order matters: dates before numbers, or numbers eats the dates’ words. A step "
-                        + "with when: or app: runs only sometimes. Written to `transcription.pipeline`.")
+                        + "with when: or app: runs only sometimes. Dragging a step out of the pipeline deletes it and its condition; switching "
+                        + "it off keeps both. Written to `transcription.pipeline`.")
                 }
-                Text("Every transcript runs through these, top to bottom. Vocabulary matching always runs first.")
+                Text("Every transcript runs through these, top to bottom. Vocabulary matching always runs first. Drag to reorder.")
                     .font(.system(size: 13)).foregroundStyle(Ink.secondary)
             }
             if steps.isEmpty {
-                Text(pipelineState)
+                Text(editable ? "The pipeline is empty. Drag a transform here to run it on every dictation." : pipelineState)
                     .font(.system(size: 13)).foregroundStyle(Ink.tertiary)
+                    .frame(maxWidth: .infinity, minHeight: editable ? 44 : nil, alignment: .leading)
+                    .padding(.horizontal, editable ? 12 : 0)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(dropTarget == 0 ? Ink.accentSoft : .clear))
+                    .overlay {
+                        if editable {
+                            RoundedRectangle(cornerRadius: 8).strokeBorder(Ink.line, style: StrokeStyle(lineWidth: 1, dash: [4]))
+                        }
+                    }
+                    .dropDestination(for: String.self) { items, _ in editable && drop(items, at: 0) } isTargeted: { target(0, $0) }
             }
             VStack(spacing: 4) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in stepRow(index, step) }
+                if !steps.isEmpty {
+                    Color.clear.frame(height: 10)
+                        .overlay(alignment: .top) { dropLine(steps.count) }
+                        .contentShape(Rectangle())
+                        .dropDestination(for: String.self) { items, _ in drop(items, at: steps.count) } isTargeted: { target(steps.count, $0) }
+                }
             }
             Text("A step switched off stays in the file as a comment, so its place and notes survive.")
                 .font(.system(size: 12.5)).foregroundStyle(Ink.tertiary)
@@ -139,27 +190,21 @@ struct TranscriptionPage: View {
     private func stepRow(_ index: Int, _ step: ConfigEdit.Step) -> some View {
         let info = StepInfo(step.text, in: model.config)
         let on = info.id == selected
+        let removable = transformName(step) != nil
         return HStack(spacing: 8) {
-            Button { selected = info.id } label: {
-                HStack(spacing: 10) {
-                    Text("\(index + 1)").monospacedDigit().font(.system(size: 12.5)).foregroundStyle(Ink.tertiary)
-                        .frame(width: 20, alignment: .trailing)
-                    Text(info.id).font(.system(size: 13.5, weight: .medium, design: .monospaced))
-                    Badge(text: info.kind)
-                    if !step.condition.isEmpty {
-                        Text(step.condition).font(.system(size: 12, design: .monospaced)).foregroundStyle(Ink.accentText)
-                            .padding(.horizontal, 7).padding(.vertical, 2)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(Ink.accentSoft))
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
+            Image(systemName: "line.3.horizontal").font(.system(size: 11)).foregroundStyle(Ink.tertiary)
+            Text("\(index + 1)").monospacedDigit().font(.system(size: 12.5)).foregroundStyle(Ink.tertiary)
+                .frame(width: 20, alignment: .trailing)
+            Text(info.id).font(.system(size: 13.5, weight: .medium, design: .monospaced))
+            Badge(text: info.kind)
+            if !step.condition.isEmpty {
+                Text(step.condition).font(.system(size: 12, design: .monospaced)).foregroundStyle(Ink.accentText)
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Ink.accentSoft))
+                    .lineLimit(1)
             }
-            .buttonStyle(.plain)
+            Spacer(minLength: 0)
             Tip(text: tip(info, step))
-            arrow("chevron.up", "Move \(info.id) up") { model.write([.moveStep(index, by: -1)]) }.disabled(index == 0)
-            arrow("chevron.down", "Move \(info.id) down") { model.write([.moveStep(index, by: 1)]) }.disabled(index == steps.count - 1)
             PFSwitch(on: step.on, label: "Run \(info.id)", small: true) { model.write([.switchStep(index, on: !step.on)]) }
         }
         .padding(.horizontal, 10)
@@ -167,6 +212,22 @@ struct TranscriptionPage: View {
         .background(RoundedRectangle(cornerRadius: 8).fill(on ? Ink.accentSoft : Ink.surface))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Ink.accentBorder : .clear))
         .opacity(step.on ? 1 : 0.55)
+        .contentShape(Rectangle())
+        .onTapGesture { selected = info.id }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(named: "Select") { selected = info.id }
+        .draggable("step:\(index)") { dragPreview(info.id) }
+        .overlay(alignment: .top) { dropLine(index) }
+        .dropDestination(for: String.self) { items, _ in drop(items, at: index) } isTargeted: { target(index, $0) }
+        .contextMenu {
+            Button("Move Up") { model.write([.moveStepTo(index, to: index - 1)]) }.disabled(index == 0)
+            Button("Move Down") { model.write([.moveStepTo(index, to: index + 1)]) }.disabled(index == steps.count - 1)
+            if removable {
+                Divider()
+                Button("Remove from Pipeline") { model.write([.removeStep(index)]) }
+            }
+        }
     }
 
     private func tip(_ info: StepInfo, _ step: ConfigEdit.Step) -> String {
@@ -181,16 +242,117 @@ struct TranscriptionPage: View {
         return job + when + (step.on ? "" : " Off: kept in the file as a comment.")
     }
 
-    private func arrow(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
-                .frame(width: 28, height: 28)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Ink.surface))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Ink.line))
-                .contentShape(Rectangle())
+    // MARK: Not in the pipeline
+
+    private var notInPipeline: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 0) {
+                    Text("Not in the pipeline").font(.system(size: 15, weight: .semibold))
+                    Tip(text: "Transforms from `transforms:` and from their own folders that no step names. They run when you ask for them "
+                        + "after the activation phrase, or press their chip on the pill.")
+                }
+                Text("Run only when you ask for them or press their chip. Drag one into the pipeline to run it on every dictation.")
+                    .font(.system(size: 13)).foregroundStyle(Ink.secondary)
+            }
+            VStack(spacing: 4) {
+                if outside.isEmpty {
+                    Text("Every transform is in the pipeline.").font(.system(size: 13)).foregroundStyle(Ink.tertiary)
+                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                }
+                ForEach(outside, id: \.name) { transform in outsideRow(transform) }
+            }
+            .padding(4)
+            .background(RoundedRectangle(cornerRadius: 10).fill(outsideTargeted ? Ink.accentSoft : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(outsideTargeted ? Ink.accentBorder : .clear))
+            .padding(-4)
+            .dropDestination(for: String.self) { items, _ in removeDropped(items) } isTargeted: { outsideTargeted = $0 }
         }
-        .buttonStyle(DimWhenDisabled())
-        .accessibilityLabel(label)
+        .padding(.top, 20)
+        .overlay(alignment: .top) { Rectangle().fill(Ink.line).frame(height: 1) }
+    }
+
+    private func outsideRow(_ transform: Config.Transform) -> some View {
+        let info = StepInfo(transform: transform)
+        let on = info.id == selected
+        return HStack(spacing: 8) {
+            Image(systemName: "line.3.horizontal").font(.system(size: 11)).foregroundStyle(Ink.tertiary)
+            Text(info.id).font(.system(size: 13.5, weight: .medium, design: .monospaced))
+            Badge(text: info.kind)
+            Spacer(minLength: 0)
+            if transform.offer, !transform.offerKey.isEmpty {
+                Text(transform.offerKey.uppercased())
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .foregroundStyle(Ink.inkText)
+                    .frame(width: 20, height: 20)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Ink.ink))
+                    .help("Its chip on the pill")
+            }
+            Tip(text: transform.description.isEmpty
+                ? "No description: nothing to ask for out loud, so it runs only from its chip or the pipeline."
+                : "Its job: \(transform.description).")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(minHeight: 36)
+        .background(RoundedRectangle(cornerRadius: 8).fill(on ? Ink.accentSoft : Ink.surface))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Ink.accentBorder : .clear))
+        .contentShape(Rectangle())
+        .onTapGesture { selected = info.id }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(named: "Select") { selected = info.id }
+        .draggable("transform:\(transform.name)") { dragPreview(info.id) }
+        .contextMenu {
+            Button("Add to Pipeline") {
+                model.write([.insertStep("transform: \(ConfigEdit.scalar(transform.name))", at: steps.count)])
+            }
+            .disabled(!editable)
+        }
+    }
+
+    // MARK: Dragging
+
+    private func dragPreview(_ name: String) -> some View {
+        Text(name).font(.system(size: 13.5, weight: .medium, design: .monospaced))
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Ink.accentSoft))
+    }
+
+    private func dropLine(_ index: Int) -> some View {
+        Rectangle().fill(Ink.accent).frame(height: 2).padding(.horizontal, 4).offset(y: -3)
+            .opacity(dropTarget == index ? 1 : 0)
+            .allowsHitTesting(false)
+    }
+
+    private func target(_ index: Int, _ entered: Bool) {
+        if entered { dropTarget = index } else if dropTarget == index { dropTarget = nil }
+    }
+
+    /// A step moved to just above row `index`, or a transform written there.
+    private func drop(_ items: [String], at index: Int) -> Bool {
+        dropTarget = nil
+        guard let item = items.first.flatMap(Dragged.init) else { return false }
+        switch item {
+        case .step(let from):
+            let to = from < index ? index - 1 : index
+            guard steps.indices.contains(from), to != from else { return false }
+            model.write([.moveStepTo(from, to: to)])
+        case .transform(let name):
+            guard editable else { return false }
+            model.write([.insertStep("transform: \(ConfigEdit.scalar(name))", at: index)])
+            selected = name
+        }
+        return true
+    }
+
+    /// A transform step dragged out of the pipeline. Built-in steps stay.
+    private func removeDropped(_ items: [String]) -> Bool {
+        outsideTargeted = false
+        guard case .step(let index)? = items.first.flatMap(Dragged.init),
+              steps.indices.contains(index), transformName(steps[index]) != nil else { return false }
+        model.write([.removeStep(index)])
+        return true
     }
 
     // MARK: Offers

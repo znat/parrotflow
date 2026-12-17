@@ -8,8 +8,11 @@ replace the whole configuration to change one behavior.
 
 The common settings are in **Settings…** (⌘,) in the menu bar: the hotkey,
 microphones, chime, theme and accent color, logging, models, commands,
-languages and activation phrases. Each control writes `config.yaml` when it
-changes, and keeps its comments. A problem in the file shows as a warning at
+languages and activation phrases. The Transcription page lists every
+transform: the pipeline, then those not in it. Drag a row to reorder the
+pipeline, or between the two lists to add or remove a step. Removing a step
+deletes its `when:` or `app:`; switching it off keeps it as a comment. Each
+control writes `config.yaml` when it changes, and keeps its comments. A problem in the file shows as a warning at
 the top of the window. Everything else is edited in the file:
 
 1. Open **Settings…** from the menu bar and click the `config.yaml` path at the top.
