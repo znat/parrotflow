@@ -7,6 +7,7 @@ import Foundation
 /// name), `copy` (value is the new name), `add` (value is `k: v;k: v`),
 /// `steps` (lists the pipeline), `move-step <i> <+1|-1>`, `move-step-to <i> <j>`,
 /// `insert-step <i> <text>`, `remove-step <i>`, `switch-step <i> on|off`,
+/// `add-transform <name> prompt|replace|script`,
 /// `transform <name>.<key> <value|->`, `transform-block <name>.<key> <text, \n for lines>`,
 /// `use <a.b> <value>` and `transform-use <name> <value>` (the `use:` inside a mapping).
 enum ConfigEditTestCommand {
@@ -37,6 +38,9 @@ enum ConfigEditTestCommand {
         case "insert-step":
             guard let index = Int(args[2]), index >= 0, !value.isEmpty else { return usage() }
             change = .insertStep(value, at: index)
+        case "add-transform":
+            guard let body = ConfigEdit.Body(rawValue: value) else { return usage() }
+            change = .addTransform(lines: ConfigEdit.newTransform(args[2], body))
         case "remove-step":
             guard let index = Int(args[2]), index >= 0, index < ConfigEdit.steps(in: text).count else { return usage() }
             change = .removeStep(index)

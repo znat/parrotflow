@@ -31,6 +31,9 @@ enum ConfigEdit {
         case removeStep(Int)
         /// A step commented out, or back in.
         case switchStep(Int, on: Bool)
+        /// An item appended to `transforms:`, the list made if it is missing.
+        /// `lines` start with `- name:` and carry no indent of their own.
+        case addTransform(lines: [String])
         /// A key of the `transforms:` item with this name. Nil removes it.
         case transform(String, key: String, value: String?)
         /// A key of a transform written as a literal block (`prompt: |`).
@@ -68,6 +71,36 @@ enum ConfigEdit {
         return (String(body[..<colon.lowerBound]), unquote(body[colon.upperBound...]))
     }
 
+    /// What a new transform starts with, by body.
+    enum Body: String, CaseIterable {
+        case prompt, replace, script
+    }
+
+    /// The `transforms:` item for a new transform. A script one names
+    /// `NAME.py`, which the caller writes into the transform's folder.
+    static func newTransform(_ name: String, _ body: Body) -> [String] {
+        let head = "- name: \(scalar(name))"
+        switch body {
+        case .prompt:
+            return [head, "  prompt: |", "    Rewrite the text. Return only the text."]
+        case .replace:
+            return [head, "  replace:", "    ParrotFlow: [parrot flow]"]
+        case .script:
+            return [head, "  command: \(scalar(name + ".py"))"]
+        }
+    }
+
+    /// The script a new `script` transform starts with: the text back unchanged.
+    static let starterScript = """
+        #!/usr/bin/env python3
+        # The dictation arrives on stdin. Print the rewrite on stdout.
+        import sys
+
+        text = sys.stdin.read()
+        sys.stdout.write(text)
+
+        """
+
     static func steps(in yaml: String) -> [Step] {
         Doc(yaml).steps().map { $0.step }
     }
@@ -100,6 +133,7 @@ enum ConfigEdit {
             case .insertStep(let text, let index): doc.insertStep(text, at: index)
             case .removeStep(let index): doc.removeStep(index)
             case .switchStep(let index, let on): doc.switchStep(index, on: on)
+            case .addTransform(let block): doc.addTransform(block)
             case .transform(let name, let key, let value): doc.setTransform(name, key: key, value: value)
             case .transformBlock(let name, let key, let text): doc.setTransformBlock(name, key: key, text: text)
             case .use(let path, let value):
@@ -360,6 +394,25 @@ enum ConfigEdit {
         }
 
         // MARK: Transforms
+
+        mutating func addTransform(_ block: [String]) {
+            guard let at = find(["transforms"]) else {
+                while lines.last?.isEmpty == true { lines.removeLast() }
+                lines += ["", "transforms:"] + block.map { "  " + $0 } + [""]
+                return
+            }
+            let comment = Self.trailingComment(lines[at])
+            let value = lines[at].dropLast(comment.count).drop(while: { $0 != ":" }).dropFirst()
+                .trimmingCharacters(in: .whitespaces)
+            guard value.isEmpty || value == "[]" else { return }
+            lines[at] = String(repeating: " ", count: Self.indent(lines[at])) + "transforms:" + comment
+            let first = children(of: at).first {
+                Self.isContent(lines[$0]) && lines[$0].trimmingCharacters(in: .whitespaces).hasPrefix("- ")
+            }
+            let pad = String(repeating: " ", count: first.map { Self.indent(lines[$0]) } ?? Self.indent(lines[at]) + 2)
+            let end = end(of: at)
+            lines.insert(contentsOf: (first == nil ? [] : [""]) + block.map { pad + $0 }, at: end)
+        }
 
         struct Item {
             let range: Range<Int>

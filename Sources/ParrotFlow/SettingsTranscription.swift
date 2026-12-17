@@ -36,6 +36,12 @@ struct TranscriptionPage: View {
     @State private var phrase = ""
     @State private var dropTarget: Int?
     @State private var outsideTargeted = false
+    @State private var dragging: Dragged?
+    @State private var creating = false
+    @State private var newName = ""
+    @State private var newBody = ConfigEdit.Body.prompt
+    @FocusState private var nameFocused: Bool
+    @State private var dragWatch: Timer?
 
     private var languages: [String] { model.config.transcription.languages }
     private var phrases: [String] { model.config.transcription.activationPhrases }
@@ -115,9 +121,16 @@ struct TranscriptionPage: View {
     // MARK: Pipeline
 
     /// What a row carries while it is dragged.
-    private enum Dragged {
+    private enum Dragged: Equatable {
         case step(Int)
         case transform(String)
+
+        var payload: String {
+            switch self {
+            case .step(let index): return "step:\(index)"
+            case .transform(let name): return "transform:\(name)"
+            }
+        }
 
         init?(_ text: String) {
             if text.hasPrefix("step:"), let index = Int(text.dropFirst(5)) { self = .step(index) }
@@ -175,7 +188,7 @@ struct TranscriptionPage: View {
                 ForEach(rows, id: \.id) { row in stepRow(row.index, row.step) }
                 if !steps.isEmpty {
                     VStack(spacing: 0) {
-                        if dropTarget == steps.count { slot }
+                        if showsSlot(steps.count) { slot }
                         Color.clear.frame(height: 10)
                     }
                     .contentShape(Rectangle())
@@ -215,13 +228,13 @@ struct TranscriptionPage: View {
         .padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 8).fill(on ? Ink.accentSoft : Ink.surface))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Ink.accentBorder : .clear))
-        .opacity(step.on ? 1 : 0.55)
+        .opacity(dragging == .step(index) ? 0.35 : step.on ? 1 : 0.55)
         .contentShape(Rectangle())
         .onTapGesture { selected = info.id }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(named: "Select") { selected = info.id }
-        .draggable("step:\(index)") { dragPreview(info.id) }
+        .onDrag { startDrag(.step(index)) } preview: { dragPreview(info.id) }
         .contextMenu {
             Button("Move Up") { model.write([.moveStepTo(index, to: index - 1)]) }.disabled(index == 0)
             Button("Move Down") { model.write([.moveStepTo(index, to: index + 1)]) }.disabled(index == steps.count - 1)
@@ -231,7 +244,7 @@ struct TranscriptionPage: View {
             }
         }
         return VStack(spacing: 4) {
-            if dropTarget == index { slot }
+            if showsSlot(index) { slot }
             content
         }
         .dropDestination(for: String.self) { items, _ in drop(items, at: index) } isTargeted: { target(index, $0) }
@@ -273,10 +286,11 @@ struct TranscriptionPage: View {
             }
             .animation(.snappy(duration: 0.3), value: outside.map(\.name))
             .padding(4)
-            .background(RoundedRectangle(cornerRadius: 10).fill(outsideTargeted ? Ink.accentSoft : .clear))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(outsideTargeted ? Ink.accentBorder : .clear))
+            .background(RoundedRectangle(cornerRadius: 10).fill(outsideTargeted && leaving ? Ink.accentSoft : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(outsideTargeted && leaving ? Ink.accentBorder : .clear))
             .padding(-4)
             .dropDestination(for: String.self) { items, _ in removeDropped(items) } isTargeted: { outsideTargeted = $0 }
+            newTransform
         }
         .padding(.top, 20)
         .overlay(alignment: .top) { Rectangle().fill(Ink.line).frame(height: 1) }
@@ -312,13 +326,100 @@ struct TranscriptionPage: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(named: "Select") { selected = info.id }
-        .draggable("transform:\(transform.name)") { dragPreview(info.id) }
+        .opacity(dragging == .transform(transform.name) ? 0.35 : 1)
+        .onDrag { startDrag(.transform(transform.name)) } preview: { dragPreview(info.id) }
         .contextMenu {
             Button("Add to Pipeline") {
                 model.write([.insertStep("transform: \(ConfigEdit.scalar(transform.name))", at: steps.count)])
             }
             .disabled(!editable)
         }
+    }
+
+    // MARK: New transform
+
+    @ViewBuilder
+    private var newTransform: some View {
+        if creating {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    TextField("", text: $newName, prompt: Text("name, like shorter"))
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13, design: .monospaced))
+                        .padding(.horizontal, 8)
+                        .frame(width: 200, height: 30)
+                        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(nameProblem == nil || newName.isEmpty ? Ink.accent : Ink.danger))
+                        .focused($nameFocused)
+                        .onSubmit(createTransform)
+                        .onExitCommand(perform: cancelCreate)
+                    Segmented(options: [("Prompt", ConfigEdit.Body.prompt), ("Replace", .replace), ("Script", .script)],
+                              selection: newBody) { newBody = $0 }
+                    Spacer(minLength: 0)
+                    Button("Cancel", action: cancelCreate).buttonStyle(PFButton(kind: .soft, height: 30))
+                    Button("Create", action: createTransform).buttonStyle(PFButton(kind: .outlineAccent, height: 30))
+                        .disabled(nameProblem != nil)
+                }
+                Text(newName.isEmpty ? bodyHelp : nameProblem ?? bodyHelp)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(nameProblem != nil && !newName.isEmpty ? Ink.danger : Ink.tertiary)
+            }
+            .transition(.opacity)
+        } else {
+            Button("New Transform…") {
+                creating = true
+                nameFocused = true
+            }
+            .buttonStyle(PFButton(kind: .normal, height: 30))
+        }
+    }
+
+    private var bodyHelp: String {
+        switch newBody {
+        case .prompt: return "Asks the local model. You write the prompt in the panel on the right."
+        case .replace: return "A substitution table. Edit it in config.yaml."
+        case .script: return "A program of yours. Writes transforms/NAME/NAME.py, which returns the text unchanged."
+        }
+    }
+
+    private var nameProblem: String? {
+        let name = newName.trimmingCharacters(in: .whitespaces)
+        if name.isEmpty { return "Give it a name." }
+        if name.range(of: #"^[a-z][a-z0-9_]*$"#, options: .regularExpression) == nil {
+            return "Lowercase letters, digits and _, starting with a letter."
+        }
+        if model.config.transforms.contains(where: { $0.name == name }) { return "There is already a transform called \(name)." }
+        if Pipeline.stage(named: name) != nil { return "\(name) is a built-in step." }
+        return nil
+    }
+
+    private func createTransform() {
+        guard nameProblem == nil else { return }
+        let name = newName.trimmingCharacters(in: .whitespaces)
+        if newBody == .script {
+            let folder = ConfigStore.directory.appendingPathComponent("transforms/\(name)", isDirectory: true)
+            let script = folder.appendingPathComponent("\(name).py")
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                if !FileManager.default.fileExists(atPath: script.path) {
+                    try ConfigEdit.starterScript.write(to: script, atomically: true, encoding: .utf8)
+                    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+                }
+            } catch {
+                model.writeError = "could not write \(script.path): \(error.localizedDescription)"
+                return
+            }
+        }
+        withAnimation(.snappy(duration: 0.3)) {
+            model.write([.addTransform(lines: ConfigEdit.newTransform(name, newBody))])
+            selected = name
+            cancelCreate()
+        }
+    }
+
+    private func cancelCreate() {
+        creating = false
+        newName = ""
+        newBody = .prompt
     }
 
     // MARK: Dragging
@@ -352,6 +453,32 @@ struct TranscriptionPage: View {
 
     private func target(_ index: Int, _ entered: Bool) {
         if entered { dropTarget = index } else if dropTarget == index { dropTarget = nil }
+    }
+
+    /// SwiftUI says when a drag starts but not when it ends, so the button is
+    /// watched until it is up.
+    private func startDrag(_ item: Dragged) -> NSItemProvider {
+        dragging = item
+        dragWatch?.invalidate()
+        dragWatch = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { timer in
+            guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
+            timer.invalidate()
+            DispatchQueue.main.async { dragging = nil; dropTarget = nil; outsideTargeted = false }
+        }
+        return NSItemProvider(object: item.payload as NSString)
+    }
+
+    /// No gap where the dragged step already is: dropping there changes nothing.
+    private func showsSlot(_ index: Int) -> Bool {
+        guard dropTarget == index else { return false }
+        if case .step(let from)? = dragging { return index != from && index != from + 1 }
+        return true
+    }
+
+    /// A transform step is being dragged, so the list below can take it.
+    private var leaving: Bool {
+        guard case .step(let index)? = dragging, steps.indices.contains(index) else { return false }
+        return transformName(steps[index]) != nil
     }
 
     /// A step moved to just above row `index`, or a transform written there.

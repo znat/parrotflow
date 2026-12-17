@@ -11,7 +11,10 @@ microphones, chime, theme and accent color, logging, models, commands,
 languages and activation phrases. The Transcription page lists every
 transform: the pipeline, then those not in it. Drag a row to reorder the
 pipeline, or between the two lists to add or remove a step. Removing a step
-deletes its `when:` or `app:`; switching it off keeps it as a comment. Each
+deletes its `when:` or `app:`; switching it off keeps it as a comment.
+**New Transform…** adds a prompt, replace or script transform under
+`transforms:`. A script one also gets `transforms/NAME/NAME.py`, which returns
+the text unchanged until you edit it. Each
 control writes `config.yaml` when it changes, and keeps its comments. A problem in the file shows as a warning at
 the top of the window. Everything else is edited in the file:
 

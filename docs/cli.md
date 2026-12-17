@@ -217,6 +217,7 @@ $PF --config-edit-test config.yaml move-step 1 +1
 $PF --config-edit-test config.yaml move-step-to 0 3
 $PF --config-edit-test config.yaml insert-step 5 'transform: dates_fr'
 $PF --config-edit-test config.yaml remove-step 2
+$PF --config-edit-test config.yaml add-transform shorter prompt   # or replace, script
 $PF --config-edit-test config.yaml switch-step 2 off
 $PF --config-edit-test config.yaml transform grammar.offer true
 $PF --config-edit-test config.yaml transform grammar.failed -    # remove the key
@@ -233,7 +234,9 @@ at the end of the file.
 Pipeline steps count from 0, commented-out steps included. A step moves with
 the comment lines above it. `move-step-to` puts it at that place in the list.
 `insert-step` writes a new step above step `i`, or at the end when `i` is the
-step count. `remove-step` deletes a step and the comments above it.
+step count. `remove-step` deletes a step and the comments above it. `add-transform` appends the
+starter entry the settings window writes, and makes `transforms:` if it is
+missing. It does not write the script a `script` transform names.
 `switch-step off` comments the step out, and `on` uncomments it. A pipeline
 left with no live step is written `pipeline: []`, because an empty
 `pipeline:` reads as null and runs the built-in steps. `transform` and `transform-block` edit one key of the
