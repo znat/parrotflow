@@ -387,8 +387,13 @@ struct TranscriptionPage: View {
         if name.range(of: #"^[a-z][a-z0-9_]*$"#, options: .regularExpression) == nil {
             return "Lowercase letters, digits and _, starting with a letter."
         }
-        if model.config.transforms.contains(where: { $0.name == name }) { return "There is already a transform called \(name)." }
+        if let taken = model.config.transforms.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            return "There is already a transform called \(taken.name)."
+        }
         if Pipeline.stage(named: name) != nil { return "\(name) is a built-in step." }
+        if Scope.reserved.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+            return "\(name) is a name conditions already read. Pick another."
+        }
         return nil
     }
 
@@ -410,7 +415,10 @@ struct TranscriptionPage: View {
             }
         }
         withAnimation(.snappy(duration: 0.3)) {
-            model.write([.addTransform(lines: ConfigEdit.newTransform(name, newBody))])
+            if let problem = model.tryWrite([.addTransform(lines: ConfigEdit.newTransform(name, newBody))]) {
+                model.writeError = problem
+                return
+            }
             selected = name
             cancelCreate()
         }
@@ -724,16 +732,17 @@ struct TransformAside: View {
 
     // MARK: The step's condition
 
-    /// The pipeline step this transform or built-in step runs as, the first if there are two.
-    private var stepIndex: Int? {
-        ConfigEdit.steps(in: model.text).firstIndex { ConfigEdit.stepTarget($0.text).name == id }
+    /// The pipeline steps this transform or built-in step runs as. Usually one.
+    private var stepIndices: [Int] {
+        ConfigEdit.steps(in: model.text).indices.filter { ConfigEdit.stepTarget(ConfigEdit.steps(in: model.text)[$0].text).name == id }
     }
 
-    @ViewBuilder
     private var condition: some View {
-        if let index = stepIndex {
+        let indices = stepIndices
+        return ForEach(indices, id: \.self) { index in
             VStack(alignment: .leading, spacing: 16) {
-                Text("In the pipeline").font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.secondary)
+                Text(indices.count > 1 ? "In the pipeline, step \(index + 1)" : "In the pipeline")
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.secondary)
                 if ConfigEdit.stepTakesKeys(index, in: model.text) {
                     field("Only when", tip: "An expression over what the stages above published: `language == \"fr\"`, `input.ok`, "
                         + "`text.matches(/^ok/)`. Empty, the step runs on every dictation. Checked before it is written. Written to the "

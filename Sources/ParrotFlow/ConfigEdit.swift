@@ -165,6 +165,9 @@ enum ConfigEdit {
             return describe(error)
         }
         let old = try? ConfigStore.decode(yaml)
+        if let lost = old?.transforms.first(where: { was in !loaded.transforms.contains { $0.name == was.name } }) {
+            return "\(lost.name) would no longer load. A transform needs a prompt, a command or a replace table with something in it."
+        }
         let before = Set(old?.problems() ?? [])
         if let new = loaded.problems().first(where: { !before.contains($0) }) { return new }
         let oldRules = Set(old?.transforms.flatMap(\.rules).map(\.source) ?? [])
@@ -448,9 +451,10 @@ enum ConfigEdit {
         /// reads as null, and null runs the built-in steps instead.
         private mutating func closeIfEmpty(_ key: Int) {
             let live = reach(of: key).contains { Self.isContent(lines[$0]) }
-            guard !live, Self.trailingComment(lines[key]).isEmpty,
-                  lines[key].trimmingCharacters(in: .whitespaces) == "pipeline:" else { return }
-            lines[key] += " []"
+            let comment = Self.trailingComment(lines[key])
+            let head = String(lines[key].dropLast(comment.count))
+            guard !live, head.trimmingCharacters(in: .whitespaces) == "pipeline:" else { return }
+            lines[key] = head.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) + " []" + comment
         }
 
         mutating func switchStep(_ index: Int, on: Bool) {
@@ -492,6 +496,7 @@ enum ConfigEdit {
             guard spans.indices.contains(index) else { return nil }
             let item = spans[index].step.lines
             let indent = Self.indent(lines[item.lowerBound])
+            if Self.keyRange(String(lines[item.lowerBound].dropFirst(indent + 2)), key: key) != nil { return item.lowerBound }
             return item.dropFirst().first {
                 Self.isContent(lines[$0]) && Self.indent(lines[$0]) == indent + 2 && Self.keyRange(lines[$0], key: key) != nil
             }
@@ -499,7 +504,8 @@ enum ConfigEdit {
 
         /// The scalar after `key:` on this line, its quotes and comment taken off.
         func value(at line: Int, key: String) -> String {
-            let text = lines[line]
+            var text = lines[line]
+            if text.trimmingCharacters(in: .whitespaces).hasPrefix("- ") { text = String(text.dropFirst(Self.indent(text) + 2)) }
             guard let range = Self.keyRange(text, key: key) else { return "" }
             var raw = String(text[range.upperBound...].dropFirst())
             raw = String(raw.dropLast(Self.trailingComment(raw).count)).trimmingCharacters(in: .whitespaces)
@@ -519,6 +525,18 @@ enum ConfigEdit {
             let first = item.lowerBound
             let indent = Self.indent(lines[first])
             let pad = String(repeating: " ", count: indent + 2)
+            if let at = stepKeyLine(index, key: key), at == first {
+                let dash = String(repeating: " ", count: indent) + "- "
+                if let value {
+                    lines[first] = dash + "\(key): \(value)" + Self.trailingComment(lines[first])
+                } else if let next = item.dropFirst().first(where: {
+                    Self.isContent(lines[$0]) && Self.indent(lines[$0]) == indent + 2
+                }) {
+                    lines[next] = dash + lines[next].trimmingCharacters(in: .whitespaces)
+                    lines.remove(at: first)
+                }
+                return
+            }
             if let at = stepKeyLine(index, key: key) {
                 var end = at + 1
                 while end < item.upperBound, Self.isContent(lines[end]), Self.indent(lines[end]) > indent + 2 { end += 1 }
@@ -550,8 +568,10 @@ enum ConfigEdit {
 
         mutating func setTransformLines(_ name: String, key: String, body: [String]) {
             guard let item = transformItem(name), let at = keyLine(key, in: item) else { return }
-            let pad = String(repeating: " ", count: at == item.range.lowerBound ? item.indent + 2 : Self.indent(lines[at]))
-            lines.replaceSubrange(at..<keyEnd(at, in: item), with: ["\(pad)\(key):"]
+            let opens = at == item.range.lowerBound
+            let pad = String(repeating: " ", count: opens ? item.indent + 2 : Self.indent(lines[at]))
+            let head = opens ? String(repeating: " ", count: item.indent) + "- \(key):" : "\(pad)\(key):"
+            lines.replaceSubrange(at..<keyEnd(at, in: item), with: [head]
                 + body.map { $0.trimmingCharacters(in: .whitespaces).isEmpty ? "" : pad + "  " + $0 })
         }
 
