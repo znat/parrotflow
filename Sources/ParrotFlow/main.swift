@@ -320,7 +320,7 @@ if let index = arguments.firstIndex(of: "--meeting-name") {
         print(MeetingPeople.usage)
         exit(2)
     }
-    exit(People.locked {
+    exit(lockedPeople {
         MeetingPeople.name(folder: arguments[index + 1], label: arguments[index + 2], as: arguments[index + 3], email: email)
     })
 }
@@ -330,7 +330,16 @@ if let index = arguments.firstIndex(of: "--meeting-match") {
         print(MeetingPeople.usage)
         exit(2)
     }
-    exit(People.locked { MeetingPeople.match(folder: arguments[index + 1]) })
+    exit(lockedPeople { MeetingPeople.match(folder: arguments[index + 1]) })
+}
+
+func lockedPeople(_ body: () -> Int32) -> Int32 {
+    do {
+        return try People.locked(body)
+    } catch {
+        print("✗ \(ConfigStore.directory.appendingPathComponent(".people.lock").path): \(error.localizedDescription)")
+        return 1
+    }
 }
 
 if let index = arguments.firstIndex(of: "--meeting-record") {

@@ -109,8 +109,12 @@ enum MeetingPeople {
         let key: String
         let byName = people.find(text)
         let byEmail = email.flatMap { people.find($0) }
-        if let byName, email != nil, byName != byEmail, byEmail != nil || people.person(byName)?.email != nil {
-            print("✗ \(text) is \(byName) in the people files, not \(byEmail ?? email ?? "")")
+        if let byEmail, let person = people.person(byEmail), !People.answers(person, to: text) {
+            print("✗ \(email ?? "") is \(person.name) in the people files, not \(text)")
+            return 1
+        }
+        if byEmail == nil, let email, let byName, let other = people.person(byName)?.email {
+            print("✗ \(text) is \(other) in the people files, not \(email)")
             return 1
         }
         if let found = byEmail ?? byName {

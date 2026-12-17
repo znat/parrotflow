@@ -114,15 +114,18 @@ struct People {
 
     /// A key by name, other name or email, any case.
     func find(_ text: String) -> String? {
-        let wanted = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !wanted.isEmpty else { return nil }
         for file in files {
-            for person in file.people {
-                let names = [person.name] + person.aliases + (person.email.map { [$0] } ?? [])
-                if names.contains(where: { $0.lowercased() == wanted }) { return file.key(person) }
-            }
+            for person in file.people where Self.answers(person, to: text) { return file.key(person) }
         }
         return nil
+    }
+
+    /// Whether `text` is this person's name, other name or email, any case.
+    static func answers(_ person: Person, to text: String) -> Bool {
+        let wanted = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !wanted.isEmpty else { return false }
+        let names = [person.name] + person.aliases + (person.email.map { [$0] } ?? [])
+        return names.contains { $0.lowercased() == wanted }
     }
 
     /// Marks one person as you and nobody else. Returns the files to save.
@@ -199,11 +202,14 @@ struct People {
 
     /// Held across a whole read, change and write of the people files and the
     /// voices, so two commands at once do not drop each other's additions.
-    static func locked<T>(_ body: () throws -> T) rethrows -> T {
-        try? FileManager.default.createDirectory(at: ConfigStore.directory, withIntermediateDirectories: true)
-        let lock = open(ConfigStore.directory.appendingPathComponent(".people.lock").path, O_CREAT | O_RDWR, 0o600)
-        if lock >= 0 { flock(lock, LOCK_EX) }
-        defer { if lock >= 0 { flock(lock, LOCK_UN); close(lock) } }
+    static func locked<T>(_ body: () throws -> T) throws -> T {
+        try FileManager.default.createDirectory(at: ConfigStore.directory, withIntermediateDirectories: true)
+        let path = ConfigStore.directory.appendingPathComponent(".people.lock").path
+        let lock = open(path, O_CREAT | O_RDWR, 0o600)
+        guard lock >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(lock) }
+        guard flock(lock, LOCK_EX) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { flock(lock, LOCK_UN) }
         return try body()
     }
 }

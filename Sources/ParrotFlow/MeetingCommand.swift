@@ -335,18 +335,26 @@ enum MeetingCommand {
         let folder = try claimed ?? MeetingTranscript.claimFolder(title: result.title, at: startedAt, under: base)
         let (known, problems) = People.load(config: config)
         problems.forEach { print("! people: \($0)") }
-        let named: [String] = People.locked {
-            guard var voices = try? Voiceprints.load() else {
-                print("! voices: \(Voiceprints.url.path) could not be read; nobody is named")
-                return []
+        let named: [String]
+        do {
+            named = try People.locked {
+                guard var voices = try? Voiceprints.load() else {
+                    print("! voices: \(Voiceprints.url.path) could not be read; nobody is named")
+                    return []
+                }
+                let said = MeetingPeople.identify(
+                    &result, meeting: folder.lastPathComponent, people: known, voices: &voices
+                )
+                do {
+                    if !said.isEmpty { try voices.save() }
+                } catch {
+                    print("! voices: \(error.localizedDescription); the voices matched here were not learned")
+                }
+                return said
             }
-            let named = MeetingPeople.identify(&result, meeting: folder.lastPathComponent, people: known, voices: &voices)
-            do {
-                if !named.isEmpty { try voices.save() }
-            } catch {
-                print("! voices: \(error.localizedDescription); the voices matched here were not learned")
-            }
-            return named
+        } catch {
+            print("! people: the lock beside config.yaml could not be taken (\(error.localizedDescription)); nobody is named")
+            named = []
         }
         try MeetingTranscript.write(result, into: folder, audio: audio, people: known)
         let people = result.speakers.map {
