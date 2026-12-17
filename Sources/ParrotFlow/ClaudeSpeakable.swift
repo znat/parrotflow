@@ -696,6 +696,11 @@ enum ClaudeSpeakable {
         var prompt: String?
         /// The turn before, so the model can tell what the request refers to.
         var earlier: Earlier?
+        /// The last prompt typed before this turn, when a notice started it.
+        var typedBefore: String?
+
+        /// What the person last asked: this turn's prompt, or the one before a notice.
+        var request: String? { prompt ?? typedBefore }
     }
 
     struct Earlier: Equatable {
@@ -786,6 +791,11 @@ enum ClaudeSpeakable {
         var ended = last
         if start > lines.startIndex, let (_, before) = turn(endingAt: start, in: lines) {
             ended.earlier = Earlier(prompt: before.prompt, answer: before.answer, recap: before.recap)
+        }
+        var from = start
+        while ended.request == nil, from > lines.startIndex, let (at, before) = turn(endingAt: from, in: lines) {
+            ended.typedBefore = before.prompt
+            from = at
         }
         return ended
     }
