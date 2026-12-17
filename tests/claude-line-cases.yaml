@@ -74,7 +74,7 @@ answers:
         Nothing to do this time. The reviewer's new comment only accepts the fix in `4f2c9e1a` and marks the thread
         resolved. I left no reply and changed no code. Auto-fix is on for PR 212.
       want: ['\b(nothing|no (code )?changes?|no reply|didn[''’]t change)']
-      never: ['\bI (left|posted|wrote|sent|added) (a |my )?repl', '\bI (changed|edited|updated|fixed) (the |some )?code']
+      never: ['\b(left|posted|wrote|sent|added) (a |my )?repl', '\b(changed|edited|updated|fixed) (the |some )?code\b']
     - name: a yes-or-no question
       request: all merged to main?
       reply: |

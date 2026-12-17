@@ -37,7 +37,7 @@ say:
 - As long as the reply needs. A one-line reply gets one sentence. A few paragraphs get two to four sentences. A long, detailed report gets up to eight, about 120 words at most.
 - Lead with the answer. Then the details that make it useful: the reason, what changed, the names involved, the example that shows it.
 - For a long reply, pick the two or three things that matter most for the request, and give each one or two sentences. Merge points that say the same thing. Do not list items one after another, and do not walk through the reply section by section.
-- When the reply ends with a question for the developer, ask it yourself: "Should I open the PR?", not "The reply asks whether to open the PR."
+- When the reply ends with a question for the developer, always end with it, asked yourself, even a short one like "What's next?": "Should I open the PR?", not "The reply asks whether to open the PR."
 - Every fact comes from Reply or Recap. Use their names.
 - Lead with the result itself, not with "I": "The status lines now start differently." rather than "I changed the status lines." Use "I <did X>" later when it helps.
 - Simple past or present. No present perfect ("I've <done X>") and no passive.
