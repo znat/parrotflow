@@ -172,14 +172,18 @@ struct TranscriptionPage: View {
                     .dropDestination(for: String.self) { items, _ in editable && drop(items, at: 0) } isTargeted: { target(0, $0) }
             }
             VStack(spacing: 4) {
-                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in stepRow(index, step) }
+                ForEach(rows, id: \.id) { row in stepRow(row.index, row.step) }
                 if !steps.isEmpty {
-                    Color.clear.frame(height: 10)
-                        .overlay(alignment: .top) { dropLine(steps.count) }
-                        .contentShape(Rectangle())
-                        .dropDestination(for: String.self) { items, _ in drop(items, at: steps.count) } isTargeted: { target(steps.count, $0) }
+                    VStack(spacing: 0) {
+                        if dropTarget == steps.count { slot }
+                        Color.clear.frame(height: 10)
+                    }
+                    .contentShape(Rectangle())
+                    .dropDestination(for: String.self) { items, _ in drop(items, at: steps.count) } isTargeted: { target(steps.count, $0) }
                 }
             }
+            .animation(.snappy(duration: 0.2), value: dropTarget)
+            .animation(.snappy(duration: 0.3), value: steps)
             Text("A step switched off stays in the file as a comment, so its place and notes survive.")
                 .font(.system(size: 12.5)).foregroundStyle(Ink.tertiary)
         }
@@ -191,7 +195,7 @@ struct TranscriptionPage: View {
         let info = StepInfo(step.text, in: model.config)
         let on = info.id == selected
         let removable = transformName(step) != nil
-        return HStack(spacing: 8) {
+        let content = HStack(spacing: 8) {
             Image(systemName: "line.3.horizontal").font(.system(size: 11)).foregroundStyle(Ink.tertiary)
             Text("\(index + 1)").monospacedDigit().font(.system(size: 12.5)).foregroundStyle(Ink.tertiary)
                 .frame(width: 20, alignment: .trailing)
@@ -218,8 +222,6 @@ struct TranscriptionPage: View {
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction(named: "Select") { selected = info.id }
         .draggable("step:\(index)") { dragPreview(info.id) }
-        .overlay(alignment: .top) { dropLine(index) }
-        .dropDestination(for: String.self) { items, _ in drop(items, at: index) } isTargeted: { target(index, $0) }
         .contextMenu {
             Button("Move Up") { model.write([.moveStepTo(index, to: index - 1)]) }.disabled(index == 0)
             Button("Move Down") { model.write([.moveStepTo(index, to: index + 1)]) }.disabled(index == steps.count - 1)
@@ -228,6 +230,11 @@ struct TranscriptionPage: View {
                 Button("Remove from Pipeline") { model.write([.removeStep(index)]) }
             }
         }
+        return VStack(spacing: 4) {
+            if dropTarget == index { slot }
+            content
+        }
+        .dropDestination(for: String.self) { items, _ in drop(items, at: index) } isTargeted: { target(index, $0) }
     }
 
     private func tip(_ info: StepInfo, _ step: ConfigEdit.Step) -> String {
@@ -260,8 +267,11 @@ struct TranscriptionPage: View {
                     Text("Every transform is in the pipeline.").font(.system(size: 13)).foregroundStyle(Ink.tertiary)
                         .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                 }
-                ForEach(outside, id: \.name) { transform in outsideRow(transform) }
+                ForEach(outside, id: \.name) { transform in
+                    outsideRow(transform).transition(.opacity.combined(with: .move(edge: .top)))
+                }
             }
+            .animation(.snappy(duration: 0.3), value: outside.map(\.name))
             .padding(4)
             .background(RoundedRectangle(cornerRadius: 10).fill(outsideTargeted ? Ink.accentSoft : .clear))
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(outsideTargeted ? Ink.accentBorder : .clear))
@@ -319,10 +329,25 @@ struct TranscriptionPage: View {
             .background(RoundedRectangle(cornerRadius: 8).fill(Ink.accentSoft))
     }
 
-    private func dropLine(_ index: Int) -> some View {
-        Rectangle().fill(Ink.accent).frame(height: 2).padding(.horizontal, 4).offset(y: -3)
-            .opacity(dropTarget == index ? 1 : 0)
+    /// The gap a dragged row will land in.
+    private var slot: some View {
+        RoundedRectangle(cornerRadius: 8)
+            .fill(Ink.accentSoft)
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Ink.accentBorder, style: StrokeStyle(lineWidth: 1, dash: [4])))
+            .frame(height: 34)
+            .transition(.scale(scale: 0.6, anchor: .top).combined(with: .opacity))
             .allowsHitTesting(false)
+    }
+
+    /// Steps keyed by their text, so a row slides to its new place instead of
+    /// every row redrawing. A repeated step gets its count.
+    private var rows: [(id: String, index: Int, step: ConfigEdit.Step)] {
+        var seen: [String: Int] = [:]
+        return steps.enumerated().map { index, step in
+            let count = seen[step.text, default: 0]
+            seen[step.text] = count + 1
+            return ("\(step.text)#\(count)", index, step)
+        }
     }
 
     private func target(_ index: Int, _ entered: Bool) {
