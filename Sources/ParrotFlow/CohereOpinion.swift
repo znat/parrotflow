@@ -92,13 +92,20 @@ actor CohereOpinion {
     }
 
     /// `language` nil lets the model detect it. Verbatim, as measured.
+    ///
+    /// Clips over 35s are cut at pauses. The default sliding windows overlap
+    /// 5s and wrote the words there twice in 10 of 31 long dictations.
+    /// A named Japanese or Chinese keeps FluidAudio's 20s pause chunks,
+    /// measured for those languages upstream.
     static func transcribe(
         _ samples: [Float], models: CoherePipeline.LoadedModels, language: String?
     ) async throws -> Reading {
+        let named = language.flatMap(CohereAsrConfig.Language.init(rawValue:))
         let result = try await CoherePipeline().transcribeLong(
             audio: samples, models: models,
-            language: language.flatMap(CohereAsrConfig.Language.init(rawValue:)),
-            transcriptMode: .verbatim
+            language: named,
+            transcriptMode: .verbatim,
+            chunking: named?.writesWithoutSpaces == true ? .automatic : .pauseAligned(maxSeconds: 35)
         )
         let words = (result.wordTimings ?? []).map {
             TranscriptFusion.Word(text: $0.word, start: $0.startTime, end: $0.endTime, confidence: nil)
