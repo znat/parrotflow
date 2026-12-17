@@ -1247,7 +1247,7 @@ final class ClaudeVoice {
     static func prepared(
         turn: ClaudeSpeakable.TurnEnd?, written: String?, request: String? = nil, language: String? = nil
     ) -> VoiceQueue.Reply? {
-        let asked = request ?? turn?.prompt
+        let asked = request ?? turn?.request
         let written = turn.flatMap { $0.answer.isEmpty ? nil : $0.answer } ?? written ?? ""
         let language = language ?? asked.flatMap(ClaudeSpeakable.language(of:))
             ?? ClaudeSpeakable.language(of: written) ?? "en"
@@ -1924,7 +1924,7 @@ final class ClaudeVoice {
         let agent = session.agent
         Task.detached {
             guard let turn = agent.lastTurn(transcript: transcript),
-                  let asked = turn.prompt, !asked.isEmpty else { return }
+                  let asked = turn.request, !asked.isEmpty else { return }
             let title = agent.title(transcript: transcript)
             await MainActor.run { [weak self] in
                 self?.remind(id, request: asked, latest: turn.recap ?? turn.latestText, title: title)

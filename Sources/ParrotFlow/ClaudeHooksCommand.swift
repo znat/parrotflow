@@ -1292,6 +1292,27 @@ enum ClaudeHooksCommand {
                 .map { $0 ?? "-" }.joined(separator: " | "),
               want: "rename foo | Renamed it. | no earlier")
         try? FileManager.default.removeItem(at: rollout)
+        let noticed = ClaudeSpeakable.lastTurn(lines: [
+            #"{"type":"user","message":{"role":"user","content":"watch CI"}}"#,
+            #"{"type":"assistant","message":{"content":[{"type":"text","text":"Watching."}]}}"#,
+            #"{"type":"user","message":{"role":"user","content":"<task-notification>done</task-notification>"}}"#,
+            #"{"type":"assistant","message":{"content":[{"type":"text","text":"CI passed."}]}}"#,
+        ])
+        check("a notice's turn has no prompt from the person, but still knows what was asked last",
+              got: [noticed?.prompt, noticed?.earlier?.prompt, noticed?.request].map { $0 ?? "-" }
+                .joined(separator: " | "),
+              want: "- | watch CI | watch CI")
+        let twoNotices = ClaudeSpeakable.lastTurn(lines: [
+            #"{"type":"user","message":{"role":"user","content":"watch CI"}}"#,
+            #"{"type":"assistant","message":{"content":[{"type":"text","text":"Watching."}]}}"#,
+            #"{"type":"user","message":{"role":"user","content":"<task-notification>one</task-notification>"}}"#,
+            #"{"type":"assistant","message":{"content":[{"type":"text","text":"Lint passed."}]}}"#,
+            #"{"type":"user","message":{"role":"user","content":"<task-notification>two</task-notification>"}}"#,
+            #"{"type":"assistant","message":{"content":[{"type":"text","text":"Tests passed."}]}}"#,
+        ])
+        check("the typed prompt is found past two notices",
+              got: [twoNotices?.answer, twoNotices?.request].map { $0 ?? "-" }.joined(separator: " | "),
+              want: "Tests passed. | watch CI")
         check("a compressed Codex rollout is not read",
               got: ClaudeVoice.transcript(["transcript_path": "/s/rollout-1.jsonl.zst"])?.path ?? "not read", want: "not read")
         check("a plain Codex rollout is read",
