@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import Combine
 import SwiftUI
 
 /// Teach me the words I got wrong.
@@ -15,6 +16,11 @@ final class CorrectionPanel {
     private var panel: KeyPanel?
     private let model = CorrectionModel()
     private var tabMonitor: Any?
+    private var changes: AnyCancellable?
+
+    var knownTerms: [String] = [] {
+        didSet { model.knownTerms = knownTerms }
+    }
 
     /// (rules to save, the full corrected text to put back).
     var onSave: (([TaughtRule], String) -> Void)?
@@ -152,16 +158,24 @@ final class CorrectionPanel {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.onCancel = { [weak self] in self?.dismiss(cancelled: true) }
         self.panel = panel
+        changes = model.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async { self?.resize() }
+        }
     }
 
-    /// Grows with the number of rows, up to a scrolling cap.
+    /// Grows with the number of rows, up to a scrolling cap, and with each new
+    /// term's field. The top edge stays where it is.
     private func resize() {
         guard let panel else { return }
         let height = CorrectionMetrics.height(
             forRows: model.rows.count,
-            showsContext: model.proposed && !model.sentence.isEmpty
+            showsContext: model.proposed && !model.sentence.isEmpty,
+            newTerms: model.newTerms().count
         )
-        panel.setContentSize(NSSize(width: CorrectionMetrics.width, height: height))
+        guard panel.frame.height != height else { return }
+        let top = panel.frame.maxY
+        panel.setFrame(NSRect(x: panel.frame.minX, y: top - height,
+                              width: CorrectionMetrics.width, height: height), display: true)
         panel.contentView?.frame = NSRect(
             x: 0, y: 0, width: CorrectionMetrics.width, height: height
         )
@@ -204,14 +218,20 @@ enum CorrectionMetrics {
         rowHeight * CGFloat(max(1, min(rows, maxRows)))
     }
 
-    static func height(forRows rows: Int, showsContext: Bool = false) -> CGFloat {
+    /// One new term: its question and its field.
+    static let definitionHeight: CGFloat = 66
+    /// The line under the new terms' fields.
+    static let definitionHint: CGFloat = 36
+
+    static func height(forRows rows: Int, showsContext: Bool = false, newTerms: Int = 0) -> CGFloat {
         bleed * 2 + chrome + rowsHeight(rows) + (showsContext ? context : 0)
+            + (newTerms > 0 ? definitionHeight * CGFloat(newTerms) + definitionHint : 0)
     }
 }
 
 /// Borderless panels refuse key status, which would leave every field unable
 /// to take a keystroke.
-private final class KeyPanel: NSPanel {
+final class KeyPanel: NSPanel {
     var onCancel: (() -> Void)?
 
     override var canBecomeKey: Bool { true }

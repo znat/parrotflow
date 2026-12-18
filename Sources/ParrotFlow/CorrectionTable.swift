@@ -5,6 +5,8 @@ import SwiftUI
 struct TaughtRule: Equatable {
     var heard: String
     var corrected: String
+    /// What the term is, typed in the panel when this rule creates it.
+    var definition: String?
 }
 
 /// One row of the panel.
@@ -41,15 +43,43 @@ final class CorrectionModel: ObservableObject {
     var onSubmit: (() -> Void)?
     var onCancel: (() -> Void)?
 
+    /// The vocabulary's term names, so a row that creates a term can ask what it is.
+    var knownTerms: [String] = []
+    /// What each new term is, keyed by its lowercased spelling.
+    @Published var definitions: [String: String] = [:]
+
     /// The rows that would be written. A row is a rule when both halves are
     /// filled in and they differ.
     func rules() -> [TaughtRule] {
-        rows.compactMap { row in
+        let fresh = Set(newTerms().map { $0.term.lowercased() })
+        return rows.compactMap { row in
             let heard = row.heard.trimmingCharacters(in: .whitespacesAndNewlines)
             let corrected = row.corrected.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !heard.isEmpty, !corrected.isEmpty, heard != corrected else { return nil }
-            return TaughtRule(heard: heard, corrected: corrected)
+            let key = corrected.lowercased()
+            return TaughtRule(heard: heard, corrected: corrected,
+                              definition: fresh.contains(key) ? definitions[key] : nil)
         }
+    }
+
+    /// Terms the rows would create, once each, with the first row that names it.
+    /// A row whose heard side is a term is a counter-example and creates nothing.
+    func newTerms() -> [(row: UUID, term: String)] {
+        var seen = Set<String>()
+        return rows.compactMap { row in
+            let heard = row.heard.trimmingCharacters(in: .whitespacesAndNewlines)
+            let corrected = row.corrected.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !heard.isEmpty, !corrected.isEmpty, heard != corrected,
+                  CorrectionRecording.term(named: corrected, in: knownTerms) == nil,
+                  CorrectionRecording.term(named: heard, in: knownTerms) == nil,
+                  seen.insert(corrected.lowercased()).inserted else { return nil }
+            return (row.id, corrected)
+        }
+    }
+
+    func definition(of term: String) -> Binding<String> {
+        Binding(get: { self.definitions[term.lowercased()] ?? "" },
+                set: { self.definitions[term.lowercased()] = $0 })
     }
 
     /// The sentence with what the panel taught applied to it.
@@ -77,6 +107,7 @@ final class CorrectionModel: ObservableObject {
     /// type it. That is 33 of the 56 sentences measured — see
     /// `VocabularySuggest`.
     func load(sentence: String, language: String? = nil) {
+        definitions = [:]
         self.sentence = sentence
         self.proposed = false
         rows = VocabularySuggest.rows(in: sentence, language: language).map {
@@ -93,6 +124,7 @@ final class CorrectionModel: ObservableObject {
     /// "Tasmeen spells T A S M E E N and Mick spells M I K" is two rules, and
     /// splitting them across two panels would mean saying it twice.
     func load(rules proposed: [(heard: String, corrected: String)], over sentence: String = "") {
+        definitions = [:]
         self.sentence = sentence
         self.proposed = true
         rows = proposed.map { proposal in
@@ -136,7 +168,7 @@ final class CorrectionModel: ObservableObject {
 
     // MARK: - Focus
 
-    enum Column: Hashable { case heard, corrected }
+    enum Column: Hashable { case heard, corrected, definition }
 
     /// One editable thing on the panel.
     struct Cell: Hashable {
@@ -155,7 +187,7 @@ final class CorrectionModel: ObservableObject {
         rows.flatMap { row in
             [Cell(row: row.id, column: .heard),
              Cell(row: row.id, column: .corrected)]
-        }
+        } + newTerms().map { Cell(row: $0.row, column: .definition) }
     }
 
     /// One cell on, or back with Shift. Wraps, so Tab off the end of the last

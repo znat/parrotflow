@@ -187,7 +187,7 @@ struct VocabularyPage: View {
     @State private var addProblem: String?
     @FocusState private var nameFocused: Bool
 
-    enum Filter: Hashable { case all, heard, bare }
+    enum Filter: Hashable { case all, heard, bare, undefined }
 
     private var settings: Config.Transcription.Vocabulary { model.config.transcription.vocabulary }
 
@@ -269,6 +269,12 @@ struct VocabularyPage: View {
 
     private func heardCount(_ name: String) -> Int { model.ownTerm(name)?.pronunciations.count ?? 0 }
 
+    /// No definition of its own, and none from a pack.
+    private func undefined(_ name: String) -> Bool {
+        model.ownTerm(name)?.definition == nil
+            && model.config.vocabulary.terms.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value.definition == nil
+    }
+
     private var shown: [String] {
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
         return names.filter { name in
@@ -276,6 +282,7 @@ struct VocabularyPage: View {
             case .all: break
             case .heard: if heardCount(name) == 0 { return false }
             case .bare: if heardCount(name) > 0 { return false }
+            case .undefined: if !undefined(name) { return false }
             }
             guard !needle.isEmpty else { return true }
             return name.lowercased().contains(needle)
@@ -292,7 +299,8 @@ struct VocabularyPage: View {
                 SearchField(text: $query, prompt: "Find a term or a rendering")
                 let heard = names.filter { heardCount($0) > 0 }.count
                 Segmented(options: [("All \(names.count)", Filter.all), ("Heard wrong \(heard)", .heard),
-                                    ("Spelling only \(names.count - heard)", .bare)],
+                                    ("Spelling only \(names.count - heard)", .bare),
+                                    ("No definition \(names.filter(undefined).count)", .undefined)],
                           selection: filter, wrap: true) { filter = $0 }
                     .fixedSize()
             }

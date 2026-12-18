@@ -692,7 +692,7 @@ if let index = arguments.firstIndex(of: "--dates") {
 
 if let index = arguments.firstIndex(of: "--learn") {
     guard arguments.indices.contains(index + 2) else {
-        print("usage: ParrotFlow --learn <heard> <corrected> [kind] [--in \"<sentence>\"]")
+        print("usage: ParrotFlow --learn <heard> <corrected> [kind] [--in \"<sentence>\"] [--definition \"<text>\"]")
         exit(2)
     }
     let kind = arguments.indices.contains(index + 3)
@@ -700,8 +700,11 @@ if let index = arguments.firstIndex(of: "--learn") {
     let sentence = arguments.firstIndex(of: "--in").flatMap {
         arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
     }
+    let definition = arguments.firstIndex(of: "--definition").flatMap {
+        arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
+    }
     exit(LearnCommand.run(heard: arguments[index + 1], corrected: arguments[index + 2],
-                          kind: kind, sentence: sentence))
+                          kind: kind, sentence: sentence, definition: definition))
 }
 
 if arguments.contains("--tidy-uses") {
