@@ -46,21 +46,20 @@ final class CorrectionModel: ObservableObject {
     /// Would saving (heard, corrected) create a term. The app sets the same test
     /// the pill uses.
     var createsTerm: (String, String) -> Bool = { _, _ in true }
-    /// What each new term is, keyed by the first row that names it, so fixing
-    /// the spelling keeps what was typed.
+    /// What each new term is, keyed by the row it was typed on, so fixing the
+    /// spelling keeps it. Read across every row that names the term.
     @Published var definitions: [UUID: String] = [:]
 
     /// The rows that would be written. A row is a rule when both halves are
     /// filled in and they differ.
     func rules() -> [TaughtRule] {
-        let fresh = Dictionary(newTerms().map { ($0.term.lowercased(), definitions[$0.row]) },
-                               uniquingKeysWith: { first, _ in first })
+        let fresh = Set(newTerms().map { $0.term.lowercased() })
         return rows.compactMap { row in
             let heard = row.heard.trimmingCharacters(in: .whitespacesAndNewlines)
             let corrected = row.corrected.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !heard.isEmpty, !corrected.isEmpty, heard != corrected else { return nil }
             return TaughtRule(heard: heard, corrected: corrected,
-                              definition: fresh[corrected.lowercased()] ?? nil)
+                              definition: fresh.contains(corrected.lowercased()) ? typed(for: corrected) : nil)
         }
     }
 
@@ -77,9 +76,15 @@ final class CorrectionModel: ObservableObject {
         }
     }
 
-    func definition(of row: UUID) -> Binding<String> {
-        Binding(get: { self.definitions[row] ?? "" },
+    func definition(of row: UUID, term: String) -> Binding<String> {
+        Binding(get: { self.typed(for: term) ?? "" },
                 set: { self.definitions[row] = $0 })
+    }
+
+    private func typed(for term: String) -> String? {
+        rows.filter { $0.corrected.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == term.lowercased() }
+            .compactMap { definitions[$0.id] }
+            .first { !$0.isEmpty }
     }
 
     /// The sentence with what the panel taught applied to it.
@@ -153,6 +158,15 @@ final class CorrectionModel: ObservableObject {
             rows = [CorrectionRow(heard: "")]
             focusFirstRow()
             return
+        }
+        if let text = definitions.removeValue(forKey: id),
+           let gone = rows.first(where: { $0.id == id }) {
+            let term = gone.corrected.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if let heir = rows.first(where: {
+                $0.id != id && $0.corrected.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == term
+            }), definitions[heir.id] == nil {
+                definitions[heir.id] = text
+            }
         }
         rows.removeAll { $0.id == id }
         if focus?.row == id { focusFirstRow() }
