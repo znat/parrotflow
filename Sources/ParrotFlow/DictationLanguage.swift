@@ -50,6 +50,13 @@ enum DictationLanguage {
 
         let words = text.split(whereSeparator: { $0.isWhitespace })
         guard words.count >= minimumWords else { return fallback }
+        return guess(text, allowed: allowed, fallback: fallback)
+    }
+
+    /// `detect` with no length floor, for when any guess beats none.
+    static func guess(_ text: String, allowed: [String], fallback: String) -> String {
+        let candidates = allowed.filter { byCode[$0] != nil }
+        guard candidates.count > 1 else { return candidates.first ?? fallback }
 
         let recogniser = NLLanguageRecognizer()
         recogniser.languageConstraints = candidates.compactMap { byCode[$0] }
@@ -60,6 +67,16 @@ enum DictationLanguage {
             (hypotheses[byCode[a]!] ?? 0) < (hypotheses[byCode[b]!] ?? 0)
         }
         return best ?? fallback
+    }
+
+    /// Whether every letter of `text` is in a script `languages` write in.
+    /// Every supported language writes Latin.
+    static func fits(_ text: String, languages: [String]) -> Bool {
+        text.unicodeScalars.allSatisfy { scalar in
+            !CharacterSet.letters.contains(scalar)
+                || scalar.value < 0x0250
+                || (0x1E00...0x1EFF).contains(scalar.value)
+        }
     }
 
     /// The language to prompt in, given what the config allows.

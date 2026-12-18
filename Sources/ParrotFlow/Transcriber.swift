@@ -558,7 +558,10 @@ actor Transcriber {
 
         // Nothing else rewrites the transcript here. The pipeline does.
         var text = result.text
-        if let cohere, let reading = await cohere.value,
+        if let cohere,
+           let reading = await Self.inScript(
+               await cohere.value, parakeet: result.text, gate: gated, url: url, config: config
+           ),
            let fused = Self.fuse(result, with: reading, gate: gated) {
             Trace.current?.recordCohere(reading, fused: fused.text, taken: fused.taken)
             Log.write(String(
@@ -811,6 +814,36 @@ actor Transcriber {
                 Log.write("cohere: \(error.localizedDescription); Parakeet alone")
                 return nil
             }
+        }
+    }
+
+    /// With two languages configured, Cohere guesses which one it heard, and
+    /// on a short clip it can guess neither: "C'est bon." came back "でも。".
+    /// That reading is decoded again in the language Parakeet's text reads
+    /// as, and dropped if it still is not in the configured script.
+    private nonisolated static func inScript(
+        _ reading: CohereOpinion.Reading?, parakeet: String, gate: SpeechGate?, url: URL, config: Config
+    ) async -> CohereOpinion.Reading? {
+        let languages = config.transcription.languages
+        guard let reading, !DictationLanguage.fits(reading.text, languages: languages) else { return reading }
+        let language = DictationLanguage.guess(parakeet, allowed: languages, fallback: config.primaryLanguage)
+        Log.write("cohere: \"\(reading.text)\" is not in \(languages.joined(separator: ", ")); again in \(language)")
+        guard let models = await CohereOpinion.shared.ready(),
+              let samples = gate.flatMap({ $0.decodable ? $0.samples : nil }) ?? samples(at: url)
+        else { return nil }
+        let span = Trace.current?.open("cohere \(language)", kind: .decode)
+        do {
+            let again = try await CohereOpinion.transcribe(samples, models: models, language: language)
+            span?.close(String(format: "reached %.2fs", again.words.last?.end ?? 0))
+            guard DictationLanguage.fits(again.text, languages: languages) else {
+                Log.write("cohere: \"\(again.text)\" again; Parakeet alone")
+                return nil
+            }
+            return again
+        } catch {
+            span?.close("failed")
+            Log.write("cohere: \(error.localizedDescription); Parakeet alone")
+            return nil
         }
     }
 
