@@ -1756,13 +1756,16 @@ evidence something is wrong; a high one is not evidence anything is right.
 
 ## `meetings`
 
-Where meeting transcripts go, and whether the audio is kept. For now only the
-command line records a meeting: see [cli.md](cli.md#meeting-transcripts).
+Where meeting transcripts go, whether the audio is kept, and who can be
+named. For now only the command line records a meeting: see
+[cli.md](cli.md#meeting-transcripts).
 
 ```yaml
 meetings:
   notes_dir: ~/Documents/Meetings   # one folder per meeting
   keep_audio: false                 # true keeps audio.m4a beside the transcript
+  people:                           # read after the personal people.yaml
+    - ~/code/acme-api/.parrotflow/people.yaml
 ```
 
 Each meeting gets a folder named `<date> <time> <title>`, for example
@@ -1774,8 +1777,10 @@ Each meeting gets a folder named `<date> <time> <title>`, for example
 | `segments.json` | Word timings, speaker regions and one voiceprint per speaker. The app reads this one, to rename speakers later. |
 | `audio.m4a` | Only with `keep_audio: true`. Stereo: your microphone on the left, the call on the right. |
 
-`speakers` maps each label to a person. `S1: me` is your microphone. Everyone
-else is `null` until named:
+`speakers` maps each label to a person's key: their email, else
+`<file>/<id>`, like `personal/nathan`. `S1: me` is your microphone until you
+name yourself. Everyone else is `null` until named, by hand or by voice. See
+[naming speakers](cli.md#naming-speakers).
 
 ```yaml
 ---
@@ -1804,6 +1809,28 @@ delete fails, the WAV stays behind. System audio is only in memory.
 
 With `keep_audio: true`, `audio.m4a` is written before transcription starts. If
 transcription fails, the audio is still there.
+
+### People files
+
+`people.yaml` beside `config.yaml` is your personal file. It is always read
+first. `meetings.people` adds more, such as one committed in a repo:
+
+```yaml
+# ~/code/acme-api/.parrotflow/people.yaml
+name: acme-api
+domains: [acme.com]      # new people with these emails are saved here
+
+people:
+  - id: sarah-chen
+    name: Sarah Chen
+    aliases: [Sarah]
+    email: sarah@acme.com
+```
+
+The same email in two files is one person. The first file in the list wins.
+`--meeting-name` rewrites the file it adds to in this layout, so comments in
+it are lost. A people file holds names only. Voices are kept in `voices/index.json` beside
+`config.yaml`, on this Mac.
 
 ## `voice`
 

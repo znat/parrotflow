@@ -32,6 +32,11 @@ enum MeetingTranscript {
         let label: String
         let seconds: Double
         let voiceprint: [Float]?
+        /// A people key, once a voice is matched or named.
+        var person: String?
+        /// The closest known voice when it was not close enough to name.
+        var guess: String?
+        var score: Float?
     }
 
     struct Region: Codable {
@@ -47,9 +52,17 @@ enum MeetingTranscript {
         let hasMine: Bool
         let words: [Word]
         let turns: [Turn]
-        let speakers: [Speaker]
+        var speakers: [Speaker]
         let regions: [Region]
         let echoDropped: Int
+
+        func speaker(_ label: String) -> Speaker? { speakers.first { $0.label == label } }
+
+        /// The name a speaker is shown under.
+        func name(_ label: String, people: People?) -> String {
+            if let key = speaker(label)?.person, let name = people?.name(key) { return name }
+            return hasMine && label == MeetingTranscript.mine ? "Me" : "Speaker \(MeetingTranscript.number(label))"
+        }
     }
 
     // MARK: - Reading
@@ -161,7 +174,7 @@ enum MeetingTranscript {
         let duration = Double(max(others.count, mine?.count ?? 0)) / sampleRate
 
         var seconds: [String: Double] = [:]
-        for word in all { seconds[word.speaker, default: 0] += word.end - word.start }
+        for word in all { seconds[word.speaker, default: 0] += spokenEnd(of: word) - word.start }
         let labels = Array(Set(all.map(\.speaker))).sorted { number($0) < number($1) }
         let speakers = labels.map { Speaker(label: $0, seconds: seconds[$0] ?? 0, voiceprint: voiceprints[$0]) }
 
@@ -318,7 +331,7 @@ enum MeetingTranscript {
         return turns
     }
 
-    private static func number(_ label: String) -> Int { Int(label.dropFirst()) ?? 0 }
+    static func number(_ label: String) -> Int { Int(label.dropFirst()) ?? 0 }
 
     /// Any second louder than a dead microphone. Not the whole take: one line
     /// in an hour of silence averages out below the floor. Half of
@@ -380,18 +393,18 @@ enum MeetingTranscript {
 
     /// Writes `segments.json`, then `transcript.md`, each atomically. A folder
     /// with a transcript always has its segments.
-    static func write(_ result: Result, into folder: URL, audio: String? = nil) throws {
+    static func write(_ result: Result, into folder: URL, audio: String? = nil, people: People? = nil) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(Segments(result)).write(
+        try encoder.encode(Segments(result, audio: audio)).write(
             to: folder.appendingPathComponent("segments.json"), options: .atomic
         )
-        try markdown(result, audio: audio).write(
+        try markdown(result, audio: audio, people: people).write(
             to: folder.appendingPathComponent("transcript.md"), atomically: true, encoding: .utf8
         )
     }
 
-    static func markdown(_ result: Result, audio: String?) -> String {
+    static func markdown(_ result: Result, audio: String?, people: People? = nil) -> String {
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
         day.dateFormat = "yyyy-MM-dd"
@@ -406,7 +419,7 @@ enum MeetingTranscript {
                      "end: \"\(clock.string(from: end))\"",
                      "speakers:"]
         for speaker in result.speakers {
-            let key = result.hasMine && speaker.label == mine ? "me" : "null"
+            let key = speaker.person.map(yamlString) ?? (result.hasMine && speaker.label == mine ? "me" : "null")
             lines.append("  \(speaker.label): \(key)")
         }
         if result.speakers.isEmpty { lines.append("  {}") }
@@ -415,15 +428,11 @@ enum MeetingTranscript {
 
         if result.turns.isEmpty { lines.append("_Nothing was said._") }
         for turn in result.turns {
-            lines.append("**\(displayName(turn.speaker, hasMine: result.hasMine))** · \(timestamp(turn.start))")
+            lines.append("**\(result.name(turn.speaker, people: people))** · \(timestamp(turn.start))")
             lines.append(turn.text)
             lines.append("")
         }
         return lines.joined(separator: "\n")
-    }
-
-    static func displayName(_ label: String, hasMine: Bool) -> String {
-        hasMine && label == mine ? "Me" : "Speaker \(number(label))"
     }
 
     static func timestamp(_ seconds: Double) -> String {
@@ -431,7 +440,7 @@ enum MeetingTranscript {
         return String(format: "%02d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
     }
 
-    private static func yamlString(_ text: String) -> String {
+    static func yamlString(_ text: String) -> String {
         var escaped = ""
         for scalar in text.unicodeScalars {
             switch scalar {
@@ -459,9 +468,14 @@ enum MeetingTranscript {
         let regions: [Region]
         let turns: [Turn]
         let words: [Word]
+        /// Missing in files written before they were added.
+        var hasMine: Bool?
+        let audio: String?
 
-        init(_ result: Result) {
+        init(_ result: Result, audio: String?) {
             version = 1
+            hasMine = result.hasMine
+            self.audio = audio
             title = result.title
             startedAt = result.startedAt
             duration = result.duration
@@ -470,6 +484,19 @@ enum MeetingTranscript {
             regions = result.regions
             turns = result.turns
             words = result.words
+        }
+
+        static func read(from folder: URL) throws -> Segments {
+            let data = try Data(contentsOf: folder.appendingPathComponent("segments.json"))
+            return try JSONDecoder().decode(Segments.self, from: data)
+        }
+
+        var result: Result {
+            Result(
+                title: title, startedAt: startedAt, duration: duration,
+                hasMine: hasMine ?? false,
+                words: words, turns: turns, speakers: speakers, regions: regions, echoDropped: 0
+            )
         }
     }
 }

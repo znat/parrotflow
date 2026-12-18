@@ -563,6 +563,7 @@ enum ConfigSchema {
                 default: Config.Meetings.defaultNotesDir),
             key("keep_audio", .bool, "Keep audio.m4a beside the transcript: you on the left, the call on the right.",
                 default: false),
+            key("people", .list(.text), "People files read after the personal people.yaml, such as a repo's."),
         ])
     }
 

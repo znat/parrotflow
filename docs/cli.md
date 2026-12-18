@@ -735,6 +735,41 @@ The pipeline made 77 rewrites: 51 by `fillers`, 19 by `sentence_repair` and
 The speech and diarizer models download on first use. A warm run takes about
 3s for 40s of audio.
 
+### Naming speakers
+
+```sh
+$PF --meeting-speakers "<meeting folder>"                     # who spoke, and any guesses
+$PF --meeting-name "<meeting folder>" S2 "Sarah Chen" --email sarah@acme.com
+$PF --meeting-match "<meeting folder>"                        # name voices learned since
+```
+
+`--meeting-name` gives a speaker a name and rewrites `transcript.md` with it.
+A new name is added to a people file: the one whose `domains` hold the email,
+else your personal `people.yaml`. A name, other name or email already in a
+file is reused, and `--email` picks the person before the name does. When S1
+is your microphone, naming it names you: that person gets `me: true`, and
+nobody else keeps it.
+
+Naming also keeps that speaker's voiceprint in `voices/index.json`, beside
+`config.yaml`. After every meeting, each speaker on the call is compared with
+the voices kept there:
+
+| Score | What happens |
+|---|---|
+| 0.75 or more | Named. Its voiceprint is kept too, if it spoke for 15s or more. |
+| 0.55 to under 0.75 | Left unnamed, with the guess in `segments.json`. `--meeting-speakers` shows it. |
+| Under 0.55 | Left unnamed. |
+
+The scores are cosine similarity between voiceprints. Measured on six
+meetings, the same voice in two recordings scored 0.90 to 0.96, two different
+voices at most 0.46, and 0.09 typically. When the diarizer splits one person
+into two speakers, both can match the same name.
+
+Voiceprints never go into a people file: a voice is biometric data, and a
+people file may be committed and shared. `voices/` is readable by you alone.
+`--meeting-match` runs the same comparison on a meeting you already have,
+for voices named after it was transcribed.
+
 ## What an answer on the pill writes
 
 ```sh
