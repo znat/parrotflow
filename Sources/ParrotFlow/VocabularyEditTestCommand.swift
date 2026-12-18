@@ -15,20 +15,29 @@ enum VocabularyEditTestCommand {
             return 2
         }
         guard args.count >= 2 else { return usage() }
-        let text = (try? String(contentsOfFile: args[0], encoding: .utf8)) ?? ""
+        let usesOp = args[1] == "uses-forget" || args[1] == "uses-rename"
+        var text = ""
+        if !usesOp {
+            do { text = try String(contentsOfFile: args[0], encoding: .utf8) } catch {
+                print("✗ \(args[0]): \(error.localizedDescription)")
+                return 1
+            }
+        }
         if args[1] == "order" {
             VocabularyEdit.order(in: text).forEach { print($0) }
             return 0
         }
         guard args.count >= 3 else { return usage() }
-        if args[1] == "uses-forget" || args[1] == "uses-rename", args.count > 3 {
+        if usesOp, args.count > 3 {
             do {
                 if args[1] == "uses-rename" {
                     try TermUses.rename(args[2], to: args[3])
                 } else {
                     let all = try TermUses.read()
                     let rows = all.filter { $0.key.caseInsensitiveCompare(args[2]) == .orderedSame }.flatMap(\.value)
-                    guard let use = rows.first(where: { $0.said == args[3] }) else { print("no such sentence"); return 1 }
+                    let hits = rows.filter { $0.said == args[3] }
+                    guard let use = hits.first else { print("no such sentence"); return 1 }
+                    guard hits.count == 1 else { print("refused: \(hits.count) rows hold that sentence"); return 1 }
                     try TermUses.forget(use, of: args[2])
                 }
             } catch {

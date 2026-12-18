@@ -135,7 +135,9 @@ extension SettingsModel {
             span = String(sentence[found])
         } else {
             guard !span.isEmpty else { return "Type the word that stands where \(term) would go." }
-            guard span != term else { return "Type the ordinary word that stands there, not \(term)." }
+            guard span.caseInsensitiveCompare(term) != .orderedSame else {
+                return "Type the ordinary word that stands there, not \(term)."
+            }
         }
         guard TermUses.occurrence(of: span, in: sentence) != nil else {
             return "“\(span)” is not a whole word of that sentence."
@@ -229,11 +231,14 @@ struct VocabularyPage: View {
                       tip: "Off also stops the `heard:` renderings. Written to `transcription.vocabulary.enabled`.", on: settings.enabled) {
                 model.checkedWrite([.set(["transcription", "vocabulary", "enabled"], settings.enabled ? "false" : "true")])
             }
+            let lineSound = model.config.transcription.pipeline?.steps.first { $0.stage == .vocabulary }?.vocabulary.bySound
             SwitchRow(title: "Match by sound",
-                      help: "Also looks at words that sound like a term but are spelled differently, such as “cloth code” for Claude Code.",
+                      help: lineSound == nil
+                          ? "Also looks at words that sound like a term but are spelled differently, such as “cloth code” for Claude Code."
+                          : "Set by the vocabulary line in `transcription.pipeline`. Change it there.",
                       tip: "How close the sound must be is `sound_below`. Needs espeak-ng. "
-                          + "Written to `transcription.vocabulary.by_sound`.", on: settings.options.bySound ?? true,
-                      disabled: !settings.enabled) {
+                          + "Written to `transcription.vocabulary.by_sound`.", on: lineSound ?? settings.options.bySound ?? true,
+                      disabled: !settings.enabled || lineSound != nil) {
                 model.checkedWrite([.set(["transcription", "vocabulary", "by_sound"], (settings.options.bySound ?? true) ? "false" : "true")])
             }
             SwitchRow(title: "Ask when unsure",

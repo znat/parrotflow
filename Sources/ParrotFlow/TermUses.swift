@@ -84,6 +84,10 @@ enum TermUses {
     /// of confirmed uses.
     static let keep = 40
 
+    struct Refused: LocalizedError {
+        let errorDescription: String?
+    }
+
     /// The file is there and cannot be parsed as a whole.
     struct Unreadable: LocalizedError {
         var errorDescription: String? {
@@ -188,9 +192,18 @@ enum TermUses {
                 try write(all)
                 return
             }
+            if from == .seeded, uses[already].from != .seeded {
+                throw Refused(errorDescription: "That sentence is already there with the other answer. Forget it first, then add it again.")
+            }
             uses.remove(at: already)
         }
         uses.append(use)
+        if from == .seeded, uses.filter({ $0.counter == counter }).count > keep {
+            guard let oldest = uses.dropLast().firstIndex(where: { $0.counter == counter && $0.from == .seeded }) else {
+                throw Refused(errorDescription: "\(term) already keeps \(keep) of these, none typed. Forget one first.")
+            }
+            uses.remove(at: oldest)
+        }
         all[term] = capped(uses)
         try write(all)
     }
@@ -309,8 +322,14 @@ enum TermUses {
     /// Drops one sentence from a term, as the settings window forgets it.
     static func forget(_ use: Use, of term: String) throws {
         var all = try read()
-        for key in all.keys where key.caseInsensitiveCompare(term) == .orderedSame {
-            all[key]?.removeAll { $0 == use && $0.counter == use.counter }
+        func same(_ row: Use) -> Bool {
+            row == use && row.counter == use.counter && row.from == use.from && row.heard == use.heard
+        }
+        for key in all.keys.sorted() where key.caseInsensitiveCompare(term) == .orderedSame {
+            if let at = all[key]?.firstIndex(where: same) {
+                all[key]?.remove(at: at)
+                break
+            }
         }
         try write(all)
     }

@@ -51,8 +51,8 @@ if arguments.contains("--envelope-schema") {
 }
 
 // Above the config: it edits the file it is given and prints the result.
-if let index = arguments.firstIndex(of: "--vocabulary-edit-test") {
-    exit(VocabularyEditTestCommand.run(Array(arguments[(index + 1)...])))
+if arguments.dropFirst().first == "--vocabulary-edit-test" {
+    exit(VocabularyEditTestCommand.run(Array(arguments.dropFirst(2))))
 }
 if let index = arguments.firstIndex(of: "--config-edit-test") {
     exit(ConfigEditTestCommand.run(Array(arguments[(index + 1)...])))

@@ -67,13 +67,28 @@ enum VocabularyEdit {
         guard Set(new.terms.keys.map { $0.lowercased() }) == names else {
             return "Nothing was written: the edit would change other terms. Edit vocabulary.yaml by hand."
         }
+        var touched = Set<String>()
         for change in changes {
-            if let wrong = check(change, in: new) { return wrong }
+            switch change {
+            case .addTerm(let name), .removeTerm(let name), .termKey(let name, _, _),
+                 .addHeard(let name, _), .removeHeard(let name, _):
+                touched.insert(name.lowercased())
+            case .renameTerm(let name, let to):
+                touched.formUnion([name.lowercased(), to.lowercased()])
+            }
+        }
+        for (name, before) in old.terms where !touched.contains(name.lowercased()) {
+            guard term(name, in: new) == before else {
+                return "Nothing was written: the edit would change other terms. Edit vocabulary.yaml by hand."
+            }
+        }
+        for change in changes {
+            if let wrong = check(change, in: new, was: old) { return wrong }
         }
         return nil
     }
 
-    private static func check(_ change: Change, in vocabulary: Config.Vocabulary) -> String? {
+    private static func check(_ change: Change, in vocabulary: Config.Vocabulary, was old: Config.Vocabulary) -> String? {
         let cannot = "Nothing was written: this term is in a form the window cannot edit. Edit vocabulary.yaml by hand."
         switch change {
         case .addTerm, .removeTerm, .renameTerm:
@@ -91,9 +106,11 @@ enum VocabularyEdit {
             default: return nil
             }
         case .addHeard(let name, let heard):
-            return term(name, in: vocabulary)?.heard.contains(heard) == true ? nil : cannot
+            let before = Set(term(name, in: old)?.heard ?? [])
+            return term(name, in: vocabulary).map { Set($0.heard) == before.union([heard]) } == true ? nil : cannot
         case .removeHeard(let name, let heard):
-            return term(name, in: vocabulary)?.heard.contains(heard) == false ? nil : cannot
+            let before = Set(term(name, in: old)?.heard ?? [])
+            return term(name, in: vocabulary).map { Set($0.heard) == before.subtracting([heard]) } == true ? nil : cannot
         }
     }
 
@@ -166,7 +183,6 @@ enum VocabularyEdit {
                 if d < listDepth || (d == listDepth && !dash) { break }
                 if dash, itemDepth == nil || d == itemDepth {
                     itemDepth = d
-                    if let last = items.popLast() { items.append(last.lowerBound..<i) }
                     items.append(i..<(i + 1))
                 } else if let last = items.popLast() {
                     items.append(last.lowerBound..<(i + 1))
@@ -176,11 +192,8 @@ enum VocabularyEdit {
         }
         guard let hit = items.firstIndex(where: { item in heardValue(Array(lines[item])) == heard }) else { return yaml }
         let item = items[hit]
-        if items.count == 1 {
-            lines.removeSubrange(list..<item.upperBound)
-        } else {
-            lines.removeSubrange(item)
-        }
+        lines.removeSubrange(item)
+        if items.count == 1 { lines.remove(at: list) }
         return lines.joined(separator: "\n")
     }
 

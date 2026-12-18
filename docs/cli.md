@@ -265,14 +265,16 @@ $PF --vocabulary-edit-test vocabulary.yaml set Mira floor off   # - removes the 
 $PF --vocabulary-edit-test vocabulary.yaml set Claude floor off
 $PF --vocabulary-edit-test vocabulary.yaml add-heard Kathuria Katoria
 $PF --vocabulary-edit-test vocabulary.yaml remove-heard Claude cloud
+export PARROTFLOW_CONFIG_DIR=/tmp/pf-scratch   # a copy, never your own config
 $PF --vocabulary-edit-test - uses-forget Claude "So I have a custom Claude folder."
 $PF --vocabulary-edit-test - uses-rename Vercel "Vercel Inc"
 ```
 
 `set` writes the value as given, so quote a string that needs it. The last
 `remove-heard` of a term also removes its `pronunciations:` key. `uses-forget`
-and `uses-rename` edit `vocabulary-uses.yaml` in the config folder, so run them
-with `PARROTFLOW_CONFIG_DIR` set to a scratch folder.
+and `uses-rename` edit `vocabulary-uses.yaml` in the config folder, so the
+example sets `PARROTFLOW_CONFIG_DIR` to a scratch folder first. `uses-forget`
+refuses a sentence that more than one row holds.
 
 ### `--bug-report`
 
