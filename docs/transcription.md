@@ -1006,6 +1006,17 @@ the first pass. With one entry in `transcription.languages` that language is
 passed to Cohere. Otherwise it detects the language itself.
 
 The trace records Cohere's text, the text kept, and `taken`, the number of
-Parakeet words put back. Cohere reads long clips too, in windows. Past about
-2,000 words a side, or when Cohere's word times do not cover its text, nothing
-is put back and Cohere's text is kept as it is.
+Parakeet words put back. Past about 2,000 words a side, or when Cohere's word
+times do not cover its text, nothing is put back and Cohere's text is kept as
+it is.
+
+**Long clips.** Cohere reads at most 35s at a time. A longer clip is cut into
+pieces of up to 35s, each ending at the quietest 100ms of its last 10s, and
+the pieces do not overlap. FluidAudio's default instead reads 35s windows every
+30s and joins them where both windows wrote the same 4 tokens. When the 5s
+overlap held only a word or two, the windows spelled them differently ("et
+songent." and "Et songe"), the join found no match, and the words came out
+twice. Measured on 31 dictations over 35s: the sliding windows repeated words
+in 10 of them, the pause cuts in none. The pause cuts also lost no speech
+segment, and kept one sentence the windows had dropped. A named Japanese or
+Chinese keeps FluidAudio's own pause cuts of up to 20s.
