@@ -13,6 +13,7 @@ extension SettingsModel {
 
     func refreshVocabulary() {
         let text = Self.readVocabulary()
+        packNames = [:]
         vocabularyText = text ?? ""
         ownVocabulary = text.flatMap { try? VocabularyEdit.decode($0) }
         do {
@@ -124,9 +125,13 @@ extension SettingsModel {
         guard !usesUnreadable else { return "vocabulary-uses.yaml cannot be read. Fix it in the file first." }
         var span = word.trimmingCharacters(in: .whitespaces)
         if belongs {
-            guard let found = sentence.range(of: term, options: .caseInsensitive) else {
-                return "The sentence must hold \(term)."
+            var found: Range<String.Index>?
+            var from = sentence.startIndex
+            while found == nil, let hit = sentence.range(of: term, options: .caseInsensitive, range: from ..< sentence.endIndex) {
+                if TermUses.occurrences(of: String(sentence[hit]), in: sentence).contains(hit) { found = hit }
+                from = sentence.index(after: hit.lowerBound)
             }
+            guard let found else { return "The sentence must hold \(term) as a whole word." }
             span = String(sentence[found])
         } else {
             guard !span.isEmpty else { return "Type the word that stands where \(term) would go." }
@@ -552,7 +557,8 @@ struct TermAside: View {
         let current = name
         VStack(alignment: .leading, spacing: 6) {
             FieldLabel(title: "Spelling", tip: "The term as it is written. Renaming it moves its sentences in vocabulary-uses.yaml too.")
-            InputField(value: current) { new in
+            InputField(value: current) { typed in
+                let new = typed.trimmingCharacters(in: .whitespaces)
                 let problem = model.renameTerm(current, to: new)
                 let renamed = model.ownTerm(current) == nil || current.caseInsensitiveCompare(new) == .orderedSame
                 let next = model.termNames.first { $0.caseInsensitiveCompare(new) == .orderedSame }

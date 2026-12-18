@@ -191,9 +191,15 @@ enum TermUses {
             uses.remove(at: already)
         }
         uses.append(use)
-        // A budget per polarity, oldest dropped. Sharing one, a term corrected
-        // forty times the wrong way evicts every use its portrait is built
-        // from, and the term is then left with no portrait at all.
+        all[term] = capped(uses)
+        try write(all)
+    }
+
+    /// A budget per polarity, oldest dropped. Sharing one, a term corrected
+    /// forty times the wrong way evicts every use its portrait is built
+    /// from, and the term is then left with no portrait at all.
+    private static func capped(_ uses: [Use]) -> [Use] {
+        var uses = uses
         for polarity in [false, true] {
             let over = uses.filter { $0.counter == polarity }.count - keep
             guard over > 0 else { continue }
@@ -204,8 +210,7 @@ enum TermUses {
                 return true
             }
         }
-        all[term] = uses
-        try write(all)
+        return uses
     }
 
     /// Where a row sits, whatever spelling stands at the span.
@@ -326,7 +331,7 @@ enum TermUses {
             kept += all[key] ?? []
             all[key] = nil
         }
-        all[new] = kept + moved.filter { !kept.contains($0) }
+        all[new] = capped(moved.filter { !kept.contains($0) } + kept)
         try write(all)
     }
 
