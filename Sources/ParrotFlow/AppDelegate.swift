@@ -1046,7 +1046,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launch.theme = config.feedback.theme
         correctionPanel.primaryColor = config.feedback.primaryColor
         correctionPanel.theme = config.feedback.theme
-        correctionPanel.knownTerms = Array(config.vocabulary.terms.keys)
+        correctionPanel.createsTerm = { [weak self] heard, corrected in
+            self?.createsTerm(TaughtRule(heard: heard, corrected: corrected)) ?? false
+        }
         definitionPanel.primaryColor = config.feedback.primaryColor
         definitionPanel.theme = config.feedback.theme
 

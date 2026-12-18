@@ -18,8 +18,8 @@ final class CorrectionPanel {
     private var tabMonitor: Any?
     private var changes: AnyCancellable?
 
-    var knownTerms: [String] = [] {
-        didSet { model.knownTerms = knownTerms }
+    var createsTerm: (String, String) -> Bool = { _, _ in true } {
+        didSet { model.createsTerm = createsTerm }
     }
 
     /// (rules to save, the full corrected text to put back).

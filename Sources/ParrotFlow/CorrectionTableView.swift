@@ -169,7 +169,7 @@ struct CorrectionView: View {
                                 .kerning(0.8)
                                 .foregroundStyle(theme.muted)
                         }
-                        TextField("", text: model.definition(of: item.term),
+                        TextField("", text: model.definition(of: item.row),
                                   prompt: Text("e.g. tracing tool for LLM apps"))
                             .textFieldStyle(.plain)
                             .font(.system(size: 13))

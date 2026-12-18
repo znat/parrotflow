@@ -1032,7 +1032,7 @@ enum PanelsCommand {
 
         // Two proposed rows, one of which creates a term: that one asks what it is.
         let askedNew = CorrectionModel()
-        askedNew.knownTerms = ["Claude"]
+        askedNew.createsTerm = { _, corrected in corrected != "Claude" }
         askedNew.load(
             rules: [(heard: "Lang fuse", corrected: "Langfuse"), (heard: "cloth", corrected: "Claude")],
             over: "We send every trace to Langfuse, and Claude reads the failures."
@@ -1282,14 +1282,16 @@ enum PanelsCommand {
              NSSize(width: KeyboardNoticeMetrics.width,
                     height: KeyboardNoticeMetrics.height(expanded: true)), .dark, true),
             (AnyView(CorrectionView().environmentObject(correction)),
-             NSSize(width: CorrectionMetrics.width, height: CorrectionMetrics.height(forRows: correction.rows.count)), nil, false),
+             NSSize(width: CorrectionMetrics.width, height: CorrectionMetrics.height(
+                forRows: correction.rows.count, newTerms: correction.newTerms().count)), nil, false),
             (AnyView(CorrectionView().environmentObject(rule)),
-             NSSize(width: CorrectionMetrics.width, height: CorrectionMetrics.height(forRows: rule.rows.count)), nil, false),
+             NSSize(width: CorrectionMetrics.width, height: CorrectionMetrics.height(
+                forRows: rule.rows.count, newTerms: rule.newTerms().count)), nil, false),
             (AnyView(CorrectionView().environmentObject(several)),
              NSSize(width: CorrectionMetrics.width, height: CorrectionMetrics.height(forRows: several.rows.count)), nil, false),
             (AnyView(CorrectionView().environmentObject(asked)),
              NSSize(width: CorrectionMetrics.width, height: CorrectionMetrics.height(
-                forRows: asked.rows.count, showsContext: true
+                forRows: asked.rows.count, showsContext: true, newTerms: asked.newTerms().count
              )), nil, false),
             (AnyView(CorrectionView().environmentObject(askedNew)),
              NSSize(width: CorrectionMetrics.width, height: CorrectionMetrics.height(

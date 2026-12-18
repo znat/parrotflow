@@ -43,43 +43,43 @@ final class CorrectionModel: ObservableObject {
     var onSubmit: (() -> Void)?
     var onCancel: (() -> Void)?
 
-    /// The vocabulary's term names, so a row that creates a term can ask what it is.
-    var knownTerms: [String] = []
-    /// What each new term is, keyed by its lowercased spelling.
-    @Published var definitions: [String: String] = [:]
+    /// Would saving (heard, corrected) create a term. The app sets the same test
+    /// the pill uses.
+    var createsTerm: (String, String) -> Bool = { _, _ in true }
+    /// What each new term is, keyed by the first row that names it, so fixing
+    /// the spelling keeps what was typed.
+    @Published var definitions: [UUID: String] = [:]
 
     /// The rows that would be written. A row is a rule when both halves are
     /// filled in and they differ.
     func rules() -> [TaughtRule] {
-        let fresh = Set(newTerms().map { $0.term.lowercased() })
+        let fresh = Dictionary(newTerms().map { ($0.term.lowercased(), definitions[$0.row]) },
+                               uniquingKeysWith: { first, _ in first })
         return rows.compactMap { row in
             let heard = row.heard.trimmingCharacters(in: .whitespacesAndNewlines)
             let corrected = row.corrected.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !heard.isEmpty, !corrected.isEmpty, heard != corrected else { return nil }
-            let key = corrected.lowercased()
             return TaughtRule(heard: heard, corrected: corrected,
-                              definition: fresh.contains(key) ? definitions[key] : nil)
+                              definition: fresh[corrected.lowercased()] ?? nil)
         }
     }
 
     /// Terms the rows would create, once each, with the first row that names it.
-    /// A row whose heard side is a term is a counter-example and creates nothing.
     func newTerms() -> [(row: UUID, term: String)] {
         var seen = Set<String>()
         return rows.compactMap { row in
             let heard = row.heard.trimmingCharacters(in: .whitespacesAndNewlines)
             let corrected = row.corrected.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !heard.isEmpty, !corrected.isEmpty, heard != corrected,
-                  CorrectionRecording.term(named: corrected, in: knownTerms) == nil,
-                  CorrectionRecording.term(named: heard, in: knownTerms) == nil,
+                  createsTerm(heard, corrected),
                   seen.insert(corrected.lowercased()).inserted else { return nil }
             return (row.id, corrected)
         }
     }
 
-    func definition(of term: String) -> Binding<String> {
-        Binding(get: { self.definitions[term.lowercased()] ?? "" },
-                set: { self.definitions[term.lowercased()] = $0 })
+    func definition(of row: UUID) -> Binding<String> {
+        Binding(get: { self.definitions[row] ?? "" },
+                set: { self.definitions[row] = $0 })
     }
 
     /// The sentence with what the panel taught applied to it.
