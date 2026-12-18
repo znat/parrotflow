@@ -4,9 +4,17 @@ import SwiftUI
 // MARK: - Reading and writing the two vocabulary files
 
 extension SettingsModel {
+    /// "" when the file is missing, nil when it is there but is not UTF-8 text.
+    private static func readVocabulary() -> String? {
+        let url = ConfigStore.vocabularyURL
+        guard FileManager.default.fileExists(atPath: url.path) else { return "" }
+        return try? String(contentsOf: url, encoding: .utf8)
+    }
+
     func refreshVocabulary() {
-        vocabularyText = (try? String(contentsOf: ConfigStore.vocabularyURL, encoding: .utf8)) ?? ""
-        ownVocabulary = try? VocabularyEdit.decode(vocabularyText)
+        let text = Self.readVocabulary()
+        vocabularyText = text ?? ""
+        ownVocabulary = text.flatMap { try? VocabularyEdit.decode($0) }
         do {
             uses = try TermUses.read()
             usesUnreadable = false
@@ -48,7 +56,11 @@ extension SettingsModel {
         let url = ConfigStore.vocabularyURL
         try? ConfigStore.createIfMissing()
         let shown = vocabularyText
-        guard ((try? String(contentsOf: url, encoding: .utf8)) ?? "") == shown else {
+        guard let current = Self.readVocabulary() else {
+            refreshVocabulary()
+            return "vocabulary.yaml cannot be read as text. Nothing was written."
+        }
+        guard current == shown else {
             refreshVocabulary()
             return "vocabulary.yaml changed while the window was open. Nothing was written. Look again, then retry."
         }
@@ -125,6 +137,11 @@ extension SettingsModel {
         }
         let key = uses.keys.first { $0.caseInsensitiveCompare(term) == .orderedSame } ?? term
         let before = uses[key] ?? []
+        let narrowed = TermUses.narrowed(sentence, to: span)
+        if let stored = before.first(where: { $0.said == narrowed && $0.span == span }) {
+            return stored.counter == !belongs ? "That sentence is already there."
+                : "That sentence is already there with the other answer. Forget it first, then add it again."
+        }
         do {
             try TermUses.record(term: key, said: sentence, span: span, from: .seeded, counter: !belongs)
         } catch {
@@ -453,6 +470,7 @@ struct TermAside: View {
     @Binding var name: String
     @State private var tab = Tab.term
     @State private var message: String?
+    @State private var keepMessage = false
     @State private var confirmDelete = false
     @State private var heardDraft = ""
     @State private var sentence = ""
@@ -467,10 +485,15 @@ struct TermAside: View {
                     header(term)
                     Segmented(options: [("Term", Tab.term), ("Uses \(model.uses(of: name).count)", .uses)], selection: tab) { tab = $0 }
                     if let message { Note(text: message) }
-                    if tab == .term { termFields(term) } else { usesList }
+                    if tab == .term {
+                        VStack(alignment: .leading, spacing: 16) { termFields(term) }.id(name)
+                    } else {
+                        usesList
+                    }
                     Text("Saved when a field loses focus. The comments and order of vocabulary.yaml stay.")
                         .font(.system(size: 12.5)).foregroundStyle(Ink.tertiary)
                 } else {
+                    if let message { Note(text: message) }
                     Text("Pick a term to see how it is heard.").font(.system(size: 13)).foregroundStyle(Ink.tertiary)
                 }
             }
@@ -478,7 +501,7 @@ struct TermAside: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onChange(of: name) { _, _ in
-            message = nil
+            if keepMessage { keepMessage = false } else { message = nil }
             heardDraft = ""
             sentence = ""
             word = ""
@@ -487,6 +510,14 @@ struct TermAside: View {
 
     private func run(_ write: () -> String?) {
         message = write()
+    }
+
+    private func select(_ next: String, saying problem: String?) {
+        message = problem
+        if next != name {
+            keepMessage = problem != nil
+            name = next
+        }
     }
 
     private func header(_ term: Config.Vocabulary.Term) -> some View {
@@ -504,7 +535,8 @@ struct TermAside: View {
                     Button("Delete", role: .destructive) {
                         let gone = name
                         let next = model.termNames.first { $0 != gone } ?? ""
-                        if let problem = model.deleteTerm(gone) { message = problem } else { name = next }
+                        let problem = model.deleteTerm(gone)
+                        select(model.ownTerm(gone) == nil ? next : gone, saying: problem)
                     }
                 } message: {
                     let uses = model.uses(of: name).count
@@ -517,15 +549,14 @@ struct TermAside: View {
 
     @ViewBuilder
     private func termFields(_ term: Config.Vocabulary.Term) -> some View {
+        let current = name
         VStack(alignment: .leading, spacing: 6) {
             FieldLabel(title: "Spelling", tip: "The term as it is written. Renaming it moves its sentences in vocabulary-uses.yaml too.")
-            InputField(value: name) { new in
-                if let problem = model.renameTerm(name, to: new) {
-                    message = problem
-                } else {
-                    message = nil
-                    name = model.termNames.first { $0.caseInsensitiveCompare(new) == .orderedSame } ?? new
-                }
+            InputField(value: current) { new in
+                let problem = model.renameTerm(current, to: new)
+                let renamed = model.ownTerm(current) == nil || current.caseInsensitiveCompare(new) == .orderedSame
+                let next = model.termNames.first { $0.caseInsensitiveCompare(new) == .orderedSame }
+                select(renamed ? next ?? current : current, saying: problem)
             }
         }
         VStack(alignment: .leading, spacing: 6) {
@@ -534,7 +565,7 @@ struct TermAside: View {
             let packDefinition = model.config.vocabulary.terms.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value.definition
             InputField(value: term.definition ?? "",
                        prompt: term.definition == nil ? packDefinition.map { "From a pack: \($0)" } ?? "None" : "None") { text in
-                run { model.writeVocabulary([.termKey(name, key: "definition", value: text.isEmpty ? nil : ConfigEdit.scalar(text))]) }
+                run { model.writeVocabulary([.termKey(current, key: "definition", value: text.isEmpty ? nil : ConfigEdit.scalar(text))]) }
             }
         }
         SwitchRow(title: "Match by spelling",

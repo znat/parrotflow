@@ -320,7 +320,13 @@ enum TermUses {
             moved += all[key] ?? []
             all[key] = nil
         }
-        all[new] = moved
+        // A pack term can already hold sentences under the new name. Its rows win.
+        var kept: [Use] = []
+        for key in all.keys where key.caseInsensitiveCompare(new) == .orderedSame {
+            kept += all[key] ?? []
+            all[key] = nil
+        }
+        all[new] = kept + moved.filter { !kept.contains($0) }
         try write(all)
     }
 
