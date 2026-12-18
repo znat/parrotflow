@@ -34,11 +34,11 @@ enum VocabularyEditTestCommand {
                     try TermUses.rename(args[2], to: args[3])
                 } else {
                     let all = try TermUses.read()
-                    let rows = all.filter { $0.key.caseInsensitiveCompare(args[2]) == .orderedSame }.flatMap(\.value)
-                    let hits = rows.filter { $0.said == args[3] }
-                    guard let use = hits.first else { print("no such sentence"); return 1 }
+                    let hits = all.filter { $0.key.caseInsensitiveCompare(args[2]) == .orderedSame }
+                        .flatMap { key, rows in rows.filter { $0.said == args[3] }.map { (key, $0) } }
+                    guard let hit = hits.first else { print("no such sentence"); return 1 }
                     guard hits.count == 1 else { print("refused: \(hits.count) rows hold that sentence"); return 1 }
-                    try TermUses.forget(use, of: args[2])
+                    try TermUses.forget(hit.1, under: hit.0)
                 }
             } catch {
                 print("refused: \(error.localizedDescription)")

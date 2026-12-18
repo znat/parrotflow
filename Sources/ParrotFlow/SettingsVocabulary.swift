@@ -41,7 +41,13 @@ extension SettingsModel {
     }
 
     func uses(of term: String) -> [TermUses.Use] {
-        uses.filter { $0.key.caseInsensitiveCompare(term) == .orderedSame }.flatMap(\.value)
+        keyedUses(of: term).map(\.use)
+    }
+
+    /// Each row with the key it is stored under, which can differ in case from the term.
+    func keyedUses(of term: String) -> [(key: String, use: TermUses.Use)] {
+        uses.keys.sorted().filter { $0.caseInsensitiveCompare(term) == .orderedSame }
+            .flatMap { key in (uses[key] ?? []).map { (key: key, use: $0) } }
     }
 
     /// The packs in `transcription.vocabulary.packs` that also list this term.
@@ -109,9 +115,9 @@ extension SettingsModel {
         return failed.isEmpty ? nil : "\(name) is deleted, but some of it stayed. " + failed.joined(separator: "; ")
     }
 
-    func forgetUse(_ use: TermUses.Use, of term: String) -> String? {
+    func forgetUse(_ use: TermUses.Use, under key: String) -> String? {
         do {
-            try TermUses.forget(use, of: term)
+            try TermUses.forget(use, under: key)
         } catch {
             return error.localizedDescription
         }
@@ -643,7 +649,7 @@ struct TermAside: View {
     // MARK: Uses
 
     private var usesList: some View {
-        let all = model.uses(of: name)
+        let all = model.keyedUses(of: name)
         return VStack(alignment: .leading, spacing: 16) {
             Text("Sentences where you said yes or no to \(name), on the pill or by a correction. "
                 + "The judge reads your answers, and they give the term its portrait.")
@@ -651,22 +657,23 @@ struct TermAside: View {
             if model.usesUnreadable {
                 Note(text: "vocabulary-uses.yaml cannot be read. Fix it in the file first.")
             }
-            group("It was \(name)", dot: Ink.accentText, rows: all.filter { !$0.counter },
+            group("It was \(name)", dot: Ink.accentText, rows: all.filter { !$0.use.counter },
                   empty: "None yet. Each correction to \(name) adds one.")
-            group("It was the plain word", dot: Ink.danger, rows: all.filter(\.counter),
+            group("It was the plain word", dot: Ink.danger, rows: all.filter(\.use.counter),
                   empty: "None. Putting the plain word back over \(name) adds one.")
             addExample
         }
     }
 
-    private func group(_ title: String, dot: InkStyle, rows: [TermUses.Use], empty: String) -> some View {
+    private func group(_ title: String, dot: InkStyle, rows: [(key: String, use: TermUses.Use)], empty: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Circle().fill(dot).frame(width: 8, height: 8)
                 Text(title).font(.system(size: 13)).foregroundStyle(Ink.secondary)
                 Text("\(rows.count)").font(.system(size: 13)).foregroundStyle(Ink.tertiary)
             }
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, use in
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                let use = row.use
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 3) {
                         sentenceText(use, color: dot).font(.system(size: 13)).lineSpacing(2)
@@ -675,7 +682,7 @@ struct TermAside: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     RemoveButton(label: "Forget this sentence") {
-                        run { model.forgetUse(use, of: name) }
+                        run { model.forgetUse(use, under: row.key) }
                     }
                 }
                 .padding(.leading, 10).padding(.trailing, 6).padding(.vertical, 8)

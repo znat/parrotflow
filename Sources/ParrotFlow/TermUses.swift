@@ -198,22 +198,26 @@ enum TermUses {
             uses.remove(at: already)
         }
         uses.append(use)
-        if from == .seeded, uses.filter({ $0.counter == counter }).count > keep {
-            guard let oldest = uses.dropLast().firstIndex(where: { $0.counter == counter && $0.from == .seeded }) else {
-                throw Refused(errorDescription: "\(term) already keeps \(keep) of these, none typed. Forget one first.")
+        if from == .seeded {
+            while uses.filter({ $0.counter == counter }).count > keep {
+                guard let oldest = uses.dropLast().firstIndex(where: { $0.counter == counter && $0.from == .seeded }) else {
+                    throw Refused(errorDescription: "\(term) already keeps \(keep) of these, none typed. Forget one first.")
+                }
+                uses.remove(at: oldest)
             }
-            uses.remove(at: oldest)
+            all[term] = uses
+        } else {
+            all[term] = capped(uses)
         }
-        all[term] = capped(uses, only: from == .seeded ? [counter] : [false, true])
         try write(all)
     }
 
     /// A budget per polarity, oldest dropped. Sharing one, a term corrected
     /// forty times the wrong way evicts every use its portrait is built
     /// from, and the term is then left with no portrait at all.
-    private static func capped(_ uses: [Use], only polarities: [Bool] = [false, true]) -> [Use] {
+    private static func capped(_ uses: [Use]) -> [Use] {
         var uses = uses
-        for polarity in polarities {
+        for polarity in [false, true] {
             let over = uses.filter { $0.counter == polarity }.count - keep
             guard over > 0 else { continue }
             var dropped = 0
@@ -320,17 +324,12 @@ enum TermUses {
     }
 
     /// Drops one sentence from a term, as the settings window forgets it.
-    static func forget(_ use: Use, of term: String) throws {
+    static func forget(_ use: Use, under key: String) throws {
         var all = try read()
-        func same(_ row: Use) -> Bool {
-            row == use && row.counter == use.counter && row.from == use.from && row.heard == use.heard
-        }
-        for key in all.keys.sorted() where key.caseInsensitiveCompare(term) == .orderedSame {
-            if let at = all[key]?.firstIndex(where: same) {
-                all[key]?.remove(at: at)
-                break
-            }
-        }
+        guard let at = all[key]?.firstIndex(where: {
+            $0 == use && $0.counter == use.counter && $0.from == use.from && $0.heard == use.heard
+        }) else { return }
+        all[key]?.remove(at: at)
         try write(all)
     }
 
