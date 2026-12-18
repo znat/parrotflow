@@ -95,6 +95,11 @@ enum VocabularyPacks {
         return vocabulary
     }
 
+    /// The lowercased names a pack lists, or none when it cannot be read.
+    static func termNames(of name: String) -> Set<String> {
+        Set(((try? terms(of: name)) ?? [:]).keys.compactMap { $0.string?.lowercased() })
+    }
+
     private static func terms(of name: String) throws -> Node.Mapping {
         let url: URL
         if isPath(name) {

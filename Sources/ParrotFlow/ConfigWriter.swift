@@ -274,12 +274,12 @@ enum ConfigWriter {
     /// decoder's voice — see `Config.Vocabulary.Pronunciation.lang`. Nil writes
     /// no key, which reads as the config's first language.
     static func insertVocabulary(
-        term: String, heard: String, lang: String? = nil, into yaml: String
+        term: String, heard: String, lang: String? = nil, from: String? = "correction", into yaml: String
     ) throws -> String {
         var lines = yaml.components(separatedBy: "\n")
         let entry = ["      - heard: \(quoted(heard))"]
             + (lang.map { ["        lang: \($0)"] } ?? [])
-            + ["        from: correction"]
+            + (from.map { ["        from: \($0)"] } ?? [])
 
         guard let termsIndex = lines.firstIndex(where: { $0.hasPrefix("terms:") }) else {
             var out = lines

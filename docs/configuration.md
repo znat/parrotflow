@@ -239,6 +239,8 @@ the config folder (`vocabulary.yaml`, `transforms/` and `voice/` too), the
 recordings (the wavs, if `logging.audio` is on, and `trace.jsonl`) and the log.
 The file and the config folder open in VS Code if it is installed, and in
 whatever the system would otherwise use if it is not. See [`logging`](#logging).
+**Vocabulary** edits `vocabulary.yaml` and `vocabulary-uses.yaml`; see
+[transcription](transcription.md#2-a-vocabulary--for-words-the-recogniser-gets-wrong).
 
 ### A folder per transform
 

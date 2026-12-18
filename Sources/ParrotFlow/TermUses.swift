@@ -301,6 +301,29 @@ enum TermUses {
         return gone
     }
 
+    /// Drops one sentence from a term, as the settings window forgets it.
+    static func forget(_ use: Use, of term: String) throws {
+        var all = try read()
+        for key in all.keys where key.caseInsensitiveCompare(term) == .orderedSame {
+            all[key]?.removeAll { $0 == use && $0.counter == use.counter }
+        }
+        try write(all)
+    }
+
+    /// Moves a term's sentences to its new name.
+    static func rename(_ term: String, to new: String) throws {
+        var all = try read()
+        let keys = all.keys.filter { $0.caseInsensitiveCompare(term) == .orderedSame }
+        guard !keys.isEmpty else { return }
+        var moved: [Use] = []
+        for key in keys {
+            moved += all[key] ?? []
+            all[key] = nil
+        }
+        all[new] = moved
+        try write(all)
+    }
+
     /// The one sentence `span` stands in, without the shell prompt in front.
     ///
     /// What is captured is the whole field, and in a terminal that is the whole

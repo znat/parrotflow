@@ -250,6 +250,30 @@ left with no live step is written `pipeline: []`, because an empty
 `pipeline:` reads as null and runs the built-in steps. `transform` and `transform-block` edit one key of the
 `- name:` item in `transforms:`.
 
+### `--vocabulary-edit-test`
+
+Runs one edit the settings window makes to `vocabulary.yaml` on a copy of the
+file, and prints the result or why the window would refuse it. It writes
+nothing, except the two `uses-` ops.
+
+```sh
+$PF --vocabulary-edit-test vocabulary.yaml order            # the terms, in file order
+$PF --vocabulary-edit-test vocabulary.yaml add "Claude code"
+$PF --vocabulary-edit-test vocabulary.yaml remove Legacy
+$PF --vocabulary-edit-test vocabulary.yaml rename Vercel vercel
+$PF --vocabulary-edit-test vocabulary.yaml set Mira floor off   # - removes the key
+$PF --vocabulary-edit-test vocabulary.yaml set Claude floor off
+$PF --vocabulary-edit-test vocabulary.yaml add-heard Kathuria Katoria
+$PF --vocabulary-edit-test vocabulary.yaml remove-heard Claude cloud
+$PF --vocabulary-edit-test - uses-forget Claude "So I have a custom Claude folder."
+$PF --vocabulary-edit-test - uses-rename Vercel "Vercel Inc"
+```
+
+`set` writes the value as given, so quote a string that needs it. The last
+`remove-heard` of a term also removes its `pronunciations:` key. `uses-forget`
+and `uses-rename` edit `vocabulary-uses.yaml` in the config folder, so run them
+with `PARROTFLOW_CONFIG_DIR` set to a scratch folder.
+
 ### `--bug-report`
 
 Prints what the bug form asks for: the version, macOS and the chip, the

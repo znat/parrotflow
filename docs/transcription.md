@@ -96,6 +96,25 @@ terms:
         from: correction
 ```
 
+**The settings window edits both files.** Its *Vocabulary* page lists the
+terms of `vocabulary.yaml` in file order, with their renderings, their count
+of sentences in `vocabulary-uses.yaml`, and the packs that also list them.
+The panel on the right edits one term:
+
+- *Term*: its spelling, `definition:`, `floor: off`, and its
+  `pronunciations:`. A rendering added here is written with no `from:`.
+- *Uses*: its sentences, split into the term and the plain word. A sentence
+  can be forgotten, and one can be typed in. A typed one is `from: seeded`.
+
+Each edit is made line by line, so the header and the comments stay. The
+result is decoded before it is written. An edit that does not load, or that
+changes anything else, is refused and nothing is written. A term written in an
+old shape (`Praisy: [Prissy]`, `Claude: {floor: off}`, `Legacy: 0.85`) is
+refused for most edits: edit it by hand. Renaming a term moves its sentences.
+Deleting it also removes its sentences and its audio in `voice/`, after a
+confirmation. The page also has `transcription.vocabulary.enabled`, `by_sound`,
+`asks` and `packs` from `config.yaml`.
+
 #### The number
 
 **`sound_below`** is how close a run of words must *sound* to a term before the
@@ -593,7 +612,7 @@ refuse it, and the log names the two. Each answer also goes to `trace.jsonl` as 
 the hand edits: a place the app said out loud it could not decide is a harder
 label than a mistake somebody fixed.
 
-`asks: false` in `vocabulary.yaml` turns the question off. An open place then
+`asks: false` under `transcription.vocabulary` in `config.yaml` turns the question off. An open place then
 keeps what arrived in silence, the way it did before there was a surface to ask
 on.
 
