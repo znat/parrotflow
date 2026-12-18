@@ -24,6 +24,11 @@ signal(SIGPIPE, SIG_IGN)
 // here covers every path, including the ones added later.
 atexit { Log.flush(); Trace.flush(); NeuralPhonemes.flushCache() }
 
+// Before the flag scans below, which would read its values as flags.
+if arguments.dropFirst().first == "--vocabulary-edit-test" {
+    exit(VocabularyEditTestCommand.run(Array(arguments.dropFirst(2))))
+}
+
 // First, and above the config: this is the handshake that says which code you
 // are running, and it must answer even when the config is broken or missing.
 if arguments.contains("--version") {
@@ -51,9 +56,6 @@ if arguments.contains("--envelope-schema") {
 }
 
 // Above the config: it edits the file it is given and prints the result.
-if arguments.dropFirst().first == "--vocabulary-edit-test" {
-    exit(VocabularyEditTestCommand.run(Array(arguments.dropFirst(2))))
-}
 if let index = arguments.firstIndex(of: "--config-edit-test") {
     exit(ConfigEditTestCommand.run(Array(arguments[(index + 1)...])))
 }

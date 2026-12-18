@@ -204,16 +204,16 @@ enum TermUses {
             }
             uses.remove(at: oldest)
         }
-        all[term] = capped(uses)
+        all[term] = capped(uses, only: from == .seeded ? [counter] : [false, true])
         try write(all)
     }
 
     /// A budget per polarity, oldest dropped. Sharing one, a term corrected
     /// forty times the wrong way evicts every use its portrait is built
     /// from, and the term is then left with no portrait at all.
-    private static func capped(_ uses: [Use]) -> [Use] {
+    private static func capped(_ uses: [Use], only polarities: [Bool] = [false, true]) -> [Use] {
         var uses = uses
-        for polarity in [false, true] {
+        for polarity in polarities {
             let over = uses.filter { $0.counter == polarity }.count - keep
             guard over > 0 else { continue }
             var dropped = 0

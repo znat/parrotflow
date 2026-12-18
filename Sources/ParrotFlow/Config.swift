@@ -4326,9 +4326,14 @@ final class FileWatcher {
 
     deinit { stop() }
 
-    private func start() {
+    private func start(retried: Bool = false) {
         descriptor = open(url.path, O_EVTONLY)
-        guard descriptor >= 0 else { return }
+        guard descriptor >= 0 else {
+            // Not there yet: look again until something creates it.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.start(retried: true) }
+            return
+        }
+        if retried { onChange() }
 
         let source = DispatchSource.makeFileSystemObjectSource(
             fileDescriptor: descriptor,
