@@ -692,16 +692,14 @@ if let index = arguments.firstIndex(of: "--dates") {
 
 if let index = arguments.firstIndex(of: "--learn") {
     guard arguments.indices.contains(index + 2) else {
-        print("usage: ParrotFlow --learn <heard> <corrected> [kind] [--in \"<sentence>\"]")
+        print("usage: ParrotFlow --learn <heard> <corrected> [--in \"<sentence>\"]")
         exit(2)
     }
-    let kind = arguments.indices.contains(index + 3)
-        ? WordKind(rawValue: arguments[index + 3]) : nil
     let sentence = arguments.firstIndex(of: "--in").flatMap {
         arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil
     }
     exit(LearnCommand.run(heard: arguments[index + 1], corrected: arguments[index + 2],
-                          kind: kind, sentence: sentence))
+                          sentence: sentence))
 }
 
 if arguments.contains("--tidy-uses") {
@@ -875,11 +873,11 @@ if let index = arguments.firstIndex(of: "--picked") {
 }
 
 if let index = arguments.firstIndex(of: "--name-place") {
-    guard arguments.indices.contains(index + 2) else {
-        print("usage: ParrotFlow --name-place <heard> <term>")
+    guard arguments.indices.contains(index + 1) else {
+        print("usage: ParrotFlow --name-place <heard>")
         exit(2)
     }
-    exit(SoundGroupCommand.namePlace(heard: arguments[index + 1], term: arguments[index + 2]))
+    exit(SoundGroupCommand.namePlace(heard: arguments[index + 1]))
 }
 
 if let index = arguments.firstIndex(of: "--sound-group") {

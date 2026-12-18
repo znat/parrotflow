@@ -1045,12 +1045,6 @@ enum VocabularyPass {
             Change(range: range, was: was, now: member, terms: terms, owner: member,
                    standing: standing, group: group, taught: taught)
         }
-
-        /// The same place, cut to the members still standing, best first.
-        func offering(_ members: [String]) -> Change {
-            Change(range: range, was: was, now: members.first ?? now, terms: terms,
-                   owner: members.first ?? owner, standing: standing, group: members, taught: taught)
-        }
     }
 
     /// The substitutions to settle, left to right.
@@ -1166,8 +1160,7 @@ enum VocabularyPass {
     ///
     /// `text` must already hold the span as heard, and `offset` is where the
     /// span starts in it. A rule has written its term into the transcript, and
-    /// the term is a different length, so the caller rebuilds the text the way
-    /// `SentenceGate` does.
+    /// the term is a different length, so the caller rebuilds the text.
     static func lowercased(
         _ span: String, in text: String, at offset: Int, terms: [String]
     ) -> String? {

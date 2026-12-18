@@ -428,14 +428,9 @@ struct Config: Decodable, Equatable {
             /// spelling does.
             var never = false
             var pronunciations: [Pronunciation] = []
-            /// What kind of thing the term names, written by the correction
-            /// panel. Nil means nobody said, which is every term written before
-            /// the key existed. Nothing mechanical reads it yet — see
-            /// `WordKind`.
-            var kind: WordKind?
-            /// What `kind:` said, when it said something this does not know.
-            /// Kept rather than dropped so `notices()` can name it.
-            var unreadableKind: String?
+            /// `kind:` was written. Earlier versions wrote it; nothing reads
+            /// it now, and `notices()` says so.
+            var wroteKind = false
             /// True when the list arrived under the old `heard:` key, so
             /// `notices()` can name the key and say what to write instead.
             var wroteHeard = false
@@ -469,15 +464,14 @@ struct Config: Decodable, Equatable {
 
             init(
                 offerBelow: Float? = nil, never: Bool = false,
-                pronunciations: [Pronunciation] = [], kind: WordKind? = nil,
-                unreadableKind: String? = nil, wroteHeard: Bool = false,
+                pronunciations: [Pronunciation] = [], wroteKind: Bool = false,
+                wroteHeard: Bool = false,
                 definition: String? = nil, unreadableDefinition: String? = nil
             ) {
                 self.offerBelow = offerBelow
                 self.never = never
                 self.pronunciations = pronunciations
-                self.kind = kind
-                self.unreadableKind = unreadableKind
+                self.wroteKind = wroteKind
                 self.wroteHeard = wroteHeard
                 let written = definition?.trimmingCharacters(in: .whitespaces)
                 if let written, written.contains(" \u{2014} ")
@@ -519,13 +513,6 @@ struct Config: Decodable, Equatable {
                     }
                 }
                 let c = try decoder.container(keyedBy: CodingKeys.self)
-                // An unreadable `kind:` is dropped rather than refused, for the
-                // same reason `from:` is on a pronunciation: it is a label, and
-                // nothing reads it yet.
-                let labelled = (try? c.decodeIfPresent(String.self, forKey: .kind))
-                    .flatMap { $0 }
-                let kind = labelled.flatMap(WordKind.init(rawValue:))
-                let unreadableKind = kind == nil ? labelled : nil
                 let old = try c.decodeIfPresent([String].self, forKey: .heard) ?? []
                 let listed = try c.decodeIfPresent([Pronunciation].self, forKey: .pronunciations) ?? []
                 // Both keys, joined. They are the same list with different
@@ -568,8 +555,8 @@ struct Config: Decodable, Equatable {
                 } else if let word = (try? c.decodeIfPresent(String.self, forKey: .floor)) ?? nil {
                     never = word.lowercased() == "off"
                 }
-                self.init(offerBelow: offerBelow, never: never, pronunciations: said, kind: kind,
-                          unreadableKind: unreadableKind, wroteHeard: wroteHeard,
+                self.init(offerBelow: offerBelow, never: never, pronunciations: said,
+                          wroteKind: c.contains(.kind), wroteHeard: wroteHeard,
                           definition: definition, unreadableDefinition: notText)
                 (expect, unreadableExpect) = Self.expected(in: c)
                 (alsoAWord, unreadableAlsoAWord) = Self.glosses(in: c)
@@ -800,16 +787,10 @@ struct Config: Decodable, Equatable {
                     + " correction, mined, calibration, so it is read as legacy")
             }
 
-            // The same for `kind:`, which nothing reads yet — so a typo in it
-            // is silent in every other way.
-            let miskinded = terms
-                .compactMap { name, entry in
-                    entry.unreadableKind.map { "\(name): `kind: \($0)`" }
-                }
-                .sorted()
-            if !miskinded.isEmpty {
-                legacy.append("\(miskinded.joined(separator: ", ")) — not one of"
-                    + " person, place, organization, word, so it is not recorded")
+            let kinded = terms.filter { $0.value.wroteKind }.keys.sorted()
+            if !kinded.isEmpty {
+                legacy.append("`kind:` on \(kinded.joined(separator: ", ")) is ignored and can be"
+                    + " removed; the term still loads")
             }
 
             let undefined = terms.filter { $0.value.unreadableDefinition != nil }.keys.sorted()

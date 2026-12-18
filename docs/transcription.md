@@ -90,7 +90,6 @@ terms:
         from: correction
   Claude:
     floor: off
-    kind: person
     pronunciations:
       - heard: cloud
         from: correction
@@ -212,13 +211,8 @@ right whenever the spelling is a word.
 
 #### Per term
 
-**`kind`** is what the term names: `person`, `place`, `organization` or `word`.
-The correction panel writes it, proposing a value from the macOS word tagger,
-and so does a term created from an answer on the pill. Two things read it.
-`NamePlace` asks whether the heard word and the term are both names, and the
-slot test stands aside when they are. A word picked on the pill under a term
-that says `kind: person` is written as a person. A term written before the key
-existed has no `kind`, and that is not the same as `word`.
+Older versions wrote a `kind:` key on a term. Nothing reads it now. It still
+loads, and `--check-config` says it can be removed.
 
 **`pronunciations`** is the ways this term actually comes out of the
 recogniser. Each entry does two jobs. It is an exact rule, which is what
@@ -472,9 +466,8 @@ with the word that was heard, and a term is unknown to the tokenizer by
 construction, so a heard word that is itself a name wins every time whatever
 the sentence says: `Eric` against the term `Erik` scored −0.254, −0.253 and
 −0.257 in three different sentences, refusing all three. A place is read as
-name against name when the term says `kind: person`, when `NLTagger` reads the
-heard word as a personal name, or when the heard word is a `heard:` rendering
-somebody wrote down. Those go straight to the portrait, and to the pill when it
+name against name when `NLTagger` reads the heard word as a personal name, or
+when the heard word is a `heard:` rendering somebody wrote down. Those go straight to the portrait, and to the pill when it
 says nothing — which is how a second name starts from nothing. An ordinary word
 against a term — `versus` against `Vercel` — still goes to the slot.
 
@@ -574,17 +567,16 @@ all. A counter-example and the term stops being read against a floor.
 is for ordinary words — but a person the recogniser spells right is never
 corrected, so nothing ever creates their term and every sentence about them
 piles up as a counter under somebody else's name. When the word picked is not a
-term and the tagger reads it as a name, it is written to `vocabulary.yaml` with
-no pronunciation, under the kind the tagger read — `person`, `place` or
-`organization` — and the sentence is a use of it. A word the tagger cannot read
-is written as a person only when the term proposed over it says `kind: person`,
-which is the one thing left saying this is a name at all. The group then holds
-both names.
+term and the macOS word tagger reads it as a name (a person, a place or an
+organization), it is written to `vocabulary.yaml` with no pronunciation, and
+the sentence is a use of it. The group then holds both names. A name the tagger
+misses, such as `Praisy`, read as a noun, is a counter under the term that was
+proposed.
 
 **A correction onto a name with no term creates it.** `Anna` corrected to
 `Annah` where only `Anna` is a term is not an ordinary word being put back: it
-is a third person. The rendering is written, the term is created with
-`kind: person`, and the sentence is a use of it — the ordinary correction path,
+is a third person. When the tagger reads it as a person, the rendering is
+written, the term is created, and the sentence is a use of it — the ordinary correction path,
 which the counter branch used to intercept. A place or an organization put back
 is still a counter, because a counter is what a portrait is built from:
 `Vercel` corrected to `Versailles` says where Vercel does not live. Measured on
