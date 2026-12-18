@@ -489,7 +489,7 @@ $PF --route "hey parrot, make that a bullet list"
 $PF --prompt <name> "<instruction>" "<text>"
 $PF --command "hey parrot, Tasmin spells T A S M E E N" "<last transcript>" \
     [--phrases "hey parrot,by the way parrot"]
-$PF --learn <heard> <corrected>
+$PF --learn <heard> <corrected> [--definition "<what it is>"]
 $PF --for <term> "<sentence>" [word]
 $PF --against <term> "<sentence>" <word>
 $PF --correction <wrote> <put> --in "<sentence>" [--dry]
@@ -515,7 +515,8 @@ wake-phrase path: is this a command at all, is it a correction, which words in
 the previous transcript does it target.
 
 `--learn` adds a pronunciation to `vocabulary.yaml` from the terminal, the
-same one the correction panel would have written.
+same one the correction panel would have written. `--definition` also writes
+`definition:`, as the "What is it?" step does after Yes creates a term.
 
 `--for` records a sentence a term belongs in, without touching the
 pronunciations. `--against` records the opposite: a sentence where the term

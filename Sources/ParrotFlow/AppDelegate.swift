@@ -118,6 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// wipe a newer one that is still current.
     private var labelToken = 0
     private let correctionPanel = CorrectionPanel()
+    private let definitionPanel = DefinitionPanel()
     private let previewPanel = PreviewPanel()
     /// Says once per microphone that this one will cost you words.
     private let micNotice = MicNotice()
@@ -1045,6 +1046,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launch.theme = config.feedback.theme
         correctionPanel.primaryColor = config.feedback.primaryColor
         correctionPanel.theme = config.feedback.theme
+        correctionPanel.createsTerm = { [weak self] heard, corrected in
+            self?.createsTerm(TaughtRule(heard: heard, corrected: corrected)) ?? false
+        }
+        definitionPanel.primaryColor = config.feedback.primaryColor
+        definitionPanel.theme = config.feedback.theme
 
         configProblems = config.problems()
         for problem in configProblems { Log.write("config: \(problem)") }
@@ -4221,7 +4227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Before the count, so both surfaces are behind it. Opening the panel
         // first left the pill up with its keys live, which is two answers to
         // two different questions on screen at once.
-        guard !correctionPanel.isUp, !offerIsUp else {
+        guard !correctionPanel.isUp, !definitionPanel.isUp, !offerIsUp else {
             Log.write("correction: something is already up; not asking about "
                 + worth.map { "\"\($0.was)\" -> \"\($0.now)\"" }.joined(separator: ", "))
             return
@@ -4241,7 +4247,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             OfferedCommand(title: "No", key: "N"),
             OfferedCommand(title: "Edit", key: "E"),
         ]
-        let headline = Headline.learn(Self.learnPayload(for: first))
+        var payload = Self.learnPayload(for: first)
+        payload.fresh = createsTerm(TaughtRule(heard: first.was, corrected: first.now))
+        let headline = Headline.learn(payload)
         pendingLearn = (worth, sentence)
         offerOnScreen = commands
         offerHeadline = headline
@@ -4362,7 +4370,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // showing it — and this is the only caller that arrives uninvited, so
         // it is the only one that can do that to you. The reselection offer
         // refuses for the same reason.
-        guard !correctionPanel.isUp else {
+        guard !correctionPanel.isUp, !definitionPanel.isUp else {
             Log.write("correction: a panel is already up; not offering "
                 + worth.map { "\"\($0.was)\" -> \"\($0.now)\"" }.joined(separator: ", "))
             return
@@ -4544,6 +4552,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The vocabulary term this word is, ignoring case and any possessive.
     private func existingTerm(named word: String) -> String? {
         CorrectionRecording.term(named: word, in: Array(config.vocabulary.terms.keys))
+    }
+
+    /// Would `learn` write this rule as a term the vocabulary does not have yet.
+    private func createsTerm(_ rule: TaughtRule) -> Bool {
+        counterTerm(wrote: rule.heard, put: rule.corrected) == nil && existingTerm(named: rule.corrected) == nil
     }
 
     /// Is this correction about a name, or about English? The decision is
@@ -5123,15 +5136,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A learn offer first: its chips are answers, not transforms.
         if let pending = pendingLearn {
             let answer = transform ?? ""
+            let surface = pill.frame
             endTheOffer()
             pill.hide()
             switch answer {
             case "Yes":
                 Log.write("correction: keeping \(pending.changes.count) rule(s)")
-                _ = learn(
-                    pending.changes.map { TaughtRule(heard: $0.was, corrected: $0.now) },
-                    in: pending.sentence, near: pending.changes.first?.nowAt
-                )
+                let rules = pending.changes.map { TaughtRule(heard: $0.was, corrected: $0.now) }
+                let fresh = rules.filter(createsTerm).map(\.corrected)
+                if learn(rules, in: pending.sentence, near: pending.changes.first?.nowAt), let term = fresh.first {
+                    askWhatItIs(term, at: surface)
+                }
             case "Edit":
                 Log.write("correction: opening the panel to edit the rule(s)")
                 offerRules(pending.changes, over: pending.sentence)
@@ -5786,12 +5801,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 Log.write("learned pronunciation: \(rule.heard) -> \(rule.corrected)")
                 Trace.correction(heard: rule.heard, corrected: rule.corrected, via: "command")
+                saveDefinition(rule.definition, of: rule.corrected)
             } catch {
                 presentAlert(title: "Could not save the rule", message: error.localizedDescription)
                 return false
             }
         }
         return true
+    }
+
+    @discardableResult
+    private func saveDefinition(_ definition: String?, of term: String) -> Bool {
+        guard let text = definition?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return false }
+        do {
+            try ConfigWriter.setVocabularyDefinition(text, of: term)
+            Log.write("definition: \(term) is \"\(text)\"")
+            return true
+        } catch {
+            presentAlert(title: "Could not save what \(term) is", message: error.localizedDescription)
+            return false
+        }
+    }
+
+    /// The step after Yes on the pill, when Yes created the term.
+    private func askWhatItIs(_ term: String, at surface: NSRect?) {
+        guard !correctionPanel.isUp else { return }
+        definitionPanel.onSave = { [weak self] term, text in
+            guard let self, self.saveDefinition(text, of: term) else { return }
+            self.flash("Saved  \(term), and what it is", tone: .done)
+        }
+        definitionPanel.onLater = { [weak self] term in
+            Log.write("definition: \(term) left for later")
+            self?.flash("Saved  \(term). Add what it is in Settings.", tone: .done)
+        }
+        Log.write("definition: asking what \(term) is")
+        definitionPanel.show(term: term, at: surface)
     }
 
     /// Save what the panel taught, then write the sentence back into the field
@@ -6733,6 +6777,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         lang: Pipeline.language(of: correctedText, config: self.config)
                     )
                     Log.write("learned pronunciation: \(rule.heard) -> \(rule.corrected)")
+                    self.saveDefinition(rule.definition, of: rule.corrected)
                     Trace.correction(
                         heard: rule.heard, corrected: rule.corrected, via: "panel"
                     )
