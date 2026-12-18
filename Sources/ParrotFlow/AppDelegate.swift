@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Kept so a settings window opened after a failed reload still shows why.
     private var configLoadError: String?
     private var vocabularyWatcher: FileWatcher?
+    private var usesWatcher: FileWatcher?
     private var transformWatchers: [FileWatcher] = []
 
     /// Set while a live-reload failure is waiting out its grace period —
@@ -1396,6 +1397,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // while the app is running.
         vocabularyWatcher = FileWatcher(url: ConfigStore.vocabularyURL) { [weak self] in
             self?.loadConfig(announceErrors: true)
+        }
+        usesWatcher = FileWatcher(url: TermUses.url) { [weak self] in
+            self?.settingsWindow?.model.refreshVocabulary()
         }
     }
 

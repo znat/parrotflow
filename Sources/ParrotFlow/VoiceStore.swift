@@ -167,7 +167,9 @@ enum VoiceStore {
     ) throws -> (observations: Int, samples: Int, folders: [String]) {
         let files = FileManager.default
         var dropped = 0
-        if let text = try? String(contentsOf: observationsURL, encoding: .utf8) {
+        // Absent is nothing to forget. Present and unreadable throws, so the caller does not report it gone.
+        if files.fileExists(atPath: observationsURL.path) {
+            let text = try String(contentsOf: observationsURL, encoding: .utf8)
             let decoder = JSONDecoder()
             // Kept as text. A row this version cannot decode is a row a later
             // version wrote, and rewriting the file through this struct would
@@ -188,10 +190,14 @@ enum VoiceStore {
 
         var removed = 0
         var folders: [String] = []
-        for name in termFolders() where name.caseInsensitiveCompare(term) == .orderedSame {
+        let names = files.fileExists(atPath: samplesDirectory.path)
+            ? try files.contentsOfDirectory(atPath: samplesDirectory.path) : []
+        for name in names where name.caseInsensitiveCompare(term) == .orderedSame {
+            var directory: ObjCBool = false
+            let path = samplesDirectory.appendingPathComponent(name).path
+            guard files.fileExists(atPath: path, isDirectory: &directory), directory.boolValue else { continue }
             let folder = samplesDirectory.appendingPathComponent(name)
-            removed += ((try? files.contentsOfDirectory(atPath: folder.path)) ?? [])
-                .filter { $0.hasSuffix(".wav") }.count
+            removed += try files.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".wav") }.count
             try files.removeItem(at: folder)
             folders.append(name)
         }

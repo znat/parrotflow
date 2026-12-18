@@ -84,6 +84,10 @@ enum TermUses {
     /// of confirmed uses.
     static let keep = 40
 
+    struct Refused: LocalizedError {
+        let errorDescription: String?
+    }
+
     /// The file is there and cannot be parsed as a whole.
     struct Unreadable: LocalizedError {
         var errorDescription: String? {
@@ -188,12 +192,31 @@ enum TermUses {
                 try write(all)
                 return
             }
+            if from == .seeded, uses[already].from != .seeded {
+                throw Refused(errorDescription: "That sentence is already there with the other answer. Forget it first, then add it again.")
+            }
             uses.remove(at: already)
         }
         uses.append(use)
-        // A budget per polarity, oldest dropped. Sharing one, a term corrected
-        // forty times the wrong way evicts every use its portrait is built
-        // from, and the term is then left with no portrait at all.
+        if from == .seeded {
+            while uses.filter({ $0.counter == counter }).count > keep {
+                guard let oldest = uses.dropLast().firstIndex(where: { $0.counter == counter && $0.from == .seeded }) else {
+                    throw Refused(errorDescription: "\(term) already keeps \(keep) of these, none typed. Forget one first.")
+                }
+                uses.remove(at: oldest)
+            }
+            all[term] = uses
+        } else {
+            all[term] = capped(uses)
+        }
+        try write(all)
+    }
+
+    /// A budget per polarity, oldest dropped. Sharing one, a term corrected
+    /// forty times the wrong way evicts every use its portrait is built
+    /// from, and the term is then left with no portrait at all.
+    private static func capped(_ uses: [Use]) -> [Use] {
+        var uses = uses
         for polarity in [false, true] {
             let over = uses.filter { $0.counter == polarity }.count - keep
             guard over > 0 else { continue }
@@ -204,8 +227,7 @@ enum TermUses {
                 return true
             }
         }
-        all[term] = uses
-        try write(all)
+        return uses
     }
 
     /// Where a row sits, whatever spelling stands at the span.
@@ -299,6 +321,36 @@ enum TermUses {
         for key in keys { all[key] = nil }
         try write(all)
         return gone
+    }
+
+    /// Drops one sentence from a term, as the settings window forgets it.
+    static func forget(_ use: Use, under key: String) throws {
+        var all = try read()
+        guard let at = all[key]?.firstIndex(where: {
+            $0 == use && $0.counter == use.counter && $0.from == use.from && $0.heard == use.heard
+        }) else { return }
+        all[key]?.remove(at: at)
+        try write(all)
+    }
+
+    /// Moves a term's sentences to its new name.
+    static func rename(_ term: String, to new: String) throws {
+        var all = try read()
+        let keys = all.keys.filter { $0.caseInsensitiveCompare(term) == .orderedSame }
+        guard !keys.isEmpty else { return }
+        var moved: [Use] = []
+        for key in keys {
+            moved += all[key] ?? []
+            all[key] = nil
+        }
+        // A pack term can already hold sentences under the new name. Its rows win.
+        var kept: [Use] = []
+        for key in all.keys where key.caseInsensitiveCompare(new) == .orderedSame {
+            kept += all[key] ?? []
+            all[key] = nil
+        }
+        all[new] = capped(moved.filter { !kept.contains($0) } + kept)
+        try write(all)
     }
 
     /// The one sentence `span` stands in, without the shell prompt in front.

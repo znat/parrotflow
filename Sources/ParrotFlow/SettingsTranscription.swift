@@ -606,7 +606,7 @@ private struct Chip: View {
     }
 }
 
-private struct Badge: View {
+struct Badge: View {
     let text: String
 
     var body: some View {

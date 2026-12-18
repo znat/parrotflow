@@ -23,6 +23,12 @@ final class SettingsModel: ObservableObject {
     private var baseline = ""
     /// False when the file could not be read at open: Revert would write an empty file.
     @Published private(set) var canRevert = false
+    /// `vocabulary.yaml` as it is now, decoded alone, without the packs.
+    @Published var vocabularyText = ""
+    @Published var ownVocabulary: Config.Vocabulary?
+    @Published var uses: [String: [TermUses.Use]] = [:]
+    @Published var usesUnreadable = false
+    var packNames: [String: Set<String>] = [:]
     var openFile: () -> Void = {}
     var openFolder: () -> Void = {}
     var openRecordings: () -> Void = {}
@@ -34,6 +40,7 @@ final class SettingsModel: ObservableObject {
         canRevert = refreshText()
         baseline = text
         diff()
+        refreshVocabulary()
     }
 
     func update(_ config: Config) {
@@ -41,6 +48,7 @@ final class SettingsModel: ObservableObject {
         problems = config.problems()
         loadError = nil
         refreshText()
+        refreshVocabulary()
         if revertPending {
             revertPending = false
             revision += 1
@@ -49,6 +57,7 @@ final class SettingsModel: ObservableObject {
 
     /// What counts as a change starts again each time the window opens.
     func opened() {
+        refreshVocabulary()
         canRevert = refreshText()
         baseline = text
         diff()
@@ -204,7 +213,7 @@ final class SettingsWindowController {
 // MARK: - The shell
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general = "General", transcription = "Transcription", models = "Models"
+    case general = "General", transcription = "Transcription", vocabulary = "Vocabulary", models = "Models"
     var id: String { rawValue }
 }
 
@@ -212,6 +221,7 @@ struct SettingsView: View {
     @EnvironmentObject var model: SettingsModel
     @State private var page = SettingsPage.general
     @State private var transform = ""
+    @State private var term = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -244,6 +254,7 @@ struct SettingsView: View {
                         switch page {
                         case .general: GeneralPage()
                         case .transcription: TranscriptionPage(selected: $transform)
+                        case .vocabulary: VocabularyPage(selected: $term)
                         case .models: ModelsPage()
                         }
                     }
@@ -254,11 +265,13 @@ struct SettingsView: View {
                 .background(Ink.surface)
                 .frame(minWidth: 480)
 
-                if page == .transcription {
-                    TransformAside(id: transform)
-                        .frame(width: 380)
-                        .background(Ink.aside)
-                        .overlay(alignment: .leading) { Rectangle().fill(Ink.line).frame(width: 1) }
+                if page == .transcription || page == .vocabulary {
+                    Group {
+                        if page == .transcription { TransformAside(id: transform) } else { TermAside(name: $term) }
+                    }
+                    .frame(width: 380)
+                    .background(Ink.aside)
+                    .overlay(alignment: .leading) { Rectangle().fill(Ink.line).frame(width: 1) }
                 }
             }
         }
