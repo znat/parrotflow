@@ -364,9 +364,8 @@ it against `tests/spells-cases.yaml` and sweeps all 59 of
 `tests/judge-cases.yaml` to check it fires nowhere else.
 
 `--suggest` prints the rows the correction panel would propose for a sentence,
-one `heard<tab>kind` per line, and nothing when it proposes nothing. A row is a
-word the macOS dictionary does not know; the kind comes from the word tagger and
-is a proposal, not a verdict. `scripts/check-suggest.sh` scores it against the
+one word per line, and nothing when it proposes nothing. A row is a word the
+macOS dictionary does not know. `scripts/check-suggest.sh` scores it against the
 `approve` cases of `tests/judge-cases.yaml` — 12 of the 17 words that genuinely
 needed fixing, at 0.6 rows per sentence.
 
@@ -495,7 +494,7 @@ $PF --against <term> "<sentence>" <word>
 $PF --correction <wrote> <put> --in "<sentence>" [--dry]
 $PF --sound-group <word>
 $PF --group-decide <term>:<score>:<floor>... [--plain <score>]
-$PF --name-place <heard> <term>
+$PF --name-place <heard>
 $PF --picked <word> <term> --in "<sentence>" [--dry]
 ```
 
@@ -534,8 +533,9 @@ $ ParrotFlow --against Vercel "I love visiting the Versailles Castle." Versaille
 `--correction` is what a correction the app watched you make writes, and it
 writes it. A term put back over another term is a use of the one you typed,
 carrying the spelling it replaced; an ordinary word put back is a counter under
-the term that was proposed. Never both. `--dry` prints the rows without
-touching the file.
+the term that was proposed. Never both. A name the vocabulary has never seen, which
+the macOS word tagger reads as a person, is learnt instead: it prints `learn <name> heard <wrote>`, and the term is
+created with the rendering. `--dry` prints the rows without touching the file.
 
 ```
 $ ParrotFlow --correction Mik Mick --in "Mick is adjusting the piano."
@@ -565,14 +565,14 @@ member's score and floor, plain's score and the verdict. A group of one prints
 the same way, so the cold start of a new name is readable: one use, no floor,
 no counter row, nothing decided.
 
-`--name-place` says whether the slot test stands aside at a place: `names` when
-both sides are names and the slot cannot separate them, `ordinary` when it is
-an ordinary word against a term.
+`--name-place` says whether the slot test stands aside for a heard word:
+`names` when it is a name and the slot cannot separate it from a term,
+`ordinary` when it is an ordinary word.
 
 `--picked` is what an answer on the pill records, and it records it: `use
-<term>` for a word that is already a term, `create <name> <kind>` for a name
-that is not one yet — written to `vocabulary.yaml` with no pronunciation, under
-the kind the tagger read — and `counter <term>` for an ordinary word. `blocked <a> <b>` instead of any of
+<term>` for a word that is already a term, `create <name>` for a name that is
+not one yet — written to `vocabulary.yaml` with no pronunciation — and
+`counter <term>` for an ordinary word. `blocked <a> <b>` instead of any of
 them means the sentence names two members of one group, so nothing is written.
 `--correction` answers the same way.
 

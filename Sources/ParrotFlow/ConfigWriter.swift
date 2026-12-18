@@ -156,28 +156,25 @@ enum ConfigWriter {
     /// mangled is a pronunciation, not a pattern, and belongs beside the
     /// pronunciations the acoustic pass already found on its own.
     static func addVocabularyPronunciation(
-        term: String, heard: String, lang: String? = nil, kind: WordKind? = nil
+        term: String, heard: String, lang: String? = nil
     ) throws {
         let url = ConfigStore.vocabularyURL
         let original = (try? String(contentsOf: url, encoding: .utf8)) ?? "terms: {}\n"
-        var updated = try insertVocabulary(
+        let updated = try insertVocabulary(
             term: term, heard: heard, lang: lang, into: original
         )
-        if let kind { updated = setting(kind: kind, of: term, in: updated) }
         try updated.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    /// Writes a term with nothing under it but its kind.
+    /// Writes a term with nothing under it.
     ///
     /// For a name the recogniser already spells right: there is no rendering
     /// to record, and a term with no pronunciations is still a term — it has a
     /// portrait, and it shares a sound with whatever else opens its group.
-    static func addVocabularyTerm(_ term: String, kind: WordKind) throws {
+    static func addVocabularyTerm(_ term: String) throws {
         let url = ConfigStore.vocabularyURL
         let original = (try? String(contentsOf: url, encoding: .utf8)) ?? "terms: {}\n"
-        var updated = insertBareTerm(term, into: original)
-        updated = setting(kind: kind, of: term, in: updated)
-        try updated.write(to: url, atomically: true, encoding: .utf8)
+        try insertBareTerm(term, into: original).write(to: url, atomically: true, encoding: .utf8)
     }
 
     /// The file with `term:` under `terms:`, or unchanged when it is there.
@@ -201,41 +198,6 @@ enum ConfigWriter {
         }
         guard termLine(for: term, in: lines, under: termsIndex) == nil else { return yaml }
         lines.insert(contentsOf: entry, at: endOfBlock(in: lines, from: termsIndex))
-        return lines.joined(separator: "\n")
-    }
-
-    /// Writes `kind:` under the term, replacing whatever it said before.
-    ///
-    /// Run after `insertVocabulary`, so the term exists and any flow mapping
-    /// has already been broken into lines. A term still written as a shorthand
-    /// list (`Term: [a, b]`) is left alone: expanding it here would duplicate
-    /// that function's job, and `kind` is a label nothing reads yet. Losing the
-    /// label costs less than rewriting a line for it.
-    static func setting(kind: WordKind, of term: String, in yaml: String) -> String {
-        var lines = yaml.components(separatedBy: "\n")
-        guard let termsIndex = lines.firstIndex(where: { $0.hasPrefix("terms:") }),
-              let start = termLine(for: term, in: lines, under: termsIndex)
-        else { return yaml }
-
-        let head = lines[start]
-        guard let colon = keyColon(in: head) else { return yaml }
-        let value = String(head[head.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
-        guard !value.hasPrefix("["), !value.hasPrefix("{") else { return yaml }
-
-        let line = "    kind: \(kind.rawValue)"
-        var cursor = start + 1
-        while cursor < lines.count {
-            let text = lines[cursor]
-            let trimmed = text.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty || text.hasPrefix("#") { cursor += 1; continue }
-            guard text.hasPrefix(" "), indentation(of: text).count >= 4 else { break }
-            if indentation(of: text).count == 4, trimmed.hasPrefix("kind:") {
-                lines[cursor] = line
-                return lines.joined(separator: "\n")
-            }
-            cursor += 1
-        }
-        lines.insert(line, at: start + 1)
         return lines.joined(separator: "\n")
     }
 
@@ -630,8 +592,8 @@ enum ConfigWriter {
     ///
     /// `quoted` wraps a term that carries a colon, so `"ACME: Cloud":` has two
     /// of them and only the last one separates key from value. Splitting on
-    /// the first looked for a term called `"ACME`. It found none, so `kind:`
-    /// was dropped and the next rendering wrote the term a second time.
+    /// the first looked for a term called `"ACME`. It found none, and the next
+    /// rendering wrote the term a second time.
     ///
     /// A quote only delimits when the key opens with one. `O'Brien:` is a
     /// plain key and its apostrophe is an ordinary letter — a scanner that

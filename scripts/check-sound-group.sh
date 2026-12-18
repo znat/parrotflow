@@ -210,7 +210,6 @@ check "a row the place never offered is a usage error" 2 "$?"
 cat > "$WORK/vocabulary.yaml" <<'YAML'
 terms:
   Erik:
-    kind: person
     pronunciations:
       - heard: Eric
   Vercel:
@@ -220,9 +219,8 @@ terms:
     pronunciations:
       - heard: Ghosty
 YAML
-place () { "$BIN" --name-place "$1" "$2" 2>/dev/null; }
+place () { "$BIN" --name-place "$1" 2>/dev/null; }
 check "a rendering of a term is a name against a name" "names" "$(place Eric Erik)"
-check "kind: person on the term says so on its own" "names" "$(place zzarq Erik)"
 check "a name the tagger knows counts on its own" "names" "$(place Sarah Ghostty)"
 check "an ordinary word against a term is not" "ordinary" "$(place versus Vercel)"
 check "nor is a rare word the lists have never seen" "ordinary" "$(place superbase Ghostty)"
@@ -286,11 +284,9 @@ check "and a place where nothing can be scored at all is open, not kept" \
 cat > "$WORK/vocabulary.yaml" <<'YAML'
 terms:
   Erik:
-    kind: person
     pronunciations:
       - heard: Eric
   Eric:
-    kind: person
   Vercel:
     pronunciations:
       - heard: Versal
@@ -321,35 +317,34 @@ check "which does write a row" 1 "$(said)"
 # is the only place their term can be created.
 rm -f "$USES"
 pick () { "$BIN" --picked "$1" "$2" --in "$3" 2>/dev/null; }
-# What a created term says about itself: its kind, and that it has no
-# pronunciation — nothing was misheard, so there is nothing to record.
-kindOf () { python3 -c '
+# A created term has no pronunciation: nothing was misheard, so there is
+# nothing to record. Nor does it carry a kind.
+created () { python3 -c '
 import sys, yaml
-term = yaml.safe_load(open(sys.argv[1]))["terms"].get(sys.argv[2]) or {}
-print(term.get("kind", "—"), len(term.get("pronunciations") or []) or "none")
+term = yaml.safe_load(open(sys.argv[1]))["terms"].get(sys.argv[2], "missing") or {}
+if term == "missing": print("missing"); sys.exit()
+print(len(term.get("pronunciations") or []) or "none", "kind" if "kind" in term else "-")
 ' "$WORK/vocabulary.yaml" "$1" 2>/dev/null; }
 check "a word that is already a term is a use of it" \
   "use Eric" "$(pick Eric Erik "Eric is a software engineer.")"
 check "an ordinary word is still a counter" \
   "counter Vercel" "$(pick versus Vercel "It is versus the other one.")"
-check "a name with no term yet is written as a person" \
-  "create Sarah person" "$(pick Sarah Erik "Sarah is on the call.")"
-check "with kind: person and no pronunciation" "person none" "$(kindOf Sarah)"
-# The kind the tagger read, not the kind the branch was reached by. A place or
-# an organization is a term too, and labelling it `person` would put a guess in
-# the file where a fact belongs.
-check "a place is written as a place" \
-  "create Versailles place" "$(pick Versailles Erik "Versailles was closed.")"
-check "with kind: place and no pronunciation" "place none" "$(kindOf Versailles)"
-check "an organization is written as one" \
-  "create Microsoft organization" "$(pick Microsoft Erik "Microsoft shipped it.")"
-check "with kind: organization and no pronunciation" "organization none" \
-  "$(kindOf Microsoft)"
-# The fallback, and only where the tagger says nothing: a term that names a
-# person was proposed over the word, so a person is the only kind on offer.
-check "a word the tagger cannot read is a person under a person's term" \
-  "create Zorbek person" "$(pick Zorbek Erik "Zorbek is on the call.")"
-check "and an ordinary word under an ordinary term is still a counter" \
+check "a name with no term yet is written as a term" \
+  "create Sarah" "$(pick Sarah Erik "Sarah is on the call.")"
+check "with no pronunciation and no kind" "none -" "$(created Sarah)"
+# A place or an organization picked on the pill is a term too.
+check "a place is written as a term" \
+  "create Versailles" "$(pick Versailles Erik "Versailles was closed.")"
+check "with no pronunciation and no kind" "none -" "$(created Versailles)"
+check "an organization is written as a term" \
+  "create Microsoft" "$(pick Microsoft Erik "Microsoft shipped it.")"
+check "with no pronunciation and no kind" "none -" "$(created Microsoft)"
+# Only the tagger says a word is a name. A word it cannot read is a counter,
+# whatever term was proposed over it.
+check "a word the tagger cannot read is a counter" \
+  "counter Erik" "$(pick Zorbek Erik "Zorbek is on the call.")"
+check "and no term is written for it" "missing" "$(created Zorbek)"
+check "an ordinary word under an ordinary term is still a counter" \
   "counter Vercel" "$(pick Kliffax Vercel "Kliffax is on the call.")"
 check "and the sentence is a use of the new term" 1 "$(python3 -c '
 import sys, yaml
@@ -360,8 +355,8 @@ check "the blocked sentence is not written from the pill either" \
   "blocked Eric Erik" "$(pick Eric Erik "$BOTH")"
 
 # A correction onto a name the vocabulary has never seen. It is not an ordinary
-# word, so it is not a counter: the rendering is written, the term is created
-# with the kind the tagger read, and the sentence is a use of it. Measured on
+# word, so it is not a counter: the rendering is written, the term is created,
+# and the sentence is a use of it. Measured on
 # decoded audio, 2026-09-10 — five sentences about a third person had become
 # five counters under the second, and the pooled plain centre then scored 0.945
 # on a sentence that was hers.
@@ -369,23 +364,21 @@ rm -f "$USES"
 cat > "$WORK/vocabulary.yaml" <<'YAML'
 terms:
   Ana:
-    kind: person
     pronunciations:
       - heard: Anna
   Anna:
-    kind: person
   Vercel:
     pronunciations:
       - heard: Versal
 YAML
-check "a correction onto a new name learns it" "learn Annah person heard Anna" \
+check "a correction onto a new name learns it" "learn Annah heard Anna" \
   "$("$BIN" --correction Anna Annah --in "Annah booked the dentist." 2>/dev/null)"
-check "written with its kind and the rendering it replaced" "person Anna" "$(python3 -c '
+check "written with the rendering it replaced and no kind" "- Anna" "$(python3 -c '
 import sys, yaml
 term = yaml.safe_load(open(sys.argv[1]))["terms"]["Annah"] or {}
 heard = [p["heard"] if isinstance(p, dict) else p
          for p in (term.get("pronunciations") or [])]
-print(term.get("kind", "—"), " ".join(heard))
+print("kind" if "kind" in term else "-", " ".join(heard))
 ' "$WORK/vocabulary.yaml" 2>/dev/null)"
 check "the sentence is a use of the new name" 1 "$(python3 -c '
 import sys, yaml
@@ -395,9 +388,16 @@ print(len([u for u in d.get("Annah", []) if not u.get("counter")]))
 check "with no counter anywhere" 0 "$(counters)"
 check "and the new name joins the group" "Ana Anna Annah" "$(members Anna)"
 check "the rendering it was learnt with is not a rule" "none" "$(rule Anna)"
-check "an ordinary word put back is still a counter" \
+# A correction takes a term back out. A place or a company put back is the
+# counter-example the portrait is built from, not a new name.
+check "a place put back is a counter, not a new name" \
   'counter Vercel "Versailles"' \
   "$("$BIN" --correction Vercel Versailles --in "The Versailles gardens." 2>/dev/null)"
+check "and so is a company" \
+  'counter Vercel "Microsoft"' \
+  "$("$BIN" --correction Vercel Microsoft --in "We deployed it on Microsoft servers." 2>/dev/null)"
+check "and neither becomes a term" "missing missing" \
+  "$(created Versailles) $(created Microsoft)"
 
 # One sentence, one owner. Two members of a group both holding the same
 # sentence at the same place pull their centres toward each other: the pill
@@ -406,11 +406,9 @@ check "an ordinary word put back is still a counter" \
 cat > "$WORK/vocabulary.yaml" <<'YAML'
 terms:
   Erik:
-    kind: person
     pronunciations:
       - heard: Eric
   Eric:
-    kind: person
   Vercel:
     pronunciations:
       - heard: Versal
@@ -463,7 +461,7 @@ check "and both rows are kept" 2 "$(said)"
 # vocabulary that holds only the person it was kept over.
 rm -f "$USES"
 keptOver () {
-  printf 'terms:\n  "%s":\n    kind: person\n' "$2" > "$WORK/vocabulary.yaml"
+  printf 'terms:\n  "%s":\n' "$2" > "$WORK/vocabulary.yaml"
   pick "$1" "$2" "$3"
 }
 termCount () { python3 -c '
@@ -492,10 +490,12 @@ check "just about over What about" \
   "counter What about" "$(keptOver "just about" "What about" "One and two is just about cleanup, right?")"
 check "the rib over the right" \
   "counter the right" "$(keptOver "the rib" "the right" "It hit the rib.")"
-check "a real name kept over a person is still a person" \
-  "create Mik person" "$(keptOver Mik Mick "Hey good morning Mik.")"
-check "and so is a word no dictionary knows" \
-  "create Tasmeen person" "$(keptOver Tasmeen Thibaut "Tasmeen is on the call.")"
+check "a real name kept over a person is still a term" \
+  "create Mik" "$(keptOver Mik Mick "Hey good morning Mik.")"
+# The tagger reads `Tasmeen` as a noun. With no term kind to fall back on, it
+# is a counter. Accepted: the tagger reads most names right.
+check "a name the tagger cannot read is a counter" \
+  "counter Thibaut" "$(keptOver Tasmeen Thibaut "Tasmeen is on the call.")"
 check "a term kept over a person is a use of it" \
   "use Thibaut" "$(keptOver Thibaut Thibaut "Thibaut is on the call.")"
 

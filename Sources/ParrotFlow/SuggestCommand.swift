@@ -2,12 +2,11 @@ import Foundation
 
 /// `--suggest "<sentence>"` — the rows the correction panel would propose.
 ///
-/// One `heard<tab>kind` per line, nothing when it proposes nothing. Tab
-/// separated so a check script can cut it without quoting rules.
+/// One word per line, nothing when it proposes nothing.
 enum SuggestCommand {
     static func run(text: String, language: String?) -> Int32 {
         for row in VocabularySuggest.rows(in: text, language: language) {
-            print("\(row.heard)\t\(row.kind.rawValue)")
+            print(row.heard)
         }
         return 0
     }

@@ -2555,8 +2555,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///
     /// Each of these used to arrive on first use, and each of them therefore
     /// had a window where the thing it powers was switched on and silently
-    /// doing nothing. `SentenceGate` will not make a dictation wait on a load,
-    /// so it skipped; `SentenceJoin` did the same. "Versailles is a fantastic
+    /// doing nothing. The sentence gate would not make a dictation wait on a
+    /// load, so it skipped; `SentenceJoin` did the same. "Versailles is a fantastic
     /// castle" shipped as "Vercel is a fantastic castle" inside one of those
     /// windows, and nothing on screen said why.
     ///
@@ -4456,9 +4456,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // created, the sentence is a use — so this branch stands aside and
         // lets it. See `CorrectionRecording.learns`.
         if let new = CorrectionRecording.learns(
-            wrote: written, put: back, in: config.vocabulary.terms
+            wrote: written, put: back, in: Array(config.vocabulary.terms.keys)
         ) {
-            Log.write("correction: \(new.name) is a name and not a term yet —"
+            Log.write("correction: \(new) is a name and not a term yet —"
                 + " \(term) keeps no counter, the rule is offered instead")
             return nil
         }
@@ -5744,18 +5744,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 continue
             }
             do {
-                // The kind as well, when this correction is what creates the
-                // term. `WordKind` is a label a person can read and correct,
-                // and a name written with none says less than the tagger knew.
                 try ConfigWriter.addVocabularyPronunciation(
                     term: rule.corrected, heard: rule.heard,
                     // What this rendering was produced in, because it is only
                     // ever read back with that language's voice. See
                     // `Config.Vocabulary.Pronunciation.lang`.
-                    lang: Pipeline.language(of: corrected, config: config),
-                    kind: CorrectionRecording.learns(
-                        wrote: rule.heard, put: rule.corrected, in: config.vocabulary.terms
-                    )?.kind
+                    lang: Pipeline.language(of: corrected, config: config)
                 )
                 // The sentence too, not only the mapping. It is what a term's
                 // portrait is built from, and this is the only moment the app
@@ -6384,15 +6378,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // learns anything.
         var picked: String?
         switch CorrectionRecording.picked(
-            word.word, proposedBy: open.term, in: config.vocabulary.terms
+            word.word, proposedBy: open.term, in: Array(config.vocabulary.terms.keys)
         ) {
         case .use(let term): picked = term
-        case .create(let name, let kind):
+        case .create(let name):
             // Nil here is a write that failed, not the counter answer. Filing
             // it as a counter would store the opposite of what was answered:
             // you said this is a name, and the term that was proposed would
             // keep the sentence as a place it does not belong.
-            guard let created = createTerm(named: name, kind: kind) else {
+            guard let created = createTerm(named: name) else {
                 Log.write("selector: \(name) could not be written to vocabulary.yaml;"
                     + " nothing is recorded about \(open.term) either")
                 return
@@ -6431,13 +6425,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// No pronunciation: nothing was misheard. The recogniser spells this name
     /// correctly, and the term exists so the name has a portrait of its own and
     /// joins the group that shares its sound.
-    private func createTerm(named word: String, kind: WordKind) -> String? {
+    private func createTerm(named word: String) -> String? {
         let bare = word.trimmingCharacters(in: .punctuationCharacters)
         guard !bare.isEmpty else { return nil }
         do {
-            try ConfigWriter.addVocabularyTerm(bare, kind: kind)
+            try ConfigWriter.addVocabularyTerm(bare)
             Log.write("selector: \(bare) is a name and was not a term — written to"
-                + " vocabulary.yaml as a \(kind.rawValue), with no pronunciation")
+                + " vocabulary.yaml with no pronunciation")
             flash("Saved  \(bare) is a name", tone: .done)
             return bare
         } catch {

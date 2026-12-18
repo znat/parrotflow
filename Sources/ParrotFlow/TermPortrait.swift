@@ -56,8 +56,8 @@ actor TermPortrait {
 
     /// How many words either side of the span the portrait reads.
     ///
-    /// It used to read whatever string it was handed, and `SentenceGate` hands
-    /// it the whole transcript. So a dictation that mentioned the term earlier
+    /// It used to read whatever string it was handed, and the sentence gate
+    /// handed it the whole transcript. So a dictation that mentioned the term earlier
     /// scored every later span as if the term belonged there — "I deployed the
     /// app on Vercel. I love visiting the Versailles Castle." scored the castle
     /// at 1.034 where the castle sentence alone scores 0.754. Not even a
