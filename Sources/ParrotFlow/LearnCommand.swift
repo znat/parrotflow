@@ -1,6 +1,6 @@
 import Foundation
 
-/// `--learn <heard> <corrected> [kind] [--in "<sentence>"]` — adds a vocabulary
+/// `--learn <heard> <corrected> [--in "<sentence>"]` — adds a vocabulary
 /// pronunciation from the terminal.
 ///
 /// The same code path the correction panel uses, minus the UI. Useful on its
@@ -11,15 +11,13 @@ import Foundation
 /// given, so without it the mapping is saved and nothing else.
 enum LearnCommand {
     static func run(
-        heard: String, corrected: String, kind: WordKind? = nil, sentence: String? = nil
+        heard: String, corrected: String, sentence: String? = nil
     ) -> Int32 {
         // A pack term is spelled the pack's way, as the correction panel does.
         let terms = (try? ConfigStore.load())?.vocabulary.terms.keys
         let corrected = terms?.first { $0.caseInsensitiveCompare(corrected) == .orderedSame } ?? corrected
         do {
-            try ConfigWriter.addVocabularyPronunciation(
-                term: corrected, heard: heard, kind: kind
-            )
+            try ConfigWriter.addVocabularyPronunciation(term: corrected, heard: heard)
         } catch {
             print("✗ \(error.localizedDescription)")
             return 1

@@ -17,9 +17,8 @@ import NaturalLanguage
 /// in the tokenizer and `Erik` is not. The place was settled before the
 /// portrait or the pill could see it, so a new name could never start.
 ///
-/// Three tells, any one of which makes it a name against a name:
+/// Two tells, either of which makes it a name against a name:
 ///
-/// - the term says so: `kind: person` in `vocabulary.yaml`;
 /// - `NLTagger` reads the heard word as a personal name;
 /// - the heard word is a `heard:` rendering somebody wrote down. A rendering
 ///   is a spelling of a name by definition.
@@ -27,11 +26,8 @@ enum NamePlace {
 
     /// Whether the slot test has to stand aside at this place.
     static func bothNames(
-        heard: String, term: String, in terms: [String: Config.Vocabulary.Term]
+        heard: String, in terms: [String: Config.Vocabulary.Term]
     ) -> Bool {
-        let bare = word(of: term)
-        let named = terms.first { $0.key.caseInsensitiveCompare(bare) == .orderedSame }
-        if named?.value.kind == .person { return true }
         if renderings(of: heard, in: terms) { return true }
         return isPersonalName(word(of: heard))
     }
@@ -46,29 +42,36 @@ enum NamePlace {
         }
     }
 
-    static func isPersonalName(_ word: String) -> Bool {
-        kind(of: word) == .person
+    /// The three name tags `NLTagger` gives.
+    enum Name: Equatable {
+        case person, place, organization
     }
 
-    /// What kind of name `NLTagger` reads this word as, or `.word` when it
-    /// reads no name at all.
+    static func isPersonalName(_ word: String) -> Bool {
+        name(of: word) == .person
+    }
+
+    /// What name `NLTagger` reads this word as, or nil when it reads none.
     ///
     /// In a frame, not bare: the tagger reads a lone word as a noun whatever
     /// it is. The frame names nobody and nowhere, so what comes back is about
     /// the word — `Sarah` is a person in it, `Versailles` a place, `Microsoft`
     /// an organization, and `Cancel`, `Merge`, `Price`, `The` and `Match` are
     /// none of the three.
-    static func kind(of word: String) -> WordKind {
+    static func name(of word: String) -> Name? {
         let bare = String(word.prefix { $0.isLetter || $0 == "-" || $0 == "'" })
-        guard bare.count > 1, bare.first?.isUppercase == true else { return .word }
+        guard bare.count > 1, bare.first?.isUppercase == true else { return nil }
         let framed = "We talked about \(bare) again yesterday."
         let tagger = NLTagger(tagSchemes: [.nameTypeOrLexicalClass])
         tagger.string = framed
         tagger.setLanguage(.english, range: framed.startIndex ..< framed.endIndex)
-        guard let at = framed.range(of: bare) else { return .word }
-        let tag = tagger.tag(at: at.lowerBound, unit: .word, scheme: .nameTypeOrLexicalClass)
-            .0?.rawValue
-        return WordKind.from(tag: tag)
+        guard let at = framed.range(of: bare) else { return nil }
+        switch tagger.tag(at: at.lowerBound, unit: .word, scheme: .nameTypeOrLexicalClass).0 {
+        case .personalName: return .person
+        case .placeName: return .place
+        case .organizationName: return .organization
+        default: return nil
+        }
     }
 
     /// The first word of a span, without its possessive or its punctuation.

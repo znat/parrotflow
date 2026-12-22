@@ -375,21 +375,23 @@ rm -rf "$WORK/voice"
 got="$(PARROTFLOW_CONFIG_DIR="$WORK" "$BIN" --forget Nothing 2>/dev/null)"
 wants "a term with nothing recorded says so" "$got" "nothing recorded for Nothing"
 
-# --- the word kind ----------------------------------------------------------
+# --- an old kind line ------------------------------------------------------
+# Older versions wrote `kind:` on a term. Nothing reads it now: it still
+# loads, and the check says it can go.
 got="$(say 'terms:
   Vercel:
     kind: organization
     pronunciations:
       - heard: Versal')"
-rejects "a known kind says nothing"      "$got" "kind:"
+wants "a kind line still loads"          "$got" "1 terms in vocabulary.yaml"
+wants "and is named as ignored"          "$got" "\`kind:\` on Vercel is ignored"
 
 got="$(say 'terms:
   Vercel:
     kind: brand
     pronunciations:
       - heard: Versal')"
-wants "an unknown kind is named"         "$got" "Vercel: \`kind: brand\`"
-wants "and says what it should be"       "$got" "person, place, organization, word"
+wants "any kind value loads"             "$got" "1 terms in vocabulary.yaml"
 
 # --- the definition ---------------------------------------------------------
 # Read by the term judge's v2 prompt. A definition that is not one line of

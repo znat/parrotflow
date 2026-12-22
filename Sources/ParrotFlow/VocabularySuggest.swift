@@ -19,8 +19,7 @@ import Foundation
 /// `NLTagger` adds nothing. Every word it tags as a Verb is a word the
 /// dictionary knows, so "has no lemma" and "the dictionary does not know it"
 /// are the same answer arrived at twice. On its own the lemma is three times
-/// noisier for the same 12. The tag is still read, but only to propose the
-/// `kind` column — never to decide whether there is a row at all.
+/// noisier for the same 12.
 ///
 /// **What it cannot find.** Five misses. `Prissy` and `cloud` are real words,
 /// so no dictionary can flag them. `red rock` and `Matthew at` are two words,
@@ -34,7 +33,6 @@ enum VocabularySuggest {
     struct Row: Equatable {
         /// The word as the decoder wrote it, without the punctuation around it.
         var heard: String
-        var kind: WordKind
     }
 
     static func rows(in sentence: String, language: String? = nil) -> [Row] {
@@ -45,7 +43,7 @@ enum VocabularySuggest {
             guard word.count > 1, word.contains(where: \.isLetter) else { continue }
             guard !Replacements.isRealWord(word) else { continue }
             guard seen.insert(word.lowercased()).inserted else { continue }
-            rows.append(Row(heard: word, kind: .from(tag: token.tag)))
+            rows.append(Row(heard: word))
         }
         return rows
     }

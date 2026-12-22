@@ -42,8 +42,7 @@ enum CorrectionRecording {
     /// The same term on both sides is a capital or a possessive being fixed,
     /// and says nothing about where anything lives.
     static func rows(
-        wrote written: String, put back: String, terms: [String],
-        kinds: [String: Config.Vocabulary.Term] = [:]
+        wrote written: String, put back: String, terms: [String]
     ) -> [Row] {
         guard let lost = term(named: written, in: terms) else { return [] }
         guard let right = term(named: back, in: terms) else {
@@ -52,14 +51,14 @@ enum CorrectionRecording {
             // end: five sentences about a third person filed as places the
             // second one does not live. It is a rendering to learn instead —
             // see `learns`.
-            if learns(wrote: written, put: back, in: kinds) != nil { return [] }
+            if learns(wrote: written, put: back, in: terms) != nil { return [] }
             return [.counter(term: lost, span: back)]
         }
         guard right != lost else { return [] }
         return [.use(term: right, span: back, heard: written)]
     }
 
-    /// The term a correction onto a new name asks to create, and its kind.
+    /// The term a correction onto a new name asks to create.
     ///
     /// `Anna` corrected to `Annah` where only `Anna` is a term: the word put
     /// back is a name the vocabulary has never seen. The ordinary correction
@@ -75,20 +74,18 @@ enum CorrectionRecording {
     /// the group, which is the only thing that lets the new name be proposed
     /// at all.
     static func learns(
-        wrote written: String, put back: String, in terms: [String: Config.Vocabulary.Term]
-    ) -> (name: String, kind: WordKind)? {
-        guard let lost = term(named: written, in: Array(terms.keys)),
-              term(named: back, in: Array(terms.keys)) == nil
-        else { return nil }
-        guard case .create(let name, let kind) = picked(back, proposedBy: lost, in: terms)
+        wrote written: String, put back: String, in terms: [String]
+    ) -> String? {
+        guard let lost = term(named: written, in: terms), term(named: back, in: terms) == nil,
+              case .create(let name) = picked(back, proposedBy: lost, in: terms)
         else { return nil }
         // A person only. On the pill you are choosing between names offered
         // for one sound, and a place or a company picked there is a name you
         // chose. A correction is the other direction — a term taken back out —
         // and `Vercel` corrected to `Versailles` is the counter-example the
         // portrait is built from, not a new member of the group.
-        guard kind == .person else { return nil }
-        return (name, kind)
+        guard NamePlace.isPersonalName(name) else { return nil }
+        return name
     }
 
     /// What picking a word on the pill means.
@@ -96,9 +93,9 @@ enum CorrectionRecording {
         /// A term already: the sentence is a use of it.
         case use(term: String)
         /// A name with no term yet. Every name is a term, so it is written as
-        /// one — with the kind the tagger read and no pronunciation, because
-        /// nothing was misheard — and the sentence is a use of it.
-        case create(name: String, kind: WordKind)
+        /// one, with no pronunciation because nothing was misheard, and the
+        /// sentence is a use of it.
+        case create(name: String)
         /// An ordinary word: a counter under the term that was proposed, which
         /// is the sentence plain owns.
         case counter(term: String)
@@ -109,27 +106,18 @@ enum CorrectionRecording {
     /// A person the recogniser spells right never gets a term the ordinary
     /// way: nothing is ever corrected, so nothing ever creates one, and every
     /// sentence about them piles up as a counter under somebody else's name.
-    /// The pill is the one place that can tell — the word was picked over a
-    /// name, and the tagger or the proposing term says it is a name too.
+    /// The pill is the one place that can tell: the word was picked over a
+    /// name, and the tagger reads it as a name too.
     static func picked(
-        _ word: String, proposedBy term: String, in terms: [String: Config.Vocabulary.Term]
+        _ word: String, proposedBy term: String, in terms: [String]
     ) -> Picked {
-        if let already = self.term(named: word, in: Array(terms.keys)) {
+        if let already = self.term(named: word, in: terms) {
             return .use(term: already)
         }
         let bare = word.trimmingCharacters(in: .punctuationCharacters)
         guard !bare.isEmpty else { return .counter(term: term) }
-        // What the tagger read, when it read a name at all. A place or an
-        // organization picked here is a term too, and labelling it `person`
-        // would put a guess in the file under the name of a fact.
-        let read = NamePlace.kind(of: bare)
-        if read != .word { return .create(name: bare, kind: read) }
-        // Choosing an ordinary word over a person is negative evidence for
-        // that name, not a second person.
-        if Replacements.isRealWord(bare) { return .counter(term: term) }
-        // The company it keeps: a term that names a person was proposed over
-        // a word no dictionary knows, so `person` is the only kind on offer.
-        if terms[term]?.kind == .person { return .create(name: bare, kind: .person) }
+        // A place or an organization picked here is a term too.
+        if NamePlace.name(of: bare) != nil { return .create(name: bare) }
         return .counter(term: term)
     }
 

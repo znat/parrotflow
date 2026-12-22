@@ -9,7 +9,7 @@ enum VocabularyEdit {
         case addTerm(String)
         case removeTerm(String)
         case renameTerm(String, to: String)
-        /// `kind`, `definition` or `floor`. Nil removes the key.
+        /// `definition` or `floor`. Nil removes the key.
         case termKey(String, key: String, value: String?)
         case addHeard(String, heard: String)
         case removeHeard(String, heard: String)
@@ -101,7 +101,6 @@ enum VocabularyEdit {
                     return "A definition cannot hold “ — ”, a line break or square brackets."
                 }
                 return term.definition == value.map(unquoted) ? nil : cannot
-            case "kind": return term.kind?.rawValue == value ? nil : cannot
             case "floor": return term.never == (value == "off") ? nil : cannot
             default: return nil
             }

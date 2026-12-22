@@ -209,10 +209,6 @@ actor SentenceReadings {
     /// slot test say nothing, and `warm` tries again.
     var states: Qwen3States?
 
-    /// True once the word vectors can be read, which needs the model loaded and
-    /// `states` built over it.
-    var vectorsReady: Bool { states != nil }
-
     /// When a failed load may be tried again. A held `flock` on the model cache
     /// is the failure this exists for: another process is fetching, and the
     /// next dictation would otherwise never look again. Not a latch — but not

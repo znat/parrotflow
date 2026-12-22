@@ -124,7 +124,7 @@ enum TermPortraitCommand {
     }
 
     /// What the app does at a place where one term shares the word: the term's
-    /// own portrait, read the way `SentenceGate` reads it.
+    /// own portrait.
     ///
     /// Nothing either way leaves the place open, and an open place is the one
     /// the pill asks about.

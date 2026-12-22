@@ -43,14 +43,14 @@ enum SoundGroupCommand {
         return 0
     }
 
-    /// `--name-place <heard> <term>` — whether the slot test stands aside here.
+    /// `--name-place <heard>` — whether the slot test stands aside here.
     ///
     /// `names` means both sides are names and the slot cannot separate them;
     /// `ordinary` means an ordinary word against a term, which is the place the
     /// slot exists for. See `NamePlace`.
-    static func namePlace(heard: String, term: String) -> Int32 {
+    static func namePlace(heard: String) -> Int32 {
         let config = (try? ConfigStore.load()) ?? Config()
-        let names = NamePlace.bothNames(heard: heard, term: term, in: config.vocabulary.terms)
+        let names = NamePlace.bothNames(heard: heard, in: config.vocabulary.terms)
         print(names ? "names" : "ordinary")
         return 0
     }
@@ -105,29 +105,26 @@ enum SoundGroupCommand {
     ) -> Int32 {
         let config = (try? ConfigStore.load()) ?? Config()
         let rows = CorrectionRecording.rows(
-            wrote: wrote, put: put, terms: Array(config.vocabulary.terms.keys),
-            kinds: config.vocabulary.terms
+            wrote: wrote, put: put, terms: Array(config.vocabulary.terms.keys)
         )
         // A name with no term yet: the correction panel offers the rendering
         // as a rule, and that writes the term and the use. Written here too,
         // so the command does what the app does.
         if let new = CorrectionRecording.learns(
-            wrote: wrote, put: put, in: config.vocabulary.terms
+            wrote: wrote, put: put, in: Array(config.vocabulary.terms.keys)
         ) {
             guard !dry else {
-                print("learn \(new.name) \(new.kind.rawValue) heard \(wrote)")
+                print("learn \(new) heard \(wrote)")
                 return 0
             }
             do {
-                try ConfigWriter.addVocabularyPronunciation(
-                    term: new.name, heard: wrote, kind: new.kind
-                )
+                try ConfigWriter.addVocabularyPronunciation(term: new, heard: wrote)
                 if let sentence {
                     // Reloaded, because the term was written a line ago and it
                     // is the one that decides which group this row is in.
                     let after = (try? ConfigStore.load()) ?? config
                     try CorrectionRecording.apply(
-                        [.use(term: new.name, span: new.name, heard: wrote)], said: sentence,
+                        [.use(term: new, span: new, heard: wrote)], said: sentence,
                         blocking: SoundGroup.groups(
                             terms: after.vocabulary.terms, uses: TermUses.load()
                         )
@@ -137,7 +134,7 @@ enum SoundGroupCommand {
                 print("✗ \(error.localizedDescription)")
                 return 1
             }
-            print("learn \(new.name) \(new.kind.rawValue) heard \(wrote)")
+            print("learn \(new) heard \(wrote)")
             return 0
         }
         guard !rows.isEmpty else {
@@ -180,17 +177,17 @@ enum SoundGroupCommand {
     /// `--picked <word> <term> --in "<sentence>"` — what an answer on the pill
     /// records, and it records it.
     ///
-    /// Prints `use <term>`, `create <name> <kind>` — a name written to
+    /// Prints `use <term>`, `create <name>` — a name written to
     /// `vocabulary.yaml` and then used — or `counter <term>`, and `blocked` in
     /// front of any of them when the sentence names two members of one group.
     static func picked(word: String, term: String, sentence: String?, dry: Bool) -> Int32 {
         let config = (try? ConfigStore.load()) ?? Config()
         var answer = CorrectionRecording.picked(
-            word, proposedBy: term, in: config.vocabulary.terms
+            word, proposedBy: term, in: Array(config.vocabulary.terms.keys)
         )
-        if case .create(let name, let kind) = answer, !dry {
+        if case .create(let name) = answer, !dry {
             do {
-                try ConfigWriter.addVocabularyTerm(name, kind: kind)
+                try ConfigWriter.addVocabularyTerm(name)
             } catch {
                 print("✗ \(error.localizedDescription)")
                 return 1
@@ -199,7 +196,7 @@ enum SoundGroupCommand {
         let row: CorrectionRecording.Row
         switch answer {
         case .use(let already): row = .use(term: already, span: word, heard: nil)
-        case .create(let name, _): row = .use(term: name, span: word, heard: nil)
+        case .create(let name): row = .use(term: name, span: word, heard: nil)
         case .counter(let proposed): row = .counter(term: proposed, span: word)
         }
         let groups = SoundGroup.groups(
@@ -223,7 +220,7 @@ enum SoundGroupCommand {
         }
         switch answer {
         case .use(let already): print("use \(already)")
-        case .create(let name, let kind): print("create \(name) \(kind.rawValue)")
+        case .create(let name): print("create \(name)")
         case .counter(let proposed): print("counter \(proposed)")
         }
         return 0
