@@ -47,7 +47,7 @@ extension SentenceReadings: JudgeScoring {
     /// Trained on exactly `cache`'s repository and revision.
     static let judgeCache = MLXModelCache(
         repository: "znaat/parrotflow-term-judge",
-        revision: "36b95c4ada566556cd1a39e16be285c5eba30a80",
+        revision: "ec1da2630dd67e6c9918650351f5fce2dc4d48df",
         files: judgeSums.keys.sorted(),
         directory: AppVariant.supportDirectory
             .appendingPathComponent("models/term-judge", isDirectory: true),
@@ -57,8 +57,8 @@ extension SentenceReadings: JudgeScoring {
     )
 
     static let judgeSums = [
-        "adapter_config.json": "9182e28119323bacbdb270902d6ca12370367b51f5bc6e33b6b368a3247b761d",
-        "adapters.safetensors": "df97c1e0bb663440950c4321974ab1bcb657f296d16f2e84b084535f7190df85",
+        "adapter_config.json": "d9b0770135c2dbefb7e1da23599762b7146f25e22ace76b8a003280160835ae8",
+        "adapters.safetensors": "5e0fc36d2a807aafc4b816e5ce45d31532ce8fb65eb2c474e9fa5a42b1479396",
     ]
 
     /// The prompt the published adapter was trained on.
