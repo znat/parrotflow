@@ -943,9 +943,13 @@ of these hold:
   `vocabulary-uses.yaml` for the term, from a correction or a pill answer,
   has that `heard:`. Typed rows (`from: seeded`) and counters do not count.
 
-A write over nothing but small words, such as "What" -> UAT, becomes a leave
-under the same conditions. Any other write stays a write. A place shared by
-several terms is left as judged.
+A write over nothing but grammar words, such as "What" -> UAT, becomes a leave
+too, unless the spelling is learned, confirmed, or only differs in capitals or
+spaces. Grammar words are the small words of the language, and any place where
+the syrinx parse tags every word as a pronoun, article, preposition, auxiliary,
+conjunction, particle or interjection: "f" -> `F#` in a sentence where "f" is a
+stray sound. Without the parser, the small words decide alone. Any other write
+stays a write. A place shared by several terms is left as judged.
 The ordinary words are those wordfreq counts at least once per million words
 (Zipf 3.0) in that language, in `built-in/data/ordinary-<lang>.txt`. A
 language with no list has no ordinary word. The log says each move, such as

@@ -1,6 +1,6 @@
 import Foundation
 
-/// `--ordinary-leave <rows.jsonl>` — runs `OrdinaryLeave.revise` on invented
+/// `--ordinary-leave <rows.jsonl> [--with-parse]` — runs `OrdinaryLeave.revise` on invented
 /// places with the first vocabulary step of the loaded config, and the stored
 /// answers in its `vocabulary-uses.yaml`. No judge model: each row gives the
 /// judge's P(yes), and the step's cut-offs turn it into a verdict.
@@ -11,8 +11,10 @@ import Foundation
 /// The dictation's language is read off the sentence as the vocabulary step
 /// reads it, unless `language` names it. `taught` and `group` (the members) set the place. `why` is
 /// `ordinary` when the ask leaves, else the reason it is kept. `ordinary` is
-/// the word-list answer alone. Each is checked when present. Prints one line
-/// per row, `<n>/<n> as expected` and `moved <n>`.
+/// the word-list answer alone. Each is checked when present. `words` (`at`,
+/// `len`, `text`, `upos`) stands in for the parse; with `--with-parse` the cached
+/// parser reads a row that has none. Prints one line per row, `<n>/<n> as
+/// expected` and `moved <n>`.
 enum OrdinaryLeaveCommand {
 
     private struct Row: Decodable {
@@ -26,9 +28,18 @@ enum OrdinaryLeaveCommand {
         let want: String?
         let why: String?
         let ordinary: Bool?
+        let words: [JudgeMemory.Word]?
     }
 
-    static func run(rows path: String) -> Int32 {
+    static func run(rows path: String, parse: Bool) -> Int32 {
+        if parse, !SlotModel.isCached {
+            print("the parser is not downloaded")
+            return 2
+        }
+        return Blocking.run { await score(path, parse: parse) }
+    }
+
+    private static func score(_ path: String, parse: Bool) async -> Int32 {
         let rows: [Row]
         do {
             rows = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n")
@@ -64,11 +75,18 @@ enum OrdinaryLeaveCommand {
             let language = row.language ?? Pipeline.language(of: text, config: config)
             let verdict = TermJudge.verdict(row.p, by: step.vocabulary.judgeCutoffs, taught: change.taught)
             let judged = TermJudge.Judgement(verdict: verdict, asked: [.init(term: row.term, prompt: "", yes: row.p)])
-            let got = OrdinaryLeave.revise(
-                [judged], changes: [change], uses: uses, language: language, options: step.vocabulary
-            )[0]?.verdict ?? verdict
-            let why = OrdinaryLeave.kept(change, verdict: verdict, uses: uses, language: language)?.rawValue
-                ?? "ordinary"
+            var words = row.words
+            if parse, words == nil {
+                words = await SyrinxParser.field(for: text, language: language, stage: "vocabulary", vectors: false)?
+                    .words.map { JudgeMemory.Word(at: $0.at, len: $0.len, text: $0.text, upos: $0.upos) }
+            }
+            let tagged = words ?? []
+            let got = await OrdinaryLeave.revise(
+                [judged], changes: [change], in: text, uses: uses, language: language, options: step.vocabulary
+            ) { tagged }[0]?.verdict ?? verdict
+            let grammar = OrdinaryLeave.grammar(range, in: text, words: tagged)
+            let why = OrdinaryLeave.kept(
+                change, verdict: verdict, grammar: grammar, uses: uses, language: language)?.rawValue ?? "ordinary"
             let ordinary = OrdinaryLeave.ordinary(change.was, language: language)
             if got != verdict { moved += 1 }
             let ok = (row.want.map { $0 == got.rawValue } ?? true) && (row.why.map { $0 == why } ?? true)

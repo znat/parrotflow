@@ -19,3 +19,9 @@
 {"id": "write-ordinary-not-small", "term": "Claudia", "sentence": "Ask [cloud] to review the pull request before lunch.", "p": 0.95, "want": "write", "why": "not an ask"}
 {"id": "write-plural-not-small", "term": "Cannes", "sentence": "We flew to [cans] for the film festival in May.", "p": 0.95, "want": "write", "why": "not an ask", "ordinary": true}
 {"id": "write-slash", "term": "Ando", "sentence": "Send the invoice by post [and/or] by email before Friday.", "p": 0.95, "want": "leave", "why": "ordinary", "ordinary": true}
+{"id": "write-grammar-tag", "term": "Ray", "sentence": "[Re] the invoice, I sent it to the client this morning.", "p": 0.95, "want": "leave", "why": "ordinary", "words": [{"at": 0, "len": 2, "text": "Re", "upos": "ADP"}]}
+{"id": "write-grammar-letter", "term": "F#", "sentence": "We should [f] keep the old kitchen table.", "p": 0.95, "want": "leave", "why": "ordinary", "ordinary": false, "words": [{"at": 10, "len": 1, "text": "f", "upos": "PART"}]}
+{"id": "write-grammar-no-parse", "term": "Ray", "sentence": "[Re] the invoice, I sent it to the client this morning.", "p": 0.95, "want": "write", "why": "not an ask"}
+{"id": "write-grammar-and-noun", "term": "Redux", "sentence": "Read [the docks] before the boat leaves.", "p": 0.95, "want": "write", "why": "not an ask", "words": [{"at": 5, "len": 3, "text": "the", "upos": "DET"}, {"at": 9, "len": 5, "text": "docks", "upos": "NOUN"}]}
+{"id": "write-grammar-taught", "term": "Ray", "sentence": "[Re] signed the lease on Tuesday.", "p": 0.95, "want": "write", "why": "taught", "taught": true, "words": [{"at": 0, "len": 2, "text": "Re", "upos": "INTJ"}]}
+{"id": "ask-grammar-unlisted", "term": "Ray", "sentence": "[Rhay] signed the lease on Tuesday.", "p": 0.3, "want": "ask", "why": "not ordinary", "words": [{"at": 0, "len": 4, "text": "Rhay", "upos": "INTJ"}]}

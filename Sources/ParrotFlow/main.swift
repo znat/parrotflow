@@ -547,10 +547,10 @@ if let index = arguments.firstIndex(of: "--judge-memory-replay") {
 
 if let index = arguments.firstIndex(of: "--ordinary-leave") {
     guard arguments.indices.contains(index + 1) else {
-        print("usage: ParrotFlow --ordinary-leave <rows.jsonl>")
+        print("usage: ParrotFlow --ordinary-leave <rows.jsonl> [--with-parse]")
         exit(2)
     }
-    exit(OrdinaryLeaveCommand.run(rows: arguments[index + 1]))
+    exit(OrdinaryLeaveCommand.run(rows: arguments[index + 1], parse: arguments.contains("--with-parse")))
 }
 
 if let index = arguments.firstIndex(of: "--selector") {
