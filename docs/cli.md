@@ -1028,7 +1028,7 @@ vocabulary step and its `vocabulary-uses.yaml`. One JSON row per place: `id`,
 which the step's cut-offs turn into a verdict. `taught` and `group` (the
 members) set the place. The language is detected on the sentence unless
 `language` names it. `want` (the
-verdict after the rule), `why` (`ordinary` when the ask leaves, else why it is
+verdict after the rule), `why` (`ordinary` when the ask or write leaves, else why it is
 kept: `not an ask`, `group`, `taught`, `case-only`, `not ordinary`,
 `confirmed`) and `ordinary` (the word lists alone) are checked when present.
 It prints one line per row, `<n>/<n> as expected` and `moved <n>`.

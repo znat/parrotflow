@@ -2,8 +2,9 @@ import Foundation
 
 /// Written `term_judge_ordinary_leave:`. After the judge and its memory, an ask
 /// on a place heard as ordinary words of the dictation's language becomes a
-/// leave, unless the term was confirmed at that heard spelling before. A write
-/// stays a write, and a group place is left as judged.
+/// leave, unless the term was confirmed at that heard spelling before. So does a
+/// write over nothing but small words ("What" -> UAT). Any other write stays a
+/// write, and a group place is left as judged.
 ///
 /// Replayed on the dev trace, group places kept: French 8 of 11 asks gone, 0
 /// term answers lost; English 22 of 63 asks gone, 5 of 25 term answers lost.
@@ -33,19 +34,25 @@ enum OrdinaryLeave {
         }
     }
 
-    /// Nil when the place's ask becomes a leave.
+    /// Nil when the place's ask, or its write over small words, becomes a leave.
     static func kept(
         _ change: VocabularyPass.Change, verdict: TermJudge.Verdict,
         uses: [String: [TermUses.Use]], language: String
     ) -> Kept? {
         let term = TermJudge.term(of: change)
-        if verdict != .ask { return .notAsk }
+        if verdict == .leave || verdict == .write && !small(change.was, language: language) { return .notAsk }
         if change.group.count > 1 { return .group }
         if change.taught { return .taught }
         if letters(change.was) == letters(term) { return .caseOnly }
         if !ordinary(change.was, language: language) { return .notOrdinary }
         if confirmed(term, heard: change.was, uses: uses) { return .confirmed }
         return nil
+    }
+
+    /// Every word is a function word of `language`.
+    static func small(_ heard: String, language: String) -> Bool {
+        let words = ExpectedSpelling.normalised(heard, plural: false)
+        return !words.isEmpty && ExpectedSpelling.onlySmallWords(words, in: language)
     }
 
     /// Every word is in the language's list, and one has two letters or more:
