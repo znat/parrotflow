@@ -211,5 +211,51 @@
     "people": "Praisy Mittakadapa; Nathan Zylbersztejn",
     "roster": "#sws-engineering; Tasmeen Kathuria; Microsoft Teams Calls; Praisy Mittakadapa",
     "want": "Hi Praisy, that's great, thank you."
+  },
+  {
+    "note": "negative: an ordinary word does not become part of a Slack app's name",
+    "text": "Do I need to do anything so that the gift is delivered to the team?",
+    "context": "Rebecca Stone: sure, here is the updated one.\nRebecca Stone: ok, cool. Thank you again.",
+    "place": "Rebecca Stone",
+    "people": "Rebecca Stone",
+    "roster": "Rebecca Stone; Microsoft Teams Calls",
+    "want": "Do I need to do anything so that the gift is delivered to the team?"
+  },
+  {
+    "note": "negative: an ordinary word does not become a first name",
+    "text": "Send an alert to one of our channels when the build is red on main.",
+    "context": "Rebecca Stone: the build failed again last night.",
+    "place": "Rebecca Stone",
+    "people": "Rebecca Stone",
+    "roster": "Martin Orrel; Rebecca Stone",
+    "want": "Send an alert to one of our channels when the build is red on main."
+  },
+  {
+    "note": "an ordinary word said as a name takes the loose floor",
+    "text": "Hey Mark, can you review this today?",
+    "context": "Rebecca Stone: the build failed again last night.",
+    "place": "Rebecca Stone",
+    "people": "Rebecca Stone",
+    "roster": "Marc Orrel; Rebecca Stone",
+    "want": "Hey Marc, can you review this today?"
+  },
+  {
+    "note": "negative: the same word, not said as a name",
+    "text": "Please leave a mark next to each line.",
+    "context": "Rebecca Stone: the build failed again last night.",
+    "place": "Rebecca Stone",
+    "people": "Rebecca Stone",
+    "roster": "Marc Orrel; Rebecca Stone",
+    "want": "Please leave a mark next to each line."
+  },
+  {
+    "note": "a first name in French, spelled another way",
+    "text": "Est-ce que tu peux demander à Mathieu de relire le document ?",
+    "context": "Rebecca Stone: merci, je regarde.",
+    "place": "Rebecca Stone",
+    "people": "Rebecca Stone",
+    "roster": "Matthieu Orrel; Rebecca Stone",
+    "language": "fr",
+    "want": "Est-ce que tu peux demander à Matthieu de relire le document ?"
   }
 ]
