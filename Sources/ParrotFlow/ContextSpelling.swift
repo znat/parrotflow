@@ -25,6 +25,8 @@ enum ContextSpelling {
     /// -8.0 and -12.0.
     static let codeFloor = -35.0
     /// A name off the window, near-missed. Right writes scored -6.4 and -6.8.
+    /// Only for a word said as a name, see `namesOnly`: "team" took "Teams"
+    /// from the Slack app "Microsoft Teams Calls" at -7.0.
     static let personFloor = -8.0
     static let prefixChars = 2000
     /// Seconds of scoring, the prototype's client timeout. What finished by
@@ -68,7 +70,7 @@ enum ContextSpelling {
         let sound: Double
         let exact: Bool
         let code: Bool
-        let person: Bool
+        var person: Bool
         let byword: Bool
         var delta: Double?
     }
@@ -98,7 +100,7 @@ enum ContextSpelling {
 
     // MARK: - The stage
 
-    static func apply(to text: String, scope: Scope) async -> StageResult {
+    static func apply(to text: String, scope: Scope, parses: ParseCache) async -> StageResult {
         let unchanged = StageResult(text: text, vars: ["count": .int(0)])
         var language = "en"
         if case .string(let named)? = scope["language"] { language = named }
@@ -111,16 +113,18 @@ enum ContextSpelling {
             in: text, screen: screen, language: language,
             tokens: Tagger.tokens(in: text, language: language)
         )
-        let found = capped(sparing(all, in: text, scope: scope))
-        guard !found.isEmpty else {
+        let clear = sparing(all, in: text, scope: scope)
+        guard !clear.isEmpty else {
             if all.isEmpty { Log.write("context spelling: no candidate") }
             return unchanged
         }
+        // Before `namesOnly`, which can wait 2 s for the parser.
         guard await SentenceReadings.shared.isLoaded else {
-            Log.write("context spelling: \(found.count) candidate(s) left alone;"
+            Log.write("context spelling: \(clear.count) candidate(s) left alone;"
                 + " the sentence model is not in memory yet")
             return unchanged
         }
+        let found = capped(await namesOnly(clear, in: text, language: language, parses: parses))
         let started = CFAbsoluteTimeGetCurrent()
         let totals: [Double]
         do {
@@ -213,6 +217,36 @@ enum ContextSpelling {
     /// One model pass each, about 100-200ms. The 47 prototype cases never
     /// found more than 5.
     static let maxScored = 8
+
+    /// `person` stays on a span that is no ordinary word, or that the parse
+    /// tags as a person: "Mark" is in the ordinary list. Without a parse, the
+    /// list decides alone.
+    static func namesOnly(
+        _ candidates: [Candidate], in text: String, language: String, parses: ParseCache
+    ) async -> [Candidate] {
+        let unsure = candidates.map { $0.person && OrdinaryLeave.ordinary($0.span, language: language) }
+        guard unsure.contains(true) else { return candidates }
+        var words: [(range: NSRange, person: Bool)] = []
+        // `field` would start a 283 MB fetch.
+        if SlotModel.isCached,
+           let parse = await parses.field(
+               for: text, language: language, stage: "context spelling", vectors: false) {
+            words = parse.words.filter { $0.text.contains(where: \.isLetter) }.map { word in
+                let start = text.index(text.startIndex, offsetBy: word.at)
+                let end = text.index(start, offsetBy: word.len)
+                return (NSRange(start..<end, in: text), word.ner == "person")
+            }
+        }
+        return zip(candidates, unsure).map { candidate, unsure in
+            guard unsure else { return candidate }
+            let said = words.filter {
+                candidate.start < $0.range.upperBound && $0.range.location < candidate.end
+            }
+            var settled = candidate
+            settled.person = !said.isEmpty && said.allSatisfy(\.person)
+            return settled
+        }
+    }
 
     /// The candidates worth a model pass, in their original order: exact
     /// matches first, then the closest.

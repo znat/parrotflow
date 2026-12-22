@@ -5,9 +5,9 @@
 #   scripts/check-context-spelling.sh [cases.json]
 #
 # Each case is a dictation, the screen it was said over, and the text the
-# app should write. Needs the sentence model already cached, and fails
-# without it; nothing here downloads it. Runs under a scratch config, so the
-# live one is not touched.
+# app should write. Needs the sentence model and the syrinx parser already
+# cached, and fails without them; nothing here downloads them. Runs under a
+# scratch config, so the live one is not touched.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BIN="$ROOT/.build/release/ParrotFlow"

@@ -1525,7 +1525,12 @@ a near vowel, unless the dictated word is an ordinary word of the dictation's
 language. Accents do not count, so "Jérôme" matches `Gérome` on screen. A
 person's name from Slack's people or roster may be further off by sound, 0.7
 instead of 0.85, when it stands for one word the dictionary does not know: so
-"Prizzy" becomes `Praisy`. A span that already holds the term as a word is not matched, so
+"Prizzy" becomes `Praisy`. Such a name is written even when the model likes the
+sentence a little less, but only over a word said as a name: one that is not in
+the ordinary words of the language, or that the syrinx parse tags as a person.
+So "Hey Mark" can become `Marc`, "leave a mark" stays, and "the team" does not become the `Teams` of a
+Slack app. When the parser is not downloaded or not ready, the ordinary words
+decide alone. A span that already holds the term as a word is not matched, so
 "Name, do you" keeps its "do". A name that is only English words joined by
 hyphens, such as `#thank-you`, is written English and not code: it needs the
 same gain as any exact match, so "Thank you" stays as said unless the model
@@ -1554,8 +1559,8 @@ model pass, so at most 8 are scored, exact matches first, and scoring stops at 5
 seconds with what it finished. `--context-spelling-test <cases.json>` runs it
 over a case file, where a case's `open` lists the places the vocabulary step
 leaves for the pill (`{was, now, word}`), and `scripts/check-context-spelling.sh` scores the invented
-cases in `tests/context-spelling-cases.json`. Both need the sentence model
-already cached.
+cases in `tests/context-spelling-cases.json`. Both need the sentence model and
+the syrinx parser already cached.
 
 ## Input: what is already in the field
 

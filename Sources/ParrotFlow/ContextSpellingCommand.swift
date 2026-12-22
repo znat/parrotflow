@@ -12,7 +12,7 @@ import MLX
 ///
 /// Each case is scored twice with the model loaded. `score_ms` is the second
 /// call, `first_ms` the first. `candidates_ms` is finding the candidates,
-/// espeak included.
+/// espeak and the parse included.
 enum ContextSpellingCommand {
 
     struct Case: Decodable {
@@ -77,9 +77,17 @@ enum ContextSpellingCommand {
             print("✗ the sentence model is not cached at \(SentenceReadings.directory.path)")
             return 1
         }
+        guard SlotModel.isCached else {
+            print("✗ the parser is not cached")
+            return 1
+        }
         let run = Blocking.run { () async -> (rows: [Row], loaded: Int)? in
             do { try await SentenceReadings.shared.prepare() } catch {
                 print("✗ the sentence model did not load: \(error.localizedDescription)")
+                return nil
+            }
+            do { _ = try await SyrinxParser.shared.prepare() } catch {
+                print("✗ the parser did not load: \(error.localizedDescription)")
                 return nil
             }
             let loaded = Memory.activeMemory
@@ -133,11 +141,13 @@ enum ContextSpellingCommand {
         })
         defer { OpenPlaces.forget(run) }
         let finding = CFAbsoluteTimeGetCurrent()
-        let found = ContextSpelling.capped(ContextSpelling.sparing(
+        let clear = ContextSpelling.sparing(
             ContextSpelling.candidates(
                 in: item.text, screen: screen, language: language,
                 tokens: Tagger.tokens(in: item.text, language: language)),
-            in: item.text, scope: Scope(values: ["press.run": .int(run)])))
+            in: item.text, scope: Scope(values: ["press.run": .int(run)]))
+        let found = ContextSpelling.capped(await ContextSpelling.namesOnly(
+            clear, in: item.text, language: language, parses: ParseCache()))
         let findMs = ((CFAbsoluteTimeGetCurrent() - finding) * 10000).rounded() / 10
         var result = Row(case: index, text: item.text, candidates: found, chosen: [],
                          output: item.text, candidatesMs: findMs)

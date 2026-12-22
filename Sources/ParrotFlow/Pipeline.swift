@@ -839,7 +839,7 @@ struct Pipeline: Equatable, Codable {
         case .vocabulary:
             return await settleVocabulary(step, on: text, config: config, scope: scope)
         case .contextSpelling:
-            return await ContextSpelling.apply(to: text, scope: scope)
+            return await ContextSpelling.apply(to: text, scope: scope, parses: parses)
         case .transform:
             return await runTransform(step, on: text, config: config, scope: scope, parses: parses)
         }
