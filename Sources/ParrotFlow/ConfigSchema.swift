@@ -313,7 +313,8 @@ enum ConfigSchema {
                 default: true),
             key("term_judge_ordinary_leave", .bool,
                 "An ask on a word that is ordinary in the dictation's language becomes a"
-                    + " leave, unless you confirmed the term at that spelling before. A write stays a write.",
+                    + " leave, unless you confirmed the term at that spelling before. So does a write"
+                    + " over nothing but small words, such as \"What\" -> UAT.",
                 default: true),
             key("term_judge_adapter", .text,
                 "Experimental: a local adapter folder in place of the download. Its base must"
@@ -393,7 +394,8 @@ enum ConfigSchema {
                     "vocabulary: the term's stored answers move the judge's verdict one step.",
                     default: true),
                 key("term_judge_ordinary_leave", .bool,
-                    "vocabulary: an ask on an ordinary word of the dictation's language becomes a leave.",
+                    "vocabulary: an ask on an ordinary word of the dictation's language, or a write"
+                        + " over nothing but small words, becomes a leave.",
                     default: true),
                 key("term_judge_adapter", .text,
                     "vocabulary: a local term judge adapter folder."),

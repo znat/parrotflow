@@ -11,3 +11,11 @@
 {"id": "write", "term": "Qwen", "sentence": "Dis-moi [quand] tu pars demain matin avec les enfants.", "p": 0.9, "want": "write", "why": "not an ask", "ordinary": true}
 {"id": "group", "term": "Qwen", "sentence": "Dis-moi [quand] tu pars demain matin avec les enfants.", "p": 0.3, "group": ["Qwen", "Gwen"], "want": "ask", "why": "group", "ordinary": true}
 {"id": "possessive", "term": "Clawd", "sentence": "Ask [cloud's] team to review the pull request.", "p": 0.3, "want": "ask", "why": "not ordinary", "ordinary": false}
+{"id": "write-what", "term": "UAT", "sentence": "[What] time does the bakery open on Sunday?", "p": 0.95, "want": "leave", "why": "ordinary", "ordinary": true}
+{"id": "write-fr-si", "term": "Cy", "sentence": "[Si] tu passes au marché, prends des pommes.", "p": 0.95, "want": "leave", "why": "ordinary", "ordinary": true}
+{"id": "write-small-taught", "term": "UAT", "sentence": "[What] sign-off is planned for Thursday with the client.", "p": 0.95, "taught": true, "want": "write", "why": "taught"}
+{"id": "write-small-confirmed", "term": "Hu", "sentence": "[Who] trained the first version of the model yesterday.", "p": 0.95, "want": "write", "why": "confirmed"}
+{"id": "write-case-only", "term": "IT", "sentence": "Ask [it] to reset the password on my laptop.", "p": 0.95, "want": "write", "why": "case-only"}
+{"id": "write-ordinary-not-small", "term": "Claudia", "sentence": "Ask [cloud] to review the pull request before lunch.", "p": 0.95, "want": "write", "why": "not an ask"}
+{"id": "write-plural-not-small", "term": "Cannes", "sentence": "We flew to [cans] for the film festival in May.", "p": 0.95, "want": "write", "why": "not an ask", "ordinary": true}
+{"id": "write-slash", "term": "Ando", "sentence": "Send the invoice by post [and/or] by email before Friday.", "p": 0.95, "want": "leave", "why": "ordinary", "ordinary": true}

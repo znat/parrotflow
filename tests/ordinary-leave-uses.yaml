@@ -15,3 +15,8 @@ terms:
       from: correction
       counter: true
       heard: "cloud"
+  "Hu":
+    - said: "Hu trained the model."
+      span: "Hu"
+      from: chosen
+      heard: "who"

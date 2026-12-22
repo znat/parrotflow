@@ -943,7 +943,9 @@ of these hold:
   `vocabulary-uses.yaml` for the term, from a correction or a pill answer,
   has that `heard:`. Typed rows (`from: seeded`) and counters do not count.
 
-A write stays a write, and a place shared by several terms is left as judged.
+A write over nothing but small words, such as "What" -> UAT, becomes a leave
+under the same conditions. Any other write stays a write. A place shared by
+several terms is left as judged.
 The ordinary words are those wordfreq counts at least once per million words
 (Zipf 3.0) in that language, in `built-in/data/ordinary-<lang>.txt`. A
 language with no list has no ordinary word. The log says each move, such as
