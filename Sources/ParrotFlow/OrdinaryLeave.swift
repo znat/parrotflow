@@ -27,17 +27,17 @@ enum OrdinaryLeave {
         options: Pipeline.VocabularyOptions, words: () async -> [JudgeMemory.Word]?
     ) async -> [TermJudge.Judgement?] {
         guard options.isOn(\.judgeOrdinaryLeave) else { return judged }
-        func why(_ judgement: TermJudge.Judgement, _ change: VocabularyPass.Change, grammar: Bool) -> Kept? {
-            kept(change, verdict: judgement.verdict, grammar: grammar, uses: uses, language: language)
+        func why(_ judgement: TermJudge.Judgement, _ change: VocabularyPass.Change, said: Said?) -> Kept? {
+            kept(change, verdict: judgement.verdict, said: said, uses: uses, language: language)
         }
-        // Parsed only when the tags could move a place.
+        // Parsed only when the tags could decide a write.
         let unsure = zip(judged, changes).contains { judgement, change in
-            judgement.map { why($0, change, grammar: false) != nil && why($0, change, grammar: true) == nil } ?? false
+            judgement.map { $0.verdict == .write && why($0, change, said: .grammar) == nil } ?? false
         }
         let words = unsure ? await words() ?? [] : []
         return zip(judged, changes).map { judgement, change in
-            let grammar = grammar(change.range, in: text, words: words)
-            guard let judgement, why(judgement, change, grammar: grammar) == nil else { return judgement }
+            let said = said(change.range, in: text, words: words)
+            guard let judgement, why(judgement, change, said: said) == nil else { return judgement }
             let reason = judgement.verdict == .write ? "grammar words" : "ordinary in \(language)"
             Log.write("ordinary word: \"\(change.was)\" -> \(TermJudge.term(of: change))"
                 + " \(judgement.verdict.rawValue) -> leave (\(reason), never confirmed)")
@@ -46,14 +46,17 @@ enum OrdinaryLeave {
     }
 
     /// Nil when the place's ask, or its write over grammar words, becomes a leave.
-    /// `grammar` is what the parse says; the small words need no parse.
+    /// The small words need no parse, but one said as a name keeps its write:
+    /// "Ask Will" -> Wil.
     static func kept(
-        _ change: VocabularyPass.Change, verdict: TermJudge.Verdict, grammar: Bool,
+        _ change: VocabularyPass.Change, verdict: TermJudge.Verdict, said: Said?,
         uses: [String: [TermUses.Use]], language: String
     ) -> Kept? {
         let term = TermJudge.term(of: change)
         if verdict == .leave { return .notAsk }
-        if verdict == .write, !grammar, !small(change.was, language: language) { return .notAsk }
+        if verdict == .write, said != .grammar, said == .name || !small(change.was, language: language) {
+            return .notAsk
+        }
         if change.group.count > 1 { return .group }
         if change.taught { return .taught }
         if letters(change.was) == letters(term) { return .caseOnly }
@@ -64,14 +67,25 @@ enum OrdinaryLeave {
 
     private static let grammarTags: Set<String> = ["PRON", "DET", "ADP", "AUX", "CCONJ", "SCONJ", "PART", "INTJ"]
 
-    /// Every word of the place has a grammar tag in the parse.
-    static func grammar(_ range: Range<String.Index>, in text: String, words: [JudgeMemory.Word]) -> Bool {
+    /// How the parse reads a place.
+    enum Said {
+        /// Every word has a grammar tag.
+        case grammar
+        /// Some word is a proper noun.
+        case name
+        case other
+    }
+
+    /// Nil without a parse of the place.
+    static func said(_ range: Range<String.Index>, in text: String, words: [JudgeMemory.Word]) -> Said? {
         let start = text.distance(from: text.startIndex, to: range.lowerBound)
         let end = text.distance(from: text.startIndex, to: range.upperBound)
         let inside = words.filter {
             $0.at < end && start < $0.at + $0.len && $0.text.contains { $0.isLetter || $0.isNumber }
         }
-        return !inside.isEmpty && inside.allSatisfy { grammarTags.contains($0.upos) }
+        if inside.isEmpty { return nil }
+        if inside.contains(where: { $0.upos == "PROPN" }) { return .name }
+        return inside.allSatisfy { grammarTags.contains($0.upos) } ? .grammar : .other
     }
 
     /// Every word is a function word of `language`.

@@ -948,7 +948,8 @@ too, unless the spelling is learned, confirmed, or only differs in capitals or
 spaces. Grammar words are the small words of the language, and any place where
 the syrinx parse tags every word as a pronoun, article, preposition, auxiliary,
 conjunction, particle or interjection: "f" -> `F#` in a sentence where "f" is a
-stray sound. Without the parser, the small words decide alone. Any other write
+stray sound. A small word the parse tags as a name keeps its write: "Ask Will"
+can become `Wil`. Without the parser, the small words decide alone. Any other write
 stays a write. A place shared by several terms is left as judged.
 The ordinary words are those wordfreq counts at least once per million words
 (Zipf 3.0) in that language, in `built-in/data/ordinary-<lang>.txt`. A

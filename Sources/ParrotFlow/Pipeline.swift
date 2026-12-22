@@ -127,8 +127,8 @@ struct Pipeline: Equatable, Codable {
         /// stored answers move the judge's verdict — see `JudgeMemory`.
         var judgeMemory: Bool?
         /// Written `term_judge_ordinary_leave:`. On until written false: an ask
-        /// on ordinary words of the dictation's language becomes a leave — see
-        /// `OrdinaryLeave`.
+        /// on ordinary words of the dictation's language, or a write over
+        /// grammar words, becomes a leave — see `OrdinaryLeave`.
         var judgeOrdinaryLeave: Bool?
         /// Written `term_judge_adapter:`, a local adapter folder in place of
         /// the download, `~` expanded.

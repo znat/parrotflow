@@ -25,3 +25,5 @@
 {"id": "write-grammar-and-noun", "term": "Redux", "sentence": "Read [the docks] before the boat leaves.", "p": 0.95, "want": "write", "why": "not an ask", "words": [{"at": 5, "len": 3, "text": "the", "upos": "DET"}, {"at": 9, "len": 5, "text": "docks", "upos": "NOUN"}]}
 {"id": "write-grammar-taught", "term": "Ray", "sentence": "[Re] signed the lease on Tuesday.", "p": 0.95, "want": "write", "why": "taught", "taught": true, "words": [{"at": 0, "len": 2, "text": "Re", "upos": "INTJ"}]}
 {"id": "ask-grammar-unlisted", "term": "Ray", "sentence": "[Rhay] signed the lease on Tuesday.", "p": 0.3, "want": "ask", "why": "not ordinary", "words": [{"at": 0, "len": 4, "text": "Rhay", "upos": "INTJ"}]}
+{"id": "write-small-name", "term": "Wil", "sentence": "Ask [Will] to water the plants on Friday.", "p": 0.95, "want": "write", "why": "not an ask", "words": [{"at": 4, "len": 4, "text": "Will", "upos": "PROPN"}]}
+{"id": "write-small-verb", "term": "Wil", "sentence": "[Will] the shop be open on Friday?", "p": 0.95, "want": "leave", "why": "ordinary", "words": [{"at": 0, "len": 4, "text": "Will", "upos": "AUX"}]}

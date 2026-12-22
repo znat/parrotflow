@@ -10,7 +10,7 @@ import Foundation
 ///
 /// The dictation's language is read off the sentence as the vocabulary step
 /// reads it, unless `language` names it. `taught` and `group` (the members) set the place. `why` is
-/// `ordinary` when the ask leaves, else the reason it is kept. `ordinary` is
+/// `ordinary` when the ask or write leaves, else the reason it is kept. `ordinary` is
 /// the word-list answer alone. Each is checked when present. `words` (`at`,
 /// `len`, `text`, `upos`) stands in for the parse; with `--with-parse` the cached
 /// parser reads a row that has none. Prints one line per row, `<n>/<n> as
@@ -40,6 +40,12 @@ enum OrdinaryLeaveCommand {
     }
 
     private static func score(_ path: String, parse: Bool) async -> Int32 {
+        if parse {
+            do { _ = try await SyrinxParser.shared.prepare() } catch {
+                print("the parser did not load: \(error.localizedDescription)")
+                return 2
+            }
+        }
         let rows: [Row]
         do {
             rows = try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n")
@@ -84,9 +90,9 @@ enum OrdinaryLeaveCommand {
             let got = await OrdinaryLeave.revise(
                 [judged], changes: [change], in: text, uses: uses, language: language, options: step.vocabulary
             ) { tagged }[0]?.verdict ?? verdict
-            let grammar = OrdinaryLeave.grammar(range, in: text, words: tagged)
+            let said = OrdinaryLeave.said(range, in: text, words: tagged)
             let why = OrdinaryLeave.kept(
-                change, verdict: verdict, grammar: grammar, uses: uses, language: language)?.rawValue ?? "ordinary"
+                change, verdict: verdict, said: said, uses: uses, language: language)?.rawValue ?? "ordinary"
             let ordinary = OrdinaryLeave.ordinary(change.was, language: language)
             if got != verdict { moved += 1 }
             let ok = (row.want.map { $0 == got.rawValue } ?? true) && (row.why.map { $0 == why } ?? true)
