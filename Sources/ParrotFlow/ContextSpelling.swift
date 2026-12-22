@@ -113,17 +113,18 @@ enum ContextSpelling {
             in: text, screen: screen, language: language,
             tokens: Tagger.tokens(in: text, language: language)
         )
-        let found = capped(await namesOnly(
-            sparing(all, in: text, scope: scope), in: text, language: language, parses: parses))
-        guard !found.isEmpty else {
+        let clear = sparing(all, in: text, scope: scope)
+        guard !clear.isEmpty else {
             if all.isEmpty { Log.write("context spelling: no candidate") }
             return unchanged
         }
+        // Before `namesOnly`, which can wait 2 s for the parser.
         guard await SentenceReadings.shared.isLoaded else {
-            Log.write("context spelling: \(found.count) candidate(s) left alone;"
+            Log.write("context spelling: \(clear.count) candidate(s) left alone;"
                 + " the sentence model is not in memory yet")
             return unchanged
         }
+        let found = capped(await namesOnly(clear, in: text, language: language, parses: parses))
         let started = CFAbsoluteTimeGetCurrent()
         let totals: [Double]
         do {
