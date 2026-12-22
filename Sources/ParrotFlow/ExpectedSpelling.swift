@@ -62,14 +62,17 @@ struct ExpectedSpelling: Equatable {
 
     /// Whether every word, split on spaces, apostrophes and hyphens, is a
     /// small word of `language`. Nil: of English or of French. A word counts
-    /// with or without a trailing `s`, so "hers" is "her".
-    static func onlySmallWords(_ words: [String], in language: String?) -> Bool {
+    /// with or without a trailing `s`, so "hers" is "her", unless `plural` is
+    /// false: "cans" is not "can".
+    static func onlySmallWords(_ words: [String], in language: String?, plural: Bool = true) -> Bool {
         let edges = CharacterSet.punctuationCharacters
         let pieces = words.flatMap { $0.split { $0 == "'" || $0 == "-" }.map { $0.trimmingCharacters(in: edges) } }
             .filter { !$0.isEmpty }
         let lists = language.map { [smallWords[$0]].compactMap { $0 } } ?? Array(smallWords.values)
         return lists.contains { list in
-            pieces.allSatisfy { list.contains($0) || ($0.hasSuffix("s") && list.contains(String($0.dropLast()))) }
+            pieces.allSatisfy {
+                list.contains($0) || (plural && $0.hasSuffix("s") && list.contains(String($0.dropLast())))
+            }
         }
     }
 

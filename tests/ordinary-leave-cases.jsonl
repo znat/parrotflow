@@ -17,3 +17,5 @@
 {"id": "write-small-confirmed", "term": "Hu", "sentence": "[Who] trained the first version of the model yesterday.", "p": 0.95, "want": "write", "why": "confirmed"}
 {"id": "write-case-only", "term": "IT", "sentence": "Ask [it] to reset the password on my laptop.", "p": 0.95, "want": "write", "why": "case-only"}
 {"id": "write-ordinary-not-small", "term": "Claudia", "sentence": "Ask [cloud] to review the pull request before lunch.", "p": 0.95, "want": "write", "why": "not an ask"}
+{"id": "write-plural-not-small", "term": "Cannes", "sentence": "We flew to [cans] for the film festival in May.", "p": 0.95, "want": "write", "why": "not an ask", "ordinary": true}
+{"id": "write-slash", "term": "Ando", "sentence": "Send the invoice by post [and/or] by email before Friday.", "p": 0.95, "want": "leave", "why": "ordinary", "ordinary": true}

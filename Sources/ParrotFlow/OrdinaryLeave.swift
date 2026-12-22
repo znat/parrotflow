@@ -51,8 +51,8 @@ enum OrdinaryLeave {
 
     /// Every word is a function word of `language`.
     static func small(_ heard: String, language: String) -> Bool {
-        let words = ExpectedSpelling.normalised(heard, plural: false)
-        return !words.isEmpty && ExpectedSpelling.onlySmallWords(words, in: language)
+        let words = ExpectedSpelling.normalised(heard.replacingOccurrences(of: "/", with: " "), plural: false)
+        return !words.isEmpty && ExpectedSpelling.onlySmallWords(words, in: language, plural: false)
     }
 
     /// Every word is in the language's list, and one has two letters or more:
