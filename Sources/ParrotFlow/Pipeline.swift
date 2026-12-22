@@ -127,8 +127,8 @@ struct Pipeline: Equatable, Codable {
         /// stored answers move the judge's verdict — see `JudgeMemory`.
         var judgeMemory: Bool?
         /// Written `term_judge_ordinary_leave:`. On until written false: an ask
-        /// on ordinary words of the dictation's language becomes a leave — see
-        /// `OrdinaryLeave`.
+        /// on ordinary words of the dictation's language, or a write over
+        /// grammar words, becomes a leave — see `OrdinaryLeave`.
         var judgeOrdinaryLeave: Bool?
         /// Written `term_judge_adapter:`, a local adapter folder in place of
         /// the download, `~` expanded.
@@ -837,7 +837,7 @@ struct Pipeline: Equatable, Codable {
         case .input:
             return readInputBox(on: text, scope: scope)
         case .vocabulary:
-            return await settleVocabulary(step, on: text, config: config, scope: scope)
+            return await settleVocabulary(step, on: text, config: config, scope: scope, parses: parses)
         case .contextSpelling:
             return await ContextSpelling.apply(to: text, scope: scope, parses: parses)
         case .transform:
@@ -1045,7 +1045,7 @@ struct Pipeline: Equatable, Codable {
     /// substitutions are gathered, how the judge is asked, and which
     /// variables come back.
     private func settleVocabulary(
-        _ step: Step, on text: String, config: Config, scope: Scope
+        _ step: Step, on text: String, config: Config, scope: Scope, parses: ParseCache
     ) async -> StageResult {
         // A learned or an `expect:` spelling opens a place and writes nothing.
         // A case-only spelling and a pattern still write, and open no place.
@@ -1266,8 +1266,15 @@ struct Pipeline: Equatable, Codable {
                     cut: step.vocabulary.prompt == .v2 && step.vocabulary.isOn(\.judgeClauseCut)
                         ? TermJudge.ClauseCut(language: spoken) : nil)
             }
-            judged = OrdinaryLeave.revise(
-                judged, changes: changes, uses: uses, language: spoken, options: step.vocabulary)
+            judged = await OrdinaryLeave.revise(
+                judged, changes: changes, in: text, uses: uses, language: spoken, options: step.vocabulary
+            ) {
+                // `field` would start a 283 MB fetch.
+                guard SlotModel.isCached else { return nil }
+                return await parses.field(
+                    for: text, language: spoken, stage: "vocabulary", vectors: false
+                )?.words.map { JudgeMemory.Word(at: $0.at, len: $0.len, text: $0.text, upos: $0.upos) }
+            }
             span?.close("\(judged.compactMap { $0 }.count) of \(changes.count) judged")
         }
         gateSeconds = Date().timeIntervalSince(gatedAt)

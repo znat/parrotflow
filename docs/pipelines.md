@@ -410,7 +410,7 @@ With the term judge on, the default, it also publishes `vocabulary.term_judge`, 
 verdict is the one after the memory, and the log says which places it moved.
 With `term_judge_ordinary_leave` on, the default, an ask on ordinary words of
 the dictation's language is a leave, unless you confirmed the term at that spelling. So is a
-write over nothing but small words, such as `What -> UAT`. The log says which places it moved. A place asks one question. With
+write over nothing but grammar words, such as `What -> UAT`. The log says which places it moved. A place asks one question. With
 `term_judge_prompt: v2`, a group place asks one per member, and a written group
 place says which member: `write Kaelin`.
 Under `v2` with `term_judge_rivals` on, the default, a heard word that is one listed term

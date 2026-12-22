@@ -1019,14 +1019,16 @@ ones by term, and how many label-no places had N or more yes answers counted.
 model.
 
 ```sh
-$PF --ordinary-leave <rows.jsonl>   # no judge model
+$PF --ordinary-leave <rows.jsonl> [--with-parse]   # no judge model
 ```
 
 Runs `term_judge_ordinary_leave` on invented places with the config's first
 vocabulary step and its `vocabulary-uses.yaml`. One JSON row per place: `id`,
 `term`, `sentence` (heard spelling in brackets) and `p`, the judge's P(yes),
 which the step's cut-offs turn into a verdict. `taught` and `group` (the
-members) set the place. The language is detected on the sentence unless
+members) set the place. `words` (`at`, `len`, `text`, `upos`) stands in for the
+parse; with `--with-parse` the cached parser reads a row that has none. The
+language is detected on the sentence unless
 `language` names it. `want` (the
 verdict after the rule), `why` (`ordinary` when the ask or write leaves, else why it is
 kept: `not an ask`, `group`, `taught`, `case-only`, `not ordinary`,

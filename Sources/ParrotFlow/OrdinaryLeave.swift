@@ -3,8 +3,9 @@ import Foundation
 /// Written `term_judge_ordinary_leave:`. After the judge and its memory, an ask
 /// on a place heard as ordinary words of the dictation's language becomes a
 /// leave, unless the term was confirmed at that heard spelling before. So does a
-/// write over nothing but small words ("What" -> UAT). Any other write stays a
-/// write, and a group place is left as judged.
+/// write over nothing but small words ("What" -> UAT) or words the parse tags as
+/// grammar ("f" -> F#). Any other write stays a write, and a group place is left
+/// as judged.
 ///
 /// Replayed on the dev trace, group places kept: French 8 of 11 asks gone, 0
 /// term answers lost; English 22 of 63 asks gone, 5 of 25 term answers lost.
@@ -22,31 +23,69 @@ enum OrdinaryLeave {
 
     static func revise(
         _ judged: [TermJudge.Judgement?], changes: [VocabularyPass.Change],
-        uses: [String: [TermUses.Use]], language: String, options: Pipeline.VocabularyOptions
-    ) -> [TermJudge.Judgement?] {
+        in text: String, uses: [String: [TermUses.Use]], language: String,
+        options: Pipeline.VocabularyOptions, words: () async -> [JudgeMemory.Word]?
+    ) async -> [TermJudge.Judgement?] {
         guard options.isOn(\.judgeOrdinaryLeave) else { return judged }
+        func why(_ judgement: TermJudge.Judgement, _ change: VocabularyPass.Change, said: Said?) -> Kept? {
+            kept(change, verdict: judgement.verdict, said: said, uses: uses, language: language)
+        }
+        // Parsed only when the tags could decide a write.
+        let unsure = zip(judged, changes).contains { judgement, change in
+            judgement.map { $0.verdict == .write && why($0, change, said: .grammar) == nil } ?? false
+        }
+        let words = unsure ? await words() ?? [] : []
         return zip(judged, changes).map { judgement, change in
-            guard let judgement, kept(change, verdict: judgement.verdict, uses: uses, language: language) == nil
-            else { return judgement }
+            let said = said(change.range, in: text, words: words)
+            guard let judgement, why(judgement, change, said: said) == nil else { return judgement }
+            let reason = judgement.verdict == .write ? "grammar words" : "ordinary in \(language)"
             Log.write("ordinary word: \"\(change.was)\" -> \(TermJudge.term(of: change))"
-                + " \(judgement.verdict.rawValue) -> leave (ordinary in \(language), never confirmed)")
+                + " \(judgement.verdict.rawValue) -> leave (\(reason), never confirmed)")
             return TermJudge.Judgement(verdict: .leave, asked: judgement.asked)
         }
     }
 
-    /// Nil when the place's ask, or its write over small words, becomes a leave.
+    /// Nil when the place's ask, or its write over grammar words, becomes a leave.
+    /// The small words need no parse, but one said as a name keeps its write:
+    /// "Ask Will" -> Wil.
     static func kept(
-        _ change: VocabularyPass.Change, verdict: TermJudge.Verdict,
+        _ change: VocabularyPass.Change, verdict: TermJudge.Verdict, said: Said?,
         uses: [String: [TermUses.Use]], language: String
     ) -> Kept? {
         let term = TermJudge.term(of: change)
-        if verdict == .leave || verdict == .write && !small(change.was, language: language) { return .notAsk }
+        if verdict == .leave { return .notAsk }
+        if verdict == .write, said != .grammar, said == .name || !small(change.was, language: language) {
+            return .notAsk
+        }
         if change.group.count > 1 { return .group }
         if change.taught { return .taught }
         if letters(change.was) == letters(term) { return .caseOnly }
-        if !ordinary(change.was, language: language) { return .notOrdinary }
+        if verdict == .ask, !ordinary(change.was, language: language) { return .notOrdinary }
         if confirmed(term, heard: change.was, uses: uses) { return .confirmed }
         return nil
+    }
+
+    private static let grammarTags: Set<String> = ["PRON", "DET", "ADP", "AUX", "CCONJ", "SCONJ", "PART", "INTJ"]
+
+    /// How the parse reads a place.
+    enum Said {
+        /// Every word has a grammar tag.
+        case grammar
+        /// Some word is a proper noun.
+        case name
+        case other
+    }
+
+    /// Nil without a parse of the place.
+    static func said(_ range: Range<String.Index>, in text: String, words: [JudgeMemory.Word]) -> Said? {
+        let start = text.distance(from: text.startIndex, to: range.lowerBound)
+        let end = text.distance(from: text.startIndex, to: range.upperBound)
+        let inside = words.filter {
+            $0.at < end && start < $0.at + $0.len && $0.text.contains { $0.isLetter || $0.isNumber }
+        }
+        if inside.isEmpty { return nil }
+        if inside.contains(where: { $0.upos == "PROPN" }) { return .name }
+        return inside.allSatisfy { grammarTags.contains($0.upos) } ? .grammar : .other
     }
 
     /// Every word is a function word of `language`.
