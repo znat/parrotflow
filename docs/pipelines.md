@@ -1559,8 +1559,8 @@ model pass, so at most 8 are scored, exact matches first, and scoring stops at 5
 seconds with what it finished. `--context-spelling-test <cases.json>` runs it
 over a case file, where a case's `open` lists the places the vocabulary step
 leaves for the pill (`{was, now, word}`), and `scripts/check-context-spelling.sh` scores the invented
-cases in `tests/context-spelling-cases.json`. Both need the sentence model
-already cached.
+cases in `tests/context-spelling-cases.json`. Both need the sentence model and
+the syrinx parser already cached.
 
 ## Input: what is already in the field
 

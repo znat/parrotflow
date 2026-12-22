@@ -77,9 +77,17 @@ enum ContextSpellingCommand {
             print("✗ the sentence model is not cached at \(SentenceReadings.directory.path)")
             return 1
         }
+        guard SlotModel.isCached else {
+            print("✗ the parser is not cached")
+            return 1
+        }
         let run = Blocking.run { () async -> (rows: [Row], loaded: Int)? in
             do { try await SentenceReadings.shared.prepare() } catch {
                 print("✗ the sentence model did not load: \(error.localizedDescription)")
+                return nil
+            }
+            do { _ = try await SyrinxParser.shared.prepare() } catch {
+                print("✗ the parser did not load: \(error.localizedDescription)")
                 return nil
             }
             let loaded = Memory.activeMemory
