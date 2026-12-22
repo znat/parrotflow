@@ -144,6 +144,8 @@ struct Learn: Equatable {
     /// The sentence before and after the change, already trimmed.
     let before: String
     let after: String
+    /// Yes creates the term, and then asks what it is.
+    var fresh = false
 
     /// The lead and the space after it, which is nothing when the change is
     /// the first word of its sentence. Most changes are, now that the window
@@ -3212,7 +3214,7 @@ private struct OfferContent: View {
             let face = Font.system(size: 14, weight: .medium)
             let mono = Font.system(size: 14, weight: .semibold, design: .monospaced)
             VStack(alignment: .leading, spacing: 16) {
-                PillHeading(title: "Learn this spelling?", theme: theme)
+                PillHeading(title: "Learn this spelling?", detail: it.fresh ? "New term" : nil, theme: theme)
                 (
                     Text(it.lead).font(face).foregroundColor(theme.muted)
                     + Text(it.heard).font(mono.weight(.medium)).foregroundColor(theme.muted)
@@ -3231,8 +3233,8 @@ private struct OfferContent: View {
     }
 
     @ViewBuilder private var learnFooter: some View {
-        if case .learn = headline {
-            Text("Remember it for the next dictation.")
+        if case .learn(let it) = headline {
+            Text(it.fresh ? "Remember it, then say what it is." : "Remember it for the next dictation.")
                 .font(.system(size: 10))
                 .foregroundStyle(theme.muted)
                 .padding(.horizontal, PillMetrics.padding)

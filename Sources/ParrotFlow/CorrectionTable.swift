@@ -5,6 +5,8 @@ import SwiftUI
 struct TaughtRule: Equatable {
     var heard: String
     var corrected: String
+    /// What the term is, typed in the panel when this rule creates it.
+    var definition: String?
 }
 
 /// One row of the panel.
@@ -41,15 +43,48 @@ final class CorrectionModel: ObservableObject {
     var onSubmit: (() -> Void)?
     var onCancel: (() -> Void)?
 
+    /// Would saving (heard, corrected) create a term. The app sets the same test
+    /// the pill uses.
+    var createsTerm: (String, String) -> Bool = { _, _ in true }
+    /// What each new term is, keyed by the row it was typed on, so fixing the
+    /// spelling keeps it. Read across every row that names the term.
+    @Published var definitions: [UUID: String] = [:]
+
     /// The rows that would be written. A row is a rule when both halves are
     /// filled in and they differ.
     func rules() -> [TaughtRule] {
-        rows.compactMap { row in
+        let fresh = Set(newTerms().map { $0.term.lowercased() })
+        return rows.compactMap { row in
             let heard = row.heard.trimmingCharacters(in: .whitespacesAndNewlines)
             let corrected = row.corrected.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !heard.isEmpty, !corrected.isEmpty, heard != corrected else { return nil }
-            return TaughtRule(heard: heard, corrected: corrected)
+            return TaughtRule(heard: heard, corrected: corrected,
+                              definition: fresh.contains(corrected.lowercased()) ? typed(for: corrected) : nil)
         }
+    }
+
+    /// Terms the rows would create, once each, with the first row that names it.
+    func newTerms() -> [(row: UUID, term: String)] {
+        var seen = Set<String>()
+        return rows.compactMap { row in
+            let heard = row.heard.trimmingCharacters(in: .whitespacesAndNewlines)
+            let corrected = row.corrected.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !heard.isEmpty, !corrected.isEmpty, heard != corrected,
+                  createsTerm(heard, corrected),
+                  seen.insert(corrected.lowercased()).inserted else { return nil }
+            return (row.id, corrected)
+        }
+    }
+
+    func definition(of row: UUID, term: String) -> Binding<String> {
+        Binding(get: { self.typed(for: term) ?? "" },
+                set: { self.definitions[row] = $0 })
+    }
+
+    private func typed(for term: String) -> String? {
+        rows.filter { $0.corrected.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == term.lowercased() }
+            .compactMap { definitions[$0.id] }
+            .first { !$0.isEmpty }
     }
 
     /// The sentence with what the panel taught applied to it.
@@ -77,6 +112,7 @@ final class CorrectionModel: ObservableObject {
     /// type it. That is 33 of the 56 sentences measured — see
     /// `VocabularySuggest`.
     func load(sentence: String, language: String? = nil) {
+        definitions = [:]
         self.sentence = sentence
         self.proposed = false
         rows = VocabularySuggest.rows(in: sentence, language: language).map {
@@ -93,6 +129,7 @@ final class CorrectionModel: ObservableObject {
     /// "Tasmeen spells T A S M E E N and Mick spells M I K" is two rules, and
     /// splitting them across two panels would mean saying it twice.
     func load(rules proposed: [(heard: String, corrected: String)], over sentence: String = "") {
+        definitions = [:]
         self.sentence = sentence
         self.proposed = true
         rows = proposed.map { proposal in
@@ -122,6 +159,15 @@ final class CorrectionModel: ObservableObject {
             focusFirstRow()
             return
         }
+        if let text = definitions.removeValue(forKey: id),
+           let gone = rows.first(where: { $0.id == id }) {
+            let term = gone.corrected.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if let heir = rows.first(where: {
+                $0.id != id && $0.corrected.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == term
+            }), definitions[heir.id] == nil {
+                definitions[heir.id] = text
+            }
+        }
         rows.removeAll { $0.id == id }
         if focus?.row == id { focusFirstRow() }
     }
@@ -136,7 +182,7 @@ final class CorrectionModel: ObservableObject {
 
     // MARK: - Focus
 
-    enum Column: Hashable { case heard, corrected }
+    enum Column: Hashable { case heard, corrected, definition }
 
     /// One editable thing on the panel.
     struct Cell: Hashable {
@@ -155,7 +201,7 @@ final class CorrectionModel: ObservableObject {
         rows.flatMap { row in
             [Cell(row: row.id, column: .heard),
              Cell(row: row.id, column: .corrected)]
-        }
+        } + newTerms().map { Cell(row: $0.row, column: .definition) }
     }
 
     /// One cell on, or back with Shift. Wraps, so Tab off the end of the last

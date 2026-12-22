@@ -67,6 +67,18 @@ settings untouched — and puts the corrected sentence back where it came from.
 A row with a blank right-hand side is skipped, so the words you did not come to
 fix cost nothing.
 
+**A new term asks what it is.** When a row would create a term the vocabulary
+does not have yet, the panel asks "What is Langfuse?" under the rows. A few
+words, such as `tracing tool for LLM apps`, are written as the term's
+`definition:`. The term judge reads it to tell the name from an ordinary word
+that sounds like it. A term the vocabulary already has asks nothing.
+
+When you fix one word in place, the pill asks instead: **Learn this spelling?**,
+with Yes, No and Edit. For a new term it says so, and Yes then opens a small
+"What is Langfuse?" panel where the pill was. Save needs some text. **Later**
+keeps the term without one, and the Vocabulary page in Settings lists it under
+**No definition** until you add it there.
+
 **A correction the other way teaches nothing to save.** When you put an
 ordinary word back over a term the app wrote — `Vercel` back to `Versailles` —
 no rule is offered. The rule would be the mirror of one you already have, and

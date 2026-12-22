@@ -49,6 +49,7 @@ struct CorrectionView: View {
             .frame(height: CorrectionMetrics.rowsHeight(model.rows.count))
 
             addRow
+            definitionFields
             if showsContext { learnedIn }
             actions
         }
@@ -56,7 +57,8 @@ struct CorrectionView: View {
         .frame(
             width: CorrectionMetrics.surfaceWidth,
             height: CorrectionMetrics.height(
-                forRows: model.rows.count, showsContext: showsContext
+                forRows: model.rows.count, showsContext: showsContext,
+                newTerms: model.newTerms().count
             ) - CorrectionMetrics.bleed * 2,
             alignment: .topLeading
         )
@@ -151,6 +153,44 @@ struct CorrectionView: View {
         .padding(.top, 6)
     }
 
+    /// One question per term the rows would create.
+    @ViewBuilder private var definitionFields: some View {
+        let fresh = model.newTerms()
+        if !fresh.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(fresh, id: \.row) { item in
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 8) {
+                            Text("What is \(item.term)?")
+                                .font(.system(size: 13, weight: .semibold))
+                                .lineLimit(1)
+                            Text("NEW TERM")
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                                .kerning(0.8)
+                                .foregroundStyle(theme.muted)
+                        }
+                        TextField("", text: model.definition(of: item.row, term: item.term),
+                                  prompt: Text("e.g. tracing tool for LLM apps"))
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 13))
+                            .focused($focused, equals: cell(item.row, .definition))
+                            .onSubmit { model.onSubmit?() }
+                            .correctionField(theme: theme, focused: focused == cell(item.row, .definition))
+                            .accessibilityLabel("What is \(item.term)?")
+                    }
+                    .padding(.top, 12)
+                }
+                Text("A few words. They tell the judge when the term is meant, "
+                    + "and when it is just a word that sounds like it.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(theme.muted)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 5)
+            }
+        }
+    }
+
     /// The complete context stays visible up to three lines; beyond that the
     /// panel remains bounded and the tail truncates rather than growing over
     /// the document it is correcting.
@@ -219,7 +259,7 @@ struct CorrectionView: View {
     }
 }
 
-private extension View {
+extension View {
     func correctionField(theme: ContextTheme, focused: Bool) -> some View {
         padding(.horizontal, 10)
             .padding(.vertical, 7)

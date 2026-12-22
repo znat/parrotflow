@@ -167,6 +167,29 @@ enum ConfigWriter {
         try updated.write(to: url, atomically: true, encoding: .utf8)
     }
 
+    struct Refused: LocalizedError { let errorDescription: String? }
+
+    /// Sets `definition:` on a term already in vocabulary.yaml. Empty removes it.
+    /// What the judge's prompt cannot hold is rewritten, not refused, so a typed
+    /// definition is never lost.
+    static func setVocabularyDefinition(_ definition: String, of term: String) throws {
+        let url = ConfigStore.vocabularyURL
+        let original = try String(contentsOf: url, encoding: .utf8)
+        let text = definition.components(separatedBy: .newlines).joined(separator: " ")
+            .replacingOccurrences(of: " \u{2014} ", with: ", ")
+            .replacingOccurrences(of: "[", with: "(")
+            .replacingOccurrences(of: "]", with: ")")
+            .trimmingCharacters(in: .whitespaces)
+        let changes: [VocabularyEdit.Change] = [
+            .termKey(term, key: "definition", value: text.isEmpty ? nil : ConfigEdit.scalar(text))
+        ]
+        let next = VocabularyEdit.applying(changes, to: original)
+        if let refusal = VocabularyEdit.refusal(of: next, from: original, changes: changes) {
+            throw Refused(errorDescription: refusal)
+        }
+        try next.write(to: url, atomically: true, encoding: .utf8)
+    }
+
     /// Writes a term with nothing under it but its kind.
     ///
     /// For a name the recogniser already spells right: there is no rendering

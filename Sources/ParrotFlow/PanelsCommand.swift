@@ -907,6 +907,13 @@ enum PanelsCommand {
                          before: "I wanna work on", after: ".")),
             Confidence.Reading(), open: true
         ), docked: .below)
+        // Yes on this one creates the term, so the pill says what comes next.
+        let offerLearnFresh = pill(.offer(
+            learnChips,
+            .learn(Learn(term: "Langfuse", heard: "Lang fuse",
+                         before: "We send every trace to", after: " before the review.", fresh: true)),
+            Confidence.Reading(), open: true
+        ), docked: .below)
         let offerLearnShort = pill(.offer(
             learnChips,
             .learn(Learn(term: "Databricks", heard: "data breaks",
@@ -1022,6 +1029,18 @@ enum PanelsCommand {
                 + " a long terminal paragraph, keeps every field editable, and preserves the"
                 + " sentence that taught the correction."
         )
+
+        // Two proposed rows, one of which creates a term: that one asks what it is.
+        let askedNew = CorrectionModel()
+        askedNew.createsTerm = { _, corrected in corrected != "Claude" }
+        askedNew.load(
+            rules: [(heard: "Lang fuse", corrected: "Langfuse"), (heard: "cloth", corrected: "Claude")],
+            over: "We send every trace to Langfuse, and Claude reads the failures."
+        )
+
+        // The step after Yes on the pill, before anything is typed.
+        let definition = DefinitionModel()
+        definition.term = "Langfuse"
 
         // Both states of the microphone notice, because the disclosure is the
         // shape of it: collapsed is what you read, open is the argument. A
@@ -1221,6 +1240,8 @@ enum PanelsCommand {
              pillSize(offerLearn), nil, true),
             (AnyView(PillView().environmentObject(offerLearnShort)),
              pillSize(offerLearnShort), nil, true),
+            (AnyView(PillView().environmentObject(offerLearnFresh)),
+             pillSize(offerLearnFresh), nil, true),
             (AnyView(PillView().environmentObject(offerLearnLong)),
              pillSize(offerLearnLong), nil, true),
             (AnyView(PillView().environmentObject(offerSelector)),
@@ -1261,15 +1282,22 @@ enum PanelsCommand {
              NSSize(width: KeyboardNoticeMetrics.width,
                     height: KeyboardNoticeMetrics.height(expanded: true)), .dark, true),
             (AnyView(CorrectionView().environmentObject(correction)),
-             NSSize(width: CorrectionMetrics.width, height: CorrectionMetrics.height(forRows: correction.rows.count)), nil, false),
+             NSSize(width: CorrectionMetrics.width, height: CorrectionMetrics.height(
+                forRows: correction.rows.count, newTerms: correction.newTerms().count)), nil, false),
             (AnyView(CorrectionView().environmentObject(rule)),
-             NSSize(width: CorrectionMetrics.width, height: CorrectionMetrics.height(forRows: rule.rows.count)), nil, false),
+             NSSize(width: CorrectionMetrics.width, height: CorrectionMetrics.height(
+                forRows: rule.rows.count, newTerms: rule.newTerms().count)), nil, false),
             (AnyView(CorrectionView().environmentObject(several)),
              NSSize(width: CorrectionMetrics.width, height: CorrectionMetrics.height(forRows: several.rows.count)), nil, false),
             (AnyView(CorrectionView().environmentObject(asked)),
              NSSize(width: CorrectionMetrics.width, height: CorrectionMetrics.height(
-                forRows: asked.rows.count, showsContext: true
+                forRows: asked.rows.count, showsContext: true, newTerms: asked.newTerms().count
              )), nil, false),
+            (AnyView(CorrectionView().environmentObject(askedNew)),
+             NSSize(width: CorrectionMetrics.width, height: CorrectionMetrics.height(
+                forRows: askedNew.rows.count, showsContext: true, newTerms: askedNew.newTerms().count
+             )), nil, false),
+            (AnyView(DefinitionView().environmentObject(definition)), DefinitionMetrics.size, nil, false),
             // The dictation panel is deliberately not here. Its field is an
             // `NSTextField` and its background is real Liquid Glass, and this
             // sheet can draw neither — it came out as a white block inside an

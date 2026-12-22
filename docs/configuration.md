@@ -1012,7 +1012,9 @@ terms:
 
 A definition that holds ` — `, a newline or a square bracket would break the
 prompt's lines, and a list or a map is not text. Either is ignored, the term and
-the rest of the file still load, and `--check-config` names it. `--check-config` also says how many terms have a definition.
+the rest of the file still load, and `--check-config` names it. A definition the
+app writes itself, after a correction, has those rewritten: a line break becomes
+a space, ` — ` a comma, and square brackets round ones. `--check-config` also says how many terms have a definition.
 
 **Keys of the old gates are read and do nothing.** `gate`, `slot_gate`,
 `portrait`, `slot_floor`, `lowercase_refused`, `refuse_small_words`,
