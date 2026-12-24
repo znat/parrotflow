@@ -777,6 +777,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if announceErrors, config.readsParse, #available(macOS 14, *) {
             Task.detached(priority: .background) { await SyrinxParser.shared.warm() }
         }
+        if announceErrors {
+            let taggers = config.taggers
+            Task.detached(priority: .background) { await WordTaggers.shared.warm(taggers) }
+        }
         if announceErrors, config.readsReadings, #available(macOS 14, *) {
             Task.detached(priority: .background) { await SentenceReadings.shared.warm() }
         }
@@ -2633,6 +2637,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The rest together, once speech is in. None of them blocks a
             // dictation: the stages that read them stand aside until they are
             // in memory.
+            let taggers = config.taggers
+            Task.detached(priority: .background) { await WordTaggers.shared.warm(taggers) }
             if #available(macOS 14, *), config.readsParse {
                 Task.detached(priority: .background) { await SyrinxParser.shared.warm() }
             }

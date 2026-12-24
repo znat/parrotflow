@@ -275,6 +275,8 @@ then do with them.
   See [the parse](#the-parse) below.
 - **`readings`** is there only when the transform also declares
   `readings: true`. See [the sentence readings](#the-sentence-readings) below.
+- **`removals`** is there only when the transform names a `tagger:` that
+  answered. See [pipelines.md](pipelines.md#tagger).
 
 **Out**, on stdout — and only what this stage contributes:
 

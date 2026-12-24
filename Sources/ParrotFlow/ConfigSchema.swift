@@ -516,6 +516,8 @@ enum ConfigSchema {
             key("runner", .choice(["python", "process"]),
                 "python runs a returns: json script's run(envelope) in one warm Python process; process starts it per step. Left out, the script's parrotflow: line decides.",
                 default: "process"),
+            key("tagger", .text,
+                "A folder on this Mac holding a word tagger. Its cuts go in a returns: json envelope as removals. Left out, none is loaded."),
             key("model", .either([.text, .object(modelRef)]),
                 "Which model a prompt runs on: a name from models:, or { use: name, … }."),
             key("timeout_seconds", .number,

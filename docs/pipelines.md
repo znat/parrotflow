@@ -777,6 +777,35 @@ until it is in memory the field says it is missing. On any other body
 the key is refused, and so is a value that is not a boolean; `--check-config`
 names the transform.
 
+#### `tagger:`
+
+A `returns: json` command can be handed the words a model says to cut:
+
+```yaml
+  - name: disfluency
+    description: delete hesitations, repeats and false starts
+    command: built-in/disfluency/disfluency.py
+    tagger: ~/Library/Application Support/ParrotFlow/taggers/mine
+```
+
+The value is a full path to a folder on this Mac. ParrotFlow ships no tagger and
+downloads none, so this is off until you write it. The folder holds three files:
+
+| File | Holds |
+|---|---|
+| `tagger.mlmodelc` | A Core ML model. `input_ids` and `attention_mask`, `[1, 256]` int32, in; `p`, `[1, 256]` float32, out: the chance that each subword's word goes |
+| `tokenizer.json` | A tokenizer of the same kind as the syrinx parser's |
+| `tagger.json` | `threshold`, `languages`, and `words`, the most words per call |
+
+The envelope then carries `removals`: `at` and `len` of each word to cut, in code
+points of `text`. An empty list means nothing to cut. `disfluency.py` makes those
+cuts **in place of** its own rules and its tree cutter, and the parse is not run.
+
+The field is absent when the language is not in `languages`, the folder does not
+load, or it has not loaded within 2 seconds. `disfluency.py` then runs its own
+rules, as without the key. The log says why. `--check-config` prints the folder
+and says when it is not there.
+
 ### `join`, which fits a clip to the box it lands in
 
 `built-in/transforms/join/join.py` reads `input.*` and decides two things: what

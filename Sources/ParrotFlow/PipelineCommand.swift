@@ -201,11 +201,17 @@ enum PipelineCommand {
         // stage and a stage that changed nothing print the same text.
         if warm, #available(macOS 14, *) {
             let readsParse = config.readsParse
+            let taggers = config.taggers
             let failures = Blocking.run { () async -> [String] in
                 var found: [String] = []
                 if readsParse {
                     do { _ = try await SyrinxParser.shared.prepare() } catch {
                         found.append("parser — \(error.localizedDescription)")
+                    }
+                }
+                for folder in taggers {
+                    do { _ = try await WordTaggers.shared.prepare(folder) } catch {
+                        found.append("word tagger — \(error.localizedDescription)")
                     }
                 }
                 // Only for a pipeline that reads them. It is 935 MB.

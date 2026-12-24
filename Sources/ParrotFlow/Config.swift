@@ -965,6 +965,8 @@ struct Config: Decodable, Equatable {
         var confirm = true
         var written = Transform.Needs()
         var declared = Transform.Needs()
+        /// `tagger:`, a folder. See `WordTagger`.
+        var tagger: URL?
         var body: Transform.Body?
         var folder: TransformFolder?
         var timeout: Double?
@@ -998,7 +1000,7 @@ struct Config: Decodable, Equatable {
 
         enum CodingKeys: String, CodingKey, CaseIterable {
             case name, description, display, confirm, prompt, content, replace, command
-            case tests, returns, offer, model, say, done, failed, parse, readings, runner
+            case tests, returns, offer, model, say, done, failed, parse, readings, runner, tagger
             case offerKey = "key"
             case timeout = "timeout_seconds"
         }
@@ -1154,6 +1156,16 @@ struct Config: Decodable, Equatable {
                 unreadable = unreadable
                     ?? "has `readings: true`, which only a `command:` with `returns: json` can read"
             }
+            let folderWritten = try trimmed(.tagger)
+            if !folderWritten.isEmpty {
+                tagger = URL(fileURLWithPath: (folderWritten as NSString).expandingTildeInPath, isDirectory: true)
+                if !json {
+                    unreadable = unreadable
+                        ?? "has `tagger:`, which only a `command:` with `returns: json` can read"
+                } else if !folderWritten.hasPrefix("/"), !folderWritten.hasPrefix("~") {
+                    unreadable = unreadable ?? "has a `tagger:` that is not a full path"
+                }
+            }
             if written.runner == .python, !json {
                 unreadable = unreadable
                     ?? "has `runner: python`, which only a `command:` with `returns: json` can use"
@@ -1288,7 +1300,7 @@ struct Config: Decodable, Equatable {
                 name: entry.name, description: entry.description,
                 display: entry.display,
                 folder: entry.folder, timeout: entry.timeout,
-                confirm: entry.confirm, written: entry.written, declared: entry.declared,
+                confirm: entry.confirm, written: entry.written, declared: entry.declared, tagger: entry.tagger,
                 offer: entry.offer, offerKey: entry.offerKey, done: entry.done,
                 failed: entry.failed,
                 say: entry.say,
@@ -1379,6 +1391,9 @@ struct Config: Decodable, Equatable {
         /// Qwen's readings of each sentence boundary in the envelope. Only on
         /// a `returns: json` command.
         var readings: Bool { written.readings ?? (returnsJSON ? declared.readings : nil) ?? false }
+        /// A folder holding a word tagger, whose cuts go in the envelope as
+        /// `removals`. Nil, the default, loads nothing. See `WordTagger`.
+        var tagger: URL?
         /// `python`: the warm worker runs the script's `run(envelope)`. See
         /// `PythonRunner`. Only on a `returns: json` command.
         var runner: Needs.Runner {
@@ -3789,6 +3804,9 @@ struct Config: Decodable, Equatable {
     private var vocabularySteps: [Pipeline.Step] {
         Pipeline.resolved(config: self).steps.filter { $0.stage == .vocabulary }
     }
+
+    /// The word tagger folders the transforms name.
+    var taggers: [URL] { transforms.compactMap(\.tagger) }
 
     /// Whether some transform or the judge memory asks for the syrinx parse,
     /// and so whether the parser is loaded at all.

@@ -130,6 +130,11 @@ class Readings(TypedDict):
     missing: NotRequired[str]
 
 
+class Removal(TypedDict):
+    at: int
+    len: int
+
+
 class Envelope(TypedDict):
     text: str
     ctx: Ctx
@@ -138,6 +143,7 @@ class Envelope(TypedDict):
     aligned: bool
     parse: NotRequired[Parse]
     readings: NotRequired[Readings]
+    removals: NotRequired[list[Removal]]
 
 
 class Reply(TypedDict):
