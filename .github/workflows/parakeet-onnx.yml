@@ -1,0 +1,112 @@
+# Parakeet in ONNX on Windows, against the app's Core ML model on macOS.
+# Not a pull request check. It runs on its own branch and by hand.
+name: parakeet-onnx
+
+on:
+  push:
+    branches: [windows/parakeet-onnx]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: parakeet-onnx-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHONUTF8: 1
+
+jobs:
+  onnx:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, precision: int8 }
+          - { os: windows-11-arm, precision: int8 }
+          - { os: ubuntu-latest, precision: int8 }
+          - { os: ubuntu-latest, precision: fp32 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      MODEL: https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e
+      NAME: ${{ matrix.os }}-${{ matrix.precision }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet --only-binary numpy,onnxruntime,psutil numpy==2.3.5 onnxruntime==1.32.0 psutil
+      - name: Fetch the model
+        run: |
+          mkdir model && cd model
+          files="nemo128.onnx vocab.txt"
+          if [ "${{ matrix.precision }}" = fp32 ]; then
+            files="$files encoder-model.onnx encoder-model.onnx.data decoder_joint-model.onnx"
+          else
+            files="$files encoder-model.int8.onnx decoder_joint-model.int8.onnx"
+          fi
+          for f in $files; do curl -sSfL --retry 3 -o "$f" "$MODEL/$f"; done
+          ls -l
+      - run: python scripts/check-parakeet-onnx.py clips clips
+      - name: Words, and speed on every core
+        run: python scripts/check-parakeet-onnx.py run model clips "$NAME.json" --precision ${{ matrix.precision }}
+      - name: Speed on two cores
+        if: matrix.precision == 'int8'
+        run: python scripts/check-parakeet-onnx.py run model clips "$NAME-2threads.json" --threads 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.NAME }}
+          path: "*.json"
+
+  app:
+    # fluidaudiocli runs the same decoder as the app, at the version in Package.resolved.
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: FluidInference/FluidAudio
+          ref: a4a2679591e9c9c2fa73c417f60c5cdc1930bdfb
+          path: fluidaudio
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet numpy==2.3.5
+      - run: python scripts/check-parakeet-onnx.py clips clips
+      - run: swift build -c release --product fluidaudiocli
+        working-directory: fluidaudio
+      - name: Transcribe
+        run: |
+          fluidaudio/.build/release/fluidaudiocli transcribe "$(head -1 clips/files.txt)" \
+            --files-from clips/files.txt --output-json app 2>&1 | tail -20
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app
+          path: app
+
+  compare:
+    needs: [onnx, app]
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet numpy==2.3.5
+      - run: python scripts/check-parakeet-onnx.py clips clips
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} --dir results
+      - run: python scripts/check-parakeet-onnx.py compare clips results/app results/*-fp32/*.json results/*-int8/*-int8.json
