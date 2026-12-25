@@ -9,6 +9,15 @@ extension NSString {
     var abbreviatingWithTildeInPath: String { self as String }
 }
 
+/// Foundation's own keeps repeated strings there.
+struct NSOrderedSet {
+    let array: [Any]
+    init(array: [String]) {
+        var seen = Set<String>()
+        self.array = array.filter { seen.insert($0).inserted }
+    }
+}
+
 typealias mode_t = UInt16
 
 /// Binary: the C library's text mode would write `\r\n`.
