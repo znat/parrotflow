@@ -6,11 +6,13 @@
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -93,6 +95,8 @@ def run(binary, out):
     (work / "config.yaml").write_text(
         f"audio:\n  output_dir: '{(work / 'clips').as_posix()}'\ntranscription:\n  enabled: false\n", encoding="utf-8")
     env = dict(os.environ, PARROTFLOW_CONFIG_DIR=str(work))
+    # A person's machine does not set it: the app has to.
+    env.pop("PYTHONUTF8", None)
 
     def clean(raw):
         text = raw.decode("utf-8", "replace").replace("\r\n", "\n")
@@ -131,6 +135,8 @@ def run(binary, out):
     with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:
         rows = list(pool.map(one, cases()))
         rows += pool.map(upgrade, sorted(p for p in (TESTS / "upgrade-config").glob("*.yaml") if ".want" not in p.name))
+    logged = [clean(p.read_bytes()) for p in (work / "logs").glob("*") if p.is_file()]
+    said = Counter(line.split("command: ", 1)[1] for text in logged for line in text.split("\n") if "command: " in line)
     shutil.rmtree(work, ignore_errors=True)
     out.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
     groups = {}
@@ -143,10 +149,16 @@ def run(binary, out):
     for row in [r for r in rows if r["ok"] is False][:60]:
         tail = (row["err"].strip() or row["out"].strip()).split("\n")[-1]
         print(f"  x {row['id'][:90]} [{row['code']}] {tail[:160]}")
+    for line, times in said.most_common(12):
+        print(f"  log {times}x {line[:220]}")
+
+
+def timeless(row):
+    return dict(row, out=re.sub(r"(ms = )[\d.]+", r"\1…", row["out"]))
 
 
 def compare(a, b):
-    left, right = ({r["id"]: r for r in json.loads(p.read_text(encoding="utf-8"))} for p in (a, b))
+    left, right = ({r["id"]: timeless(r) for r in json.loads(p.read_text(encoding="utf-8"))} for p in (a, b))
     same = [i for i in left if i in right and (left[i]["code"], left[i]["out"]) == (right[i]["code"], right[i]["out"])]
     print(f"{len(same)}/{len(left)} cases: same exit code and same output, byte for byte after line ends")
     for i in left:

@@ -71,6 +71,31 @@ WINDOWS = [
             }
 """, """            let key = environment.keys.first { $0.uppercased() == "PATH" } ?? "PATH"
             environment[key] = directory + ";" + (environment[key] ?? "")
+            environment["PYTHONUTF8"] = "1"
+"""),
+    # Python writes `\\r\\n`, which Swift reads as one character, not as "\\n".
+    ("CommandRunner", """        var result = String(data: collected.value, encoding: .utf8) ?? ""
+""", """        var result = (String(data: collected.value, encoding: .utf8) ?? "")
+            .replacingOccurrences(of: "\\r\\n", with: "\\n")
+"""),
+    # No script is "executable" there: only .exe, .bat and the like are.
+    ("CommandRunner", """        let (program, _, resolved) = parts(of: command, in: folder)
+        let fm = FileManager.default
+        guard resolved != nil, fm.fileExists(atPath: program),
+              !fm.isExecutableFile(atPath: program) else { return nil }
+        return "\\(program) is not executable — chmod +x it"
+""", """        return nil
+"""),
+    ("TransformFolder", """        if expanded.hasPrefix("/") {
+            let url = URL(fileURLWithPath: expanded).standardizedFileURL
+            guard fm.fileExists(atPath: url.path) else { return nil }
+            return Resolved(url: url)
+        }
+""", """        if (expanded as NSString).isAbsolutePath {
+            let url = URL(fileURLWithPath: expanded).standardizedFileURL
+            guard fm.fileExists(atPath: url.path) else { return nil }
+            return Resolved(url: url)
+        }
 """),
     ("DateRewriter", """        guard let detector = try? NSDataDetector(
             types: NSTextCheckingResult.CheckingType.date.rawValue
