@@ -1,0 +1,51 @@
+# The ONNX syrinx parser on Windows: the same decisions as the Mac, and how fast.
+# Not a pull request check. It runs on its own branch and by hand.
+name: syrinx-onnx
+
+on:
+  push:
+    branches: [windows/syrinx-onnx]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: syrinx-onnx-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      MODEL: https://huggingface.co/znaat/parrotflow-syrinx-onnx/resolve/f9a11de1f782417ee9acd9cee03ad80b09d8ba33
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet numpy==2.2.6 onnxruntime==1.23.2
+      - name: Fetch the model
+        run: |
+          mkdir model && cd model
+          for f in parse.onnx ner.onnx mask.onnx weights.bin; do
+            curl -sSfL --retry 3 -o "$f" "$MODEL/$f"
+          done
+          echo "834b886e24585d61da597971a85df1fcbe2539067fb2328354265ef0c5511f02 *weights.bin" | sha256sum -c
+      - name: Processor
+        shell: pwsh
+        run: Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
+      - name: Decisions, and speed on every core
+        run: python scripts/check-syrinx-onnx.py model
+      - name: Speed on one core
+        if: always()
+        run: python scripts/check-syrinx-onnx.py model --threads 1
