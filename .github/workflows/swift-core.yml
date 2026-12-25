@@ -1,0 +1,68 @@
+# The app's text code, built with Swift for Windows and run on the text cases.
+# Not a pull request check. It runs on its own branch and by hand.
+name: swift-core
+
+on:
+  push:
+    branches: [windows/swift-core]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swift-core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, arch: amd64 }
+          - { os: windows-11-arm, arch: arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: 1
+    steps:
+      # Keep `\n`: the cases compare files byte for byte.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+          build_arch: ${{ matrix.arch }}
+      - run: swift --version
+      - run: python -m pip install --quiet pyyaml
+      - run: python windows-core/assemble.py core
+      - name: Build
+        working-directory: core
+        run: |
+          set -o pipefail
+          swift build -c release > build.log 2>&1 || {
+            grep -E 'error' build.log | sort -u | head -150
+            echo ---
+            tail -15 build.log
+            exit 1
+          }
+          tail -3 build.log
+          ls -l "$(swift build -c release --show-bin-path)"/*.exe
+      - name: Cases
+        run: |
+          bin="$(cd core && swift build -c release --show-bin-path)"
+          python windows-core/check.py run "$bin/ParrotFlow.exe" "windows-${{ matrix.arch }}.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-${{ matrix.arch }}
+          path: "windows-*.json"
+          if-no-files-found: ignore
