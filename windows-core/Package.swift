@@ -1,15 +1,13 @@
 // swift-tools-version: 5.10
 import PackageDescription
 
+// On the Mac the system has its own CryptoKit.
 #if os(macOS)
 let crypto: [Target.Dependency] = []
 let cryptoTargets: [Target] = []
 #else
 let crypto: [Target.Dependency] = ["CryptoKit"]
-let cryptoTargets: [Target] = [
-    .target(name: "CryptoKit", dependencies: [.product(name: "Crypto", package: "swift-crypto")],
-            path: "Sources/Modules/CryptoKit"),
-]
+let cryptoTargets: [Target] = [.target(name: "CryptoKit", path: "Sources/Modules/CryptoKit")]
 #endif
 
 let package = Package(
@@ -17,7 +15,6 @@ let package = Package(
     platforms: [.macOS("15.0")],
     dependencies: [
         .package(url: "https://github.com/jpsim/Yams.git", from: "5.1.0"),
-        .package(url: "https://github.com/apple/swift-crypto.git", "3.0.0" ..< "5.0.0"),
     ],
     targets: [
         .target(name: "FluidAudio", path: "Sources/Modules/FluidAudio"),

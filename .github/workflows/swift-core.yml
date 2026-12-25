@@ -64,5 +64,7 @@ jobs:
         if: always()
         with:
           name: windows-${{ matrix.arch }}
-          path: "windows-*.json"
+          path: |
+            windows-*.json
+            core/build.log
           if-no-files-found: ignore
