@@ -52,6 +52,10 @@ jobs:
             grep -E 'error' build.log | sort -u | head -150
             echo ---
             tail -15 build.log
+            find "$(cygpath "$SDKROOT")" -iname '*FoundationICU*.lib' | while read -r lib; do
+              echo "$lib"
+              llvm-nm "$lib" 2>/dev/null | grep -E 'ubrk_(open|next)$' || echo "no ubrk in it"
+            done
             exit 1
           }
           tail -3 build.log

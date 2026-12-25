@@ -23,7 +23,8 @@ let package = Package(
         .executableTarget(
             name: "ParrotFlow",
             dependencies: ["Yams", "FluidAudio", "NaturalLanguage", "MLXLMCommon"] + crypto,
-            path: "Sources/ParrotFlow"
+            path: "Sources/ParrotFlow",
+            linkerSettings: [.linkedLibrary("_FoundationICU", .when(platforms: [.windows]))]
         ),
     ] + cryptoTargets
 )
