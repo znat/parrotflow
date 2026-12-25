@@ -11,6 +11,7 @@ struct TextUnits: OptionSet {
 
 extension String {
     /// Sentences and words from the ICU that ships with Swift. Foundation there has neither.
+    /// The `swift_` names are the real ones: Swift does not import the C macros that hide them.
     func enumerateSubstrings(
         in range: Range<String.Index>, options: TextUnits,
         _ body: (String?, Range<String.Index>, Range<String.Index>, inout Bool) -> Void
@@ -21,18 +22,18 @@ extension String {
         var status = U_ZERO_ERROR
         units.withUnsafeBufferPointer { buffer in
             let kind = options.contains(.bySentences) ? UBRK_SENTENCE : UBRK_WORD
-            guard let breaks = ubrk_open(kind, Locale.current.identifier, buffer.baseAddress, Int32(units.count), &status),
+            guard let breaks = swift_ubrk_open(kind, Locale.current.identifier, buffer.baseAddress, Int32(units.count), &status),
                   status.rawValue <= U_ZERO_ERROR.rawValue
             else { return }
-            defer { ubrk_close(breaks) }
+            defer { swift_ubrk_close(breaks) }
             var stop = false
-            var from = ubrk_first(breaks)
+            var from = swift_ubrk_first(breaks)
             while !stop {
-                let upto = ubrk_next(breaks)
+                let upto = swift_ubrk_next(breaks)
                 guard upto != -1 else { return }
                 defer { from = upto }
                 // Below 100 is a run of spaces or punctuation, not a word.
-                if kind == UBRK_WORD, ubrk_getRuleStatus(breaks) < 100 { continue }
+                if kind == UBRK_WORD, swift_ubrk_getRuleStatus(breaks) < 100 { continue }
                 let start = utf16.index(range.lowerBound, offsetBy: Int(from))
                 let end = utf16.index(range.lowerBound, offsetBy: Int(upto))
                 body(String(self[start ..< end]), start ..< end, start ..< end, &stop)
