@@ -1,6 +1,62 @@
 #if os(Windows)
 import Foundation
+@_exported import FoundationNetworking
 import WinSDK
+
+func CFAbsoluteTimeGetCurrent() -> Double { Date().timeIntervalSinceReferenceDate }
+
+extension NSString {
+    var abbreviatingWithTildeInPath: String { self as String }
+}
+
+typealias mode_t = UInt16
+
+/// Binary: the C library's text mode would write `\r\n`.
+func open(_ path: String, _ flags: Int32, _ mode: mode_t = 0) -> Int32 {
+    var descriptor: Int32 = -1
+    let failed = path.withCString(encodedAs: UTF16.self) {
+        _wsopen_s(&descriptor, $0, flags | _O_BINARY, _SH_DENYNO, _S_IREAD | _S_IWRITE)
+    }
+    return failed == 0 ? descriptor : -1
+}
+
+func write(_ descriptor: Int32, _ bytes: UnsafeRawPointer, _ count: Int) -> Int {
+    Int(_write(descriptor, bytes, UInt32(count)))
+}
+
+func fchmod(_ descriptor: Int32, _ mode: mode_t) -> Int32 { 0 }
+
+/// The C library's `rename` refuses a target that exists.
+func rename(_ from: String, _ to: String) -> Int32 {
+    from.withCString(encodedAs: UTF16.self) { source in
+        to.withCString(encodedAs: UTF16.self) { target in
+            MoveFileExW(source, target, DWORD(MOVEFILE_REPLACE_EXISTING)) ? 0 : -1
+        }
+    }
+}
+
+/// The app's watcher is kqueue. This one looks every two seconds.
+final class FileWatcher {
+    private var timer: DispatchSourceTimer?
+
+    init(url: URL, onChange: @escaping () -> Void) {
+        func stamp() -> Date? {
+            (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        }
+        var last = stamp()
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now() + 2, repeating: 2)
+        timer.setEventHandler {
+            let now = stamp()
+            if now != last, now != nil { onChange() }
+            last = now
+        }
+        timer.resume()
+        self.timer = timer
+    }
+
+    deinit { timer?.cancel() }
+}
 
 let SIGKILL: Int32 = 9
 

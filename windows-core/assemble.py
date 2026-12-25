@@ -72,11 +72,19 @@ WINDOWS = [
 """, """            let key = environment.keys.first { $0.uppercased() == "PATH" } ?? "PATH"
             environment[key] = directory + ";" + (environment[key] ?? "")
 """),
+    ("DateRewriter", """        guard let detector = try? NSDataDetector(
+            types: NSTextCheckingResult.CheckingType.date.rawValue
+        ) else { return text }
+""", """        guard let detector = try? NSDataDetector(types: 0) else { return text }
+"""),
     ("CommandRunner", """        guard !name.isEmpty, !name.contains("/") else { return false }
 """, """        guard !name.isEmpty, !name.contains("/") else { return false }
         if WindowsShell.onPath(name) != nil { return true }
 """),
 ]
+
+# Replaced whole on Windows, by Shims/Windows.swift.
+MAC_ONLY = {"Config": ["final class FileWatcher"]}
 
 WORD = r"(?:struct|enum|class|actor|func|var|let|typealias|extension)"
 
@@ -177,6 +185,10 @@ def main():
                 if text.count(app) != 1:
                     raise SystemExit(f"assemble: the Windows change to {name} no longer applies")
                 text = text.replace(app, f"#if os(Windows)\n{windows}#else\n{app}#endif\n")
+        for opening in MAC_ONLY.get(name, []):
+            at = text.index(opening)
+            end = end_of(text, at)
+            text = f"{text[:at]}#if !os(Windows)\n{text[at:end]}\n#endif{text[end:]}"
         (core / f"{name}.swift").write_text(text, encoding="utf-8", newline="\n")
         lines += text.count("\n")
     cut_lines = 0
