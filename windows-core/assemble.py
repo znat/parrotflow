@@ -7,9 +7,11 @@ Whole files are copied as they are, minus the imports in DROP_IMPORTS. From a
 Mac-only file only the declarations named in SLICES are taken. `Shims/` answers
 for the rest: no model is loaded, no screen is read.
 """
+import hashlib
 import re
 import shutil
 import sys
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -20,9 +22,9 @@ FILES = """
 Capability WordVectorCommand Router CommandRunner Condition Config ConfigEdit ConfigEditTestCommand ConfigMigration ConfigSchema
 ConfigWriter ContextSpelling DateRewriter DatesCommand DictationLanguage EnvelopeSchema ExpectedSpelling
 FuseTestCommand InventedTailCommand JudgeMemory JudgeMemoryReplayCommand LLM LocalLLM Log ModelSpec
-OpenPlaces OrdinaryLeave OrdinaryLeaveCommand Phonemes Pipeline PipelineCommand PromptRunner
-ReadingsField ReplaceCommand Replacements RouteTestCommand SchemaCommand Scope SentenceCaseCommand
-SentenceJoin SlotGate SoundGroup Tagger Template TermJudge TermJudgeCommand TermPortrait TermUses Trace
+OpenPlaces OrdinaryLeave OrdinaryLeaveCommand Parser ParserCommand ParserTree Phonemes Pipeline PipelineCommand PromptRunner
+ReadingsField ReplaceCommand Replacements RouteTestCommand ScalarBPE SchemaCommand Scope SentenceCaseCommand
+SentenceJoin SlotGate SoundGroup SyrinxParser Tagger Template TermJudge TermJudgeCommand TermPortrait TermUses Trace
 TranscriptFusion TransformNeeds TransformFolder UpgradeConfigCommand Vocabulary VocabularyEdit VocabularyPacks VocabularyPass
 VoicePrompt WordGateCommand WordKind WordPieces WordSplit WordVectors
 """.split()
@@ -40,12 +42,10 @@ SLICES = {
     "ContextIdentity": [("enum ContextIdentity", "defaultPrimary normalised")],
     "InputBox": [("enum InputBox", "Capture Declined Press pressLock presses capture beginPress forget")],
     "KeyCodes": [("enum KeyCodes", "table name code carbonModifiers displayString")],
-    "Parser": [("extension Parser", "length width Word Window")],
     "SentenceProbeCommand": [("enum SentenceProbeCommand", "found")],
     "SentenceReadings": [("extension SentenceReadings", "join enders radius Reading Score readings build")],
     "SentenceReadings+Judge": [("extension SentenceReadings", "judgeFormat")],
     "SentenceReadings+Vectors": [("extension SentenceReadings", "Pooled")],
-    "SyrinxParser": [(None, "ParseField ParseField ParseField.Word ParseCache")],
     "TopKPlaces": [("enum TopKPlaces", "Place heard ownTerms parts")],
     "Transcriber": [("enum Transcriber", "sampleRate SpeechGate inventedTailMargin inventedTailConfidence sameTimeSeconds"
                      " sameTime inventedTail withoutInventedTail trimmedText confidence() loneYeahConfidence decodedOnlyYeah decodedNothing")],
@@ -86,6 +86,17 @@ WINDOWS = [
         return "\\(program) is not executable — chmod +x it"
 """, """        return nil
 """),
+    ("ParserCommand", """        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        _ = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        let mb = 1024.0 * 1024.0
+        return (Double(info.phys_footprint) / mb, Double(info.ledger_phys_footprint_peak) / mb)
+""", """        return WindowsMemory.now()
+"""),
     ("TransformFolder", """        if expanded.hasPrefix("/") {
             let url = URL(fileURLWithPath: expanded).standardizedFileURL
             guard fm.fileExists(atPath: url.path) else { return nil }
@@ -107,6 +118,10 @@ WINDOWS = [
         if WindowsShell.onPath(name) != nil { return true }
 """),
 ]
+
+# MIT, fetched rather than kept here. 1.20 is the oldest runtime it loads.
+ORT = "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.20.1/include/onnxruntime/core/session"
+ORT_HEADERS = {"onnxruntime_c_api.h": "573a117ae6b83ead7f53da6cedaa0d7b7d9cdb45c0ba4726bac9081e67696a82"}
 
 # Replaced whole on Windows, by Shims/Windows.swift.
 MAC_ONLY = {"Config": ["final class FileWatcher"]}
@@ -190,6 +205,8 @@ def dispatcher(known):
         kept.append((match.start(), end, block if good else ""))
     print(f"main.swift: {len(kept) - dropped} blocks kept, {dropped} dropped")
     return ("import Foundation\n\natexit { Log.flush(); Trace.flush() }\n\n" + "\n".join(b for _, _, b in kept if b)
+            + '\n\nif let at = arguments.firstIndex(of: "--dictate"), at + 1 < arguments.count {'
+            + '\n    exit(DictateCommand.run(arguments[at + 1]))\n}'
             + '\n\nprint("not in this build: \\(arguments.dropFirst().joined(separator: " "))")\nexit(2)\n')
 
 
@@ -230,6 +247,12 @@ def main():
         known |= set(re.findall(r"^(?:final )?(?:struct|enum|class|actor) (\w+)", path.read_text(encoding="utf-8"), re.M))
     (core / "main.swift").write_text(dispatcher(known), encoding="utf-8", newline="\n")
     shutil.copytree(HERE / "Modules", sources / "Modules")
+    for name, digest in ORT_HEADERS.items():
+        with urllib.request.urlopen(f"{ORT}/{name}", timeout=60) as page:
+            header = page.read()
+        if hashlib.sha256(header).hexdigest() != digest:
+            raise SystemExit(f"assemble: {name} is not the file this was written for")
+        (sources / "Modules/COrt" / name).write_bytes(header)
     shutil.copy(HERE / "Package.swift", out / "Package.swift")
     if not (out / "built-in").exists():
         shutil.copytree(ROOT / "built-in", out / "built-in")

@@ -30,9 +30,37 @@ actor SentenceReadings: JudgeScoring {
     ) async throws -> [Float] { throw NoModel() }
 }
 
+/// The app fetches a Core ML package. Here the ONNX graphs are a folder that
+/// PARROTFLOW_MODELS names: `syrinx/` and `parakeet/`.
 actor SlotModel {
     static let shared = SlotModel()
-    static var isCached: Bool { false }
+    enum Failure: Error { case busy }
+    static let download = (id: "slot", peakLabel: "")
+    static var models: URL {
+        URL(fileURLWithPath: ProcessInfo.processInfo.environment["PARROTFLOW_MODELS"] ?? "no-models", isDirectory: true)
+    }
+    static var compiledURL: URL { models.appendingPathComponent("syrinx", isDirectory: true) }
+    static var tokenizerDirectory: URL { compiledURL }
+    static var isCached: Bool {
+        ["parse.onnx", "ner.onnx", "weights.bin", "tokenizer.json"].allSatisfy {
+            FileManager.default.fileExists(atPath: compiledURL.appendingPathComponent($0).path)
+        }
+    }
+    static func onDisk(progress: (@Sendable (String) -> Void)?) async throws -> Bool {
+        guard isCached else { throw NoModel() }
+        return false
+    }
+}
+
+enum ModelDownloads {
+    enum State { case installed, failed(String) }
+    static func report(_ id: String, _ state: State) {}
+    static func failure(_ error: Error, needs: String) -> String { error.localizedDescription }
+}
+
+enum RetiredModels {
+    enum Name { case syrinx, parrotSyrinx }
+    static func prune(_ name: Name, in directory: URL) {}
 }
 
 struct SlotProbe {
@@ -40,22 +68,6 @@ struct SlotProbe {
     struct Slot { func top(_ k: Int) -> [String] { [] } }
     static func load(progress: (@Sendable (String) -> Void)? = nil) async throws -> SlotProbe { throw NoModel() }
     func at(left: String, right: String) throws -> Slot { throw NoModel() }
-}
-
-final class Parser: @unchecked Sendable {
-    let tagNames: [String] = []
-    func fits(_ words: [String]) -> Bool { false }
-    func analyse(_ words: [String], vectors: Bool = false) throws -> Window? { nil }
-}
-
-actor SyrinxParser {
-    static let shared = SyrinxParser()
-    static let dictationWait: Double = 2.0
-    struct Ready { let parser: Parser?; let reason: String }
-    func warm() {}
-    func ready(within seconds: Double) async -> Ready { Ready(parser: nil, reason: "no model in this build") }
-    func prepare(progress: (@Sendable (String) -> Void)? = nil) async throws -> Parser { throw NoModel() }
-    static func field(for text: String, language: String, stage: String, vectors: Bool) async -> ParseField? { nil }
 }
 
 enum NeuralPhonemes {

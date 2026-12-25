@@ -1,0 +1,112 @@
+# From a sound file to the final text on Windows: Parakeet, the app's text code
+# and the syrinx parser in one program. Not a pull request check.
+name: chain
+
+on:
+  push:
+    branches: [windows/chain]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chain-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  clips:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --quiet numpy==2.3.5
+      - run: python scripts/check-parakeet-onnx.py clips clips
+      - run: python windows-core/chain.py clips clips
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clips
+          path: clips
+
+  chain:
+    needs: clips
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, arch: amd64 }
+          - { os: windows-11-arm, arch: arm64 }
+          - { os: xcode-27, arch: "" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: 1
+      PARAKEET: https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e
+      SYRINX: https://huggingface.co/znaat/parrotflow-syrinx-onnx/resolve/f9a11de1f782417ee9acd9cee03ad80b09d8ba33
+      TOKENIZER: https://huggingface.co/znaat/parrotflow-syrinx-coreml/resolve/fcf309cf35dad30cbbb92ddfb3f3c09a5961fd87
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - if: runner.os == 'Windows'
+        uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
+        with:
+          swift-version: swift-6.4.4-release
+          swift-build: 6.4.4-RELEASE
+          build_arch: ${{ matrix.arch }}
+      - name: Fetch the models
+        run: |
+          mkdir -p models/parakeet models/syrinx
+          get() { curl -sSfL --retry 3 -o "$1/${2##*/}" "$2"; }
+          for f in nemo128.onnx vocab.txt encoder-model.int8.onnx decoder_joint-model.int8.onnx; do get models/parakeet "$PARAKEET/$f"; done
+          for f in parse.onnx ner.onnx weights.bin; do get models/syrinx "$SYRINX/$f"; done
+          get models/syrinx "$TOKENIZER/tokenizer.json"
+          ls -l models/*
+      - name: Fetch ONNX Runtime
+        run: |
+          python -m pip install --quiet --only-binary onnxruntime --target ort --no-deps onnxruntime==1.32.0
+          python - >> "$GITHUB_ENV" <<'PY'
+          from pathlib import Path
+          here = Path("ort/onnxruntime/capi").resolve()
+          found = [*here.glob("onnxruntime.dll"), *here.glob("libonnxruntime.*.dylib")]
+          print(f"PARROTFLOW_ONNXRUNTIME={found[0].as_posix()}")
+          print(f"PARROTFLOW_MODELS={Path('models').resolve().as_posix()}")
+          PY
+      - run: python windows-core/assemble.py core
+      - name: Build
+        working-directory: core
+        run: |
+          set -o pipefail
+          swift build -c release > build.log 2>&1 || {
+            grep -E 'error' build.log | sort -u | head -150
+            tail -15 build.log
+            exit 1
+          }
+          tail -3 build.log
+          echo "BIN=$(swift build -c release --show-bin-path | tr '\134' '/')/ParrotFlow" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: clips
+          path: clips
+      - name: Parser
+        if: always()
+        run: python windows-core/chain.py parity "$BIN${{ runner.os == 'Windows' && '.exe' || '' }}"
+      - name: Chain
+        if: always()
+        run: python windows-core/chain.py run "$BIN${{ runner.os == 'Windows' && '.exe' || '' }}" clips/items.json "${{ matrix.os }}.jsonl"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ matrix.os }}
+          path: |
+            *.jsonl
+            core/build.log
+          if-no-files-found: ignore

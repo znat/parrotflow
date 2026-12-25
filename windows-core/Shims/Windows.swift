@@ -44,6 +44,18 @@ func rename(_ from: String, _ to: String) -> Int32 {
     }
 }
 
+func autoreleasepool<T>(invoking body: () throws -> T) rethrows -> T { try body() }
+
+enum WindowsMemory {
+    /// Private bytes and the peak working set, in MB.
+    static func now() -> (footprint: Double, peak: Double) {
+        var counters = PROCESS_MEMORY_COUNTERS()
+        counters.cb = DWORD(MemoryLayout<PROCESS_MEMORY_COUNTERS>.size)
+        guard K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, counters.cb) else { return (0, 0) }
+        return (Double(counters.PagefileUsage) / 1_048_576, Double(counters.PeakWorkingSetSize) / 1_048_576)
+    }
+}
+
 /// The app's watcher is kqueue. This one looks every two seconds.
 final class FileWatcher {
     private var timer: DispatchSourceTimer?

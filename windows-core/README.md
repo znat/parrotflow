@@ -12,3 +12,15 @@ code run on Windows without a rewrite?
 
 Stand-ins, on every system: the models, the tagger, the spell checker and the
 language guess. Scores that need them are low on the Mac too.
+
+## From sound to text
+
+`chain.py` checks the whole path in one program: Parakeet, the text code and
+the syrinx parser, all on ONNX Runtime. `.github/workflows/chain.yml` runs it on
+Windows x64, Windows ARM and a Mac, on the same clips.
+
+`Parser.swift` is the app's own file, unchanged. `Modules/CoreML` and
+`Modules/Accelerate` give it the calls it makes, over ONNX Runtime.
+
+Not in it: the voice detector, clips over 15 s, the second opinion, the
+vocabulary's sound match, and the two Qwen models.
