@@ -379,6 +379,7 @@ final class ModelDownloads: ObservableObject {
         if error is CancellationError { return .stopped }
         if let failure = error as? SlotModel.Failure, case .busy = failure { return .busy }
         if let failure = error as? MLXModelCache.Failure, case .busy = failure { return .busy }
+        if error is DisfluencyTaggers.Failure { return .busy }
         // The weights loaded as something that is not Qwen3: the copy on disk
         // is not the model it is named after.
         if let failure = error as? SentenceReadings.Failure, case .notQwen = failure {

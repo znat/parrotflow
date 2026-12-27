@@ -779,6 +779,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if announceErrors {
             let taggers = config.taggers
+            for language in taggers.compactMap(DisfluencyTaggers.language(of:)) {
+                ModelDownloads.shared.expect(DisfluencyTaggers.download(language))
+            }
             Task.detached(priority: .background) { await WordTaggers.shared.warm(taggers) }
         }
         if announceErrors, config.readsReadings, #available(macOS 14, *) {
@@ -2602,6 +2605,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if #available(macOS 14, *), config.downloadsJudge {
             downloads.expect(SentenceReadings.judgeDownload)
         }
+        for language in config.taggers.compactMap(DisfluencyTaggers.language(of:)) {
+            downloads.expect(DisfluencyTaggers.download(language))
+        }
         downloads.expect(NeuralPhonemes.soundDownload)
         if #available(macOS 14, *) {
             downloads.expect(CohereOpinion.download)
@@ -2697,6 +2703,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NeuralPhonemes.discardCache()
             }
             if damaged.contains(SlotModel.download.id) { SlotModel.discardCache() }
+            for language in DisfluencyTaggers.languages
+            where damaged.contains(DisfluencyTaggers.download(language).id) {
+                DisfluencyTaggers.discardCache(language)
+            }
             if damaged.contains(SentenceReadings.download.id) { SentenceReadings.discardCache() }
         }
         ModelDownloads.shared.retrying()

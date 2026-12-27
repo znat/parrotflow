@@ -965,7 +965,7 @@ struct Config: Decodable, Equatable {
         var confirm = true
         var written = Transform.Needs()
         var declared = Transform.Needs()
-        /// `tagger:`, a folder. See `WordTagger`.
+        /// `tagger:`, a folder, or `DisfluencyTaggers.directory` for `built-in`.
         var tagger: URL?
         var body: Transform.Body?
         var folder: TransformFolder?
@@ -1158,12 +1158,14 @@ struct Config: Decodable, Equatable {
             }
             let folderWritten = try trimmed(.tagger)
             if !folderWritten.isEmpty {
-                tagger = URL(fileURLWithPath: (folderWritten as NSString).expandingTildeInPath, isDirectory: true)
+                let builtIn = folderWritten == "built-in"
+                tagger = builtIn ? DisfluencyTaggers.directory
+                    : URL(fileURLWithPath: (folderWritten as NSString).expandingTildeInPath, isDirectory: true)
                 if !json {
                     unreadable = unreadable
                         ?? "has `tagger:`, which only a `command:` with `returns: json` can read"
-                } else if !folderWritten.hasPrefix("/"), !folderWritten.hasPrefix("~") {
-                    unreadable = unreadable ?? "has a `tagger:` that is not a full path"
+                } else if !builtIn, !folderWritten.hasPrefix("/"), !folderWritten.hasPrefix("~") {
+                    unreadable = unreadable ?? "has a `tagger:` that is neither `built-in` nor a full path"
                 }
             }
             if written.runner == .python, !json {
@@ -3806,7 +3808,13 @@ struct Config: Decodable, Equatable {
     }
 
     /// The word tagger folders the transforms name.
-    var taggers: [URL] { transforms.compactMap(\.tagger).flatMap(WordTagger.folders) }
+    var taggers: [URL] { transforms.compactMap(\.tagger).flatMap(taggers(in:)) }
+
+    /// Of the built-in ones, only those for a language in `languages:`.
+    func taggers(in folder: URL) -> [URL] {
+        guard DisfluencyTaggers.isBuiltIn(folder) else { return WordTagger.folders(in: folder) }
+        return DisfluencyTaggers.languages.filter(transcription.languages.contains).map(DisfluencyTaggers.folder)
+    }
 
     /// Whether some transform or the judge memory asks for the syrinx parse,
     /// and so whether the parser is loaded at all.

@@ -241,7 +241,7 @@ enum CheckConfigCommand {
                     toLength: max(width, 1), withPad: " ", startingAt: 0
                 )
                 emit("      \(name)  \(kind(of: transform))  \(bodyPath(transform))")
-                if let needs = envelope(of: transform) {
+                if let needs = envelope(of: transform, config) {
                     emit("      \(String(repeating: " ", count: max(width, 1)))  \(needs)")
                 }
             }
@@ -480,7 +480,7 @@ enum CheckConfigCommand {
     /// What a `command:` is handed besides the text, each key with where it
     /// came from: `returns json (script), parse vectors (config)`. Keys
     /// neither place wrote are left out.
-    private static func envelope(of transform: Config.Transform) -> String? {
+    private static func envelope(of transform: Config.Transform, _ config: Config) -> String? {
         guard case .command = transform.body else { return nil }
         let written = transform.written
         let declared = transform.declared
@@ -501,7 +501,12 @@ enum CheckConfigCommand {
             keys.append("runner \(transform.runner.rawValue) (\(from(written.runner != nil)))")
         }
         if let tagger = transform.tagger {
-            for folder in WordTagger.folders(in: tagger) {
+            for folder in config.taggers(in: tagger) {
+                if let language = DisfluencyTaggers.language(of: folder) {
+                    keys.append("tagger built-in/\(language)"
+                        + (DisfluencyTaggers.isCached(language) ? "" : " — not downloaded yet"))
+                    continue
+                }
                 let found = FileManager.default.fileExists(atPath: folder.appendingPathComponent("tagger.json").path)
                 keys.append("tagger \(folder.path)\(found ? "" : " — NOT FOUND, the script runs without it")")
             }

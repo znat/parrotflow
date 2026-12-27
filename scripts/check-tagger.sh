@@ -73,4 +73,11 @@ check "and the log names the French folder" "$(grep -c 'two/fr does not load' "$
 config "tagger: relative/folder"
 check "a path that is not full is refused" \
   "$("$BIN" --pipeline "$WORK/config/run.yaml" "Send the the note." --quiet 2>/dev/null | tail -1)" "Send the the note."
+
+# The app's own taggers, not fetched by a check.
+config "tagger: built-in"
+{ echo "transcription: { languages: [en, fr] }"; grep -v '^languages' "$WORK/config/run.yaml"; } > "$WORK/config/config.yaml"
+check "built-in: one per language, and it says they are not here yet" \
+  "$("$BIN" --check-config 2>/dev/null | grep -o 'built-in/[a-z]* — not downloaded yet' | tr '\n' ' ')" \
+  "built-in/en — not downloaded yet built-in/fr — not downloaded yet "
 exit $failed

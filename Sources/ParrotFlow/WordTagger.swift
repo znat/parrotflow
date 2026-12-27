@@ -75,6 +75,7 @@ struct WordTagger: @unchecked Sendable {
 
     /// The folder that answers for `language`.
     static func folder(_ folder: URL, for language: String) -> URL {
+        if DisfluencyTaggers.isBuiltIn(folder) { return DisfluencyTaggers.folder(language) }
         let own = folder.appendingPathComponent(language, isDirectory: true)
         return !language.isEmpty && holdsTagger(own) ? own : folder
     }
@@ -200,7 +201,11 @@ actor WordTaggers {
             if tagger.settings.check != nil, #available(macOS 14, *) { await SentenceReadings.shared.warm() }
             return tagger
         } catch {
-            failed.insert(folder)
+            if DisfluencyTaggers.language(of: folder) != nil {
+                loads[folder] = nil  // the next dictation fetches again
+            } else {
+                failed.insert(folder)
+            }
             throw error
         }
     }
@@ -212,6 +217,7 @@ actor WordTaggers {
     private func ready(_ folder: URL) async -> WordTagger? {
         if let tagger = loaded[folder] { return tagger }
         Task { try? await prepare(folder) }
+        if let language = DisfluencyTaggers.language(of: folder), !DisfluencyTaggers.isCached(language) { return nil }
         let deadline = Date().addingTimeInterval(Self.dictationWait)
         while Date() < deadline, !failed.contains(folder) {
             if let tagger = loaded[folder] { return tagger }
@@ -223,13 +229,22 @@ actor WordTaggers {
     private func load(_ folder: URL) -> Task<WordTagger, Error> {
         if let load = loads[folder] { return load }
         let load = Task.detached(priority: .userInitiated) {
-            let started = Date()
+            let row = DisfluencyTaggers.language(of: folder).map(DisfluencyTaggers.download)
             do {
+                if let row, let language = DisfluencyTaggers.language(of: folder) {
+                    try await DisfluencyTaggers.fetch(language)
+                    ModelDownloads.report(row.id, .loading)
+                }
+                let started = Date()
                 let tagger = try WordTagger(folder: folder)
                 _ = try tagger.probabilities(["I", "mean", "it."])
                 Log.write(String(format: "word tagger: loaded in %.1fs", Date().timeIntervalSince(started)))
+                if let row { ModelDownloads.report(row.id, .installed) }
                 return tagger
             } catch {
+                if let row {
+                    ModelDownloads.report(row.id, .failed(ModelDownloads.failure(error, needs: row.peakLabel)))
+                }
                 Log.write("word tagger: \(folder.path) does not load — \(error.localizedDescription)")
                 throw error
             }
@@ -243,6 +258,7 @@ actor WordTaggers {
     static func removals(
         in text: String, language: String, folder: URL, stage: String
     ) async -> [WordTagger.Removal]? {
+        if DisfluencyTaggers.isBuiltIn(folder), !DisfluencyTaggers.languages.contains(language) { return nil }
         let folder = WordTagger.folder(folder, for: language)
         guard let tagger = await shared.ready(folder) else {
             Log.write("pipeline: \(stage) runs without its tagger — not loaded")

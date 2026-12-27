@@ -785,11 +785,23 @@ A `returns: json` command can be handed the words a model says to cut:
   - name: disfluency
     description: delete hesitations, repeats and false starts
     command: built-in/disfluency/disfluency.py
-    tagger: ~/Library/Application Support/ParrotFlow/taggers/mine
+    tagger: built-in
 ```
 
-The value is a full path to a folder on this Mac. ParrotFlow ships no tagger and
-downloads none, so this is off until you write it. The folder holds three files:
+It is off until you write it. `built-in` fetches
+[ParrotFlow's own taggers](https://huggingface.co/znaat/parrotflow-disfluency-coreml),
+245 MB each, one for English and one for French. Only those in `transcription.languages`
+are fetched. French checks its cuts with Qwen3 1.7B. A dictation never waits for
+the download. Until it is done, and in other languages, the script's own rules
+run.
+
+Against those rules, on dictations of one person: in English the tagger alone was
+right 48 times in 900 and the rules alone 20 times. In French, 20 times in 500
+against 0, with 12 more nobody judged. The French one missed the bar set for it
+on an earlier test. The model card says how.
+
+The value can also be a full path to a folder on this Mac, such as
+`~/Library/Application Support/ParrotFlow/taggers/mine`. It holds three files:
 
 | File | Holds |
 |---|---|
