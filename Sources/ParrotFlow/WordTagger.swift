@@ -7,6 +7,8 @@ import Foundation
 /// `tokenizer.json` and `tagger.json`. The model reads `input_ids` and
 /// `attention_mask`, [1, 256] int32, and returns `p`, [1, 256] float32: the
 /// chance each subword's word goes. A word is read at its last subword.
+///
+/// A folder can hold one such folder per language, named by its code: `fr`.
 struct WordTagger: @unchecked Sendable {
 
     struct Removal: Encodable, Sendable, Equatable {
@@ -19,6 +21,10 @@ struct WordTagger: @unchecked Sendable {
 
     struct Settings: Decodable {
         let threshold: Double
+        /// A run of words over `threshold` goes only if one of them reaches this.
+        let start: Double?
+        /// The words Qwen reads before the text when it checks a cut. Nil: no check.
+        let check: String?
         let languages: [String]
         /// Words per call. The model learned from texts up to this long.
         let words: Int
@@ -44,8 +50,10 @@ struct WordTagger: @unchecked Sendable {
     init(folder: URL) throws {
         settings = try JSONDecoder().decode(
             Settings.self, from: Data(contentsOf: folder.appendingPathComponent("tagger.json")))
-        guard settings.words > 0, (0.0 ... 1.0).contains(settings.threshold) else {
-            throw Failure.malformed("tagger.json has a threshold outside 0 to 1, or no words")
+        guard settings.words > 0, (0.0 ... 1.0).contains(settings.threshold),
+              (0.0 ... 1.0).contains(settings.start ?? settings.threshold)
+        else {
+            throw Failure.malformed("tagger.json has a threshold or a start outside 0 to 1, or no words")
         }
         tokenizer = try ScalarBPE(contentsOf: folder.appendingPathComponent("tokenizer.json"))
         guard let bos = tokenizer.id(of: "<bos>"), let eos = tokenizer.id(of: "<eos>") else {
@@ -58,7 +66,35 @@ struct WordTagger: @unchecked Sendable {
         model = try MLModel(contentsOf: folder.appendingPathComponent("tagger.mlmodelc"), configuration: configuration)
     }
 
-    func removals(in text: String) throws -> [Removal] {
+    /// The folders `folder` names: itself, and one per language inside it.
+    static func folders(in folder: URL) -> [URL] {
+        let inside = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let own = inside.sorted { $0.path < $1.path }.filter(holdsTagger)
+        return own.isEmpty || holdsTagger(folder) ? [folder] + own : own
+    }
+
+    /// The folder that answers for `language`.
+    static func folder(_ folder: URL, for language: String) -> URL {
+        let own = folder.appendingPathComponent(language, isDirectory: true)
+        return !language.isEmpty && holdsTagger(own) ? own : folder
+    }
+
+    private static func holdsTagger(_ folder: URL) -> Bool {
+        FileManager.default.fileExists(atPath: folder.appendingPathComponent("tagger.json").path)
+    }
+
+    /// A text's words, and the runs of them the model cuts.
+    struct Cuts {
+        let words: [String]
+        let places: [Range<Int>]
+        var runs: [Range<Int>]
+
+        var removals: [Removal] {
+            runs.joined().map { Removal(at: places[$0].lowerBound, len: places[$0].count) }
+        }
+    }
+
+    func cuts(in text: String) throws -> Cuts {
         let scalars = Array(text.unicodeScalars)
         var words: [Range<Int>] = []
         var start: Int?
@@ -71,11 +107,24 @@ struct WordTagger: @unchecked Sendable {
             }
         }
         let strings = words.map { String(String.UnicodeScalarView(scalars[$0])) }
-        var out: [Removal] = []
+        var found: [Double] = []
         for window in Self.windows(strings, limit: settings.words) {
-            let found = try probabilities(Array(strings[window]))
-            for (at, p) in zip(window, found) where Double(p) >= settings.threshold {
-                out.append(Removal(at: words[at].lowerBound, len: words[at].count))
+            found += try probabilities(Array(strings[window])).map(Double.init)
+        }
+        return Cuts(words: strings, places: words, runs: Self.runs(
+            found, threshold: settings.threshold, start: settings.start ?? settings.threshold))
+    }
+
+    /// Neighbours over `threshold`, one of them at `start` or more.
+    static func runs(_ p: [Double], threshold: Double, start: Double) -> [Range<Int>] {
+        var out: [Range<Int>] = []
+        var from: Int?
+        for at in 0 ... p.count {
+            let over = at < p.count && p[at] >= threshold
+            if over, from == nil { from = at }
+            if !over, let first = from {
+                if p[first ..< at].contains(where: { $0 >= start }) { out.append(first ..< at) }
+                from = nil
             }
         }
         return out
@@ -148,6 +197,7 @@ actor WordTaggers {
         do {
             let tagger = try await load.value
             loaded[folder] = tagger
+            if tagger.settings.check != nil, #available(macOS 14, *) { await SentenceReadings.shared.warm() }
             return tagger
         } catch {
             failed.insert(folder)
@@ -193,13 +243,22 @@ actor WordTaggers {
     static func removals(
         in text: String, language: String, folder: URL, stage: String
     ) async -> [WordTagger.Removal]? {
+        let folder = WordTagger.folder(folder, for: language)
         guard let tagger = await shared.ready(folder) else {
             Log.write("pipeline: \(stage) runs without its tagger — not loaded")
             return nil
         }
         guard tagger.settings.languages.contains(language) else { return nil }
         do {
-            return try tagger.removals(in: text)
+            var cuts = try tagger.cuts(in: text)
+            guard let lead = tagger.settings.check, !cuts.runs.isEmpty else { return cuts.removals }
+            guard #available(macOS 14, *) else { return nil }
+            let found = cuts.runs.count
+            cuts.runs = try await SentenceReadings.shared.keeping(cuts, lead: lead)
+            if cuts.runs.count < found {
+                Log.write("pipeline: \(stage) — the check refused \(found - cuts.runs.count) of \(found) cuts")
+            }
+            return cuts.removals
         } catch {
             Log.write("pipeline: \(stage) runs without its tagger — \(error.localizedDescription)")
             return nil

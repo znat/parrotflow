@@ -795,14 +795,24 @@ downloads none, so this is off until you write it. The folder holds three files:
 |---|---|
 | `tagger.mlmodelc` | A Core ML model. `input_ids` and `attention_mask`, `[1, 256]` int32, in; `p`, `[1, 256]` float32, out: the chance that each subword's word goes |
 | `tokenizer.json` | A tokenizer of the same kind as the syrinx parser's |
-| `tagger.json` | `threshold`, `languages`, and `words`, the most words per call |
+| `tagger.json` | `threshold`, `languages`, and `words`, the most words per call. Two more are optional: `start` and `check` |
+
+With `start`, neighbours over `threshold` are cut together, and only if one of
+them reaches `start`. With `check`, Qwen3 1.7B reads each cut. The cut is made
+only when the text is clearly likelier without those words. The value is what
+Qwen reads before the text, such as `"Texte :"`. It is the model the sentence
+readings use, so it is fetched if it is not on this Mac.
+
+For one tagger per language, put a folder named by the language code inside this
+one, such as `mine/fr`, with its own three files. It answers for that language.
 
 The envelope then carries `removals`: `at` and `len` of each word to cut, in code
 points of `text`. An empty list means nothing to cut. `disfluency.py` makes those
 cuts **in place of** its own rules and its tree cutter, and the parse is not run.
 
 The field is absent when the language is not in `languages`, the folder does not
-load, or it has not loaded within 2 seconds. `disfluency.py` then runs its own
+load, or it has not loaded within 2 seconds. It is also absent when there is a
+cut to check and Qwen is not in memory yet. `disfluency.py` then runs its own
 rules, as without the key. The log says why. `--check-config` prints the folder
 and says when it is not there.
 

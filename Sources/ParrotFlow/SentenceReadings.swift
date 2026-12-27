@@ -94,6 +94,7 @@ actor SentenceReadings {
     enum Failure: LocalizedError {
         case notQwen(String)
         case empty
+        case notLoaded
 
         var errorDescription: String? {
             switch self {
@@ -101,6 +102,8 @@ actor SentenceReadings {
                 return "the sentence model loaded as \(kind), not Qwen3"
             case .empty:
                 return "sentence readings: nothing either side of the boundary"
+            case .notLoaded:
+                return "the sentence model is not in memory yet"
             }
         }
     }

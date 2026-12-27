@@ -3806,7 +3806,7 @@ struct Config: Decodable, Equatable {
     }
 
     /// The word tagger folders the transforms name.
-    var taggers: [URL] { transforms.compactMap(\.tagger) }
+    var taggers: [URL] { transforms.compactMap(\.tagger).flatMap(WordTagger.folders) }
 
     /// Whether some transform or the judge memory asks for the syrinx parse,
     /// and so whether the parser is loaded at all.

@@ -210,7 +210,10 @@ enum PipelineCommand {
                     }
                 }
                 for folder in taggers {
-                    do { _ = try await WordTaggers.shared.prepare(folder) } catch {
+                    do {
+                        let tagger = try await WordTaggers.shared.prepare(folder)
+                        if tagger.settings.check != nil { try await SentenceReadings.shared.prepare() }
+                    } catch {
                         found.append("word tagger — \(error.localizedDescription)")
                     }
                 }

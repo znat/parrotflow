@@ -501,8 +501,10 @@ enum CheckConfigCommand {
             keys.append("runner \(transform.runner.rawValue) (\(from(written.runner != nil)))")
         }
         if let tagger = transform.tagger {
-            let found = FileManager.default.fileExists(atPath: tagger.appendingPathComponent("tagger.json").path)
-            keys.append("tagger \(tagger.path)\(found ? "" : " — NOT FOUND, the script runs without it")")
+            for folder in WordTagger.folders(in: tagger) {
+                let found = FileManager.default.fileExists(atPath: folder.appendingPathComponent("tagger.json").path)
+                keys.append("tagger \(folder.path)\(found ? "" : " — NOT FOUND, the script runs without it")")
+            }
         }
         return keys.isEmpty ? nil : keys.joined(separator: ", ")
     }

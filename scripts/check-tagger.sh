@@ -47,7 +47,7 @@ PY
 
 config() {  # config <tagger line> -> run.yaml
   cat > "$WORK/config/run.yaml" <<YAML
-languages: [en]
+languages: [en, fr]
 transforms:
   - name: disfluency
     description: delete repeats
@@ -61,6 +61,15 @@ config "tagger: $WORK/nowhere"
 check "no tagger in the folder: the script's rules run" \
   "$("$BIN" --pipeline "$WORK/config/run.yaml" "Send the the note." --quiet 2>/dev/null)" "Send the note."
 check "and the log says so" "$(grep -c 'runs without its tagger' "$WORK/config/logs/"*.log)" "1"
+
+# A folder named by the language answers for that language only.
+mkdir -p "$WORK/two/fr"
+echo '{"threshold": 2, "languages": ["fr"], "words": 60}' > "$WORK/two/fr/tagger.json"
+config "tagger: $WORK/two"
+rm -f "$WORK/config/logs/"*.log
+check "a tagger that does not load: the script's rules run" \
+  "$("$BIN" --pipeline "$WORK/config/run.yaml" "Envoie le le mot à Paul demain matin." --quiet 2>/dev/null)" "Envoie le mot à Paul demain matin."
+check "and the log names the French folder" "$(grep -c 'two/fr does not load' "$WORK/config/logs/"*.log)" "1"
 config "tagger: relative/folder"
 check "a path that is not full is refused" \
   "$("$BIN" --pipeline "$WORK/config/run.yaml" "Send the the note." --quiet 2>/dev/null | tail -1)" "Send the the note."
