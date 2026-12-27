@@ -110,10 +110,10 @@ Measured on the Europe deployment from France, in December 2026. Prices are from
 
 | | Time |
 |---|---|
-| First wake after a deploy | 12 to 16 s |
-| Later wakes | 1 to 10 s |
+| First wake after a deploy | 12 to 17 s |
+| Later wakes | 0.4 to 10 s |
 | A short sentence, sent and answered | 1.1 to 1.6 s |
-| A dictation of about 17 s | 4 to 5 s |
+| A dictation of about 17 s | 4 to 6 s |
 
 | | Cost |
 |---|---|
