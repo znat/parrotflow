@@ -75,9 +75,15 @@ check "a path that is not full is refused" \
   "$("$BIN" --pipeline "$WORK/config/run.yaml" "Send the the note." --quiet 2>/dev/null | tail -1)" "Send the the note."
 
 # The app's own taggers, not fetched by a check.
-config "tagger: built-in"
-{ echo "transcription: { languages: [en, fr] }"; grep -v '^languages' "$WORK/config/run.yaml"; } > "$WORK/config/config.yaml"
-check "built-in: one per language, and it says they are not here yet" \
-  "$("$BIN" --check-config 2>/dev/null | grep -o 'built-in/[a-z]* — not downloaded yet' | tr '\n' ' ')" \
-  "built-in/en — not downloaded yet built-in/fr — not downloaded yet "
+needs() { "$BIN" --check-config 2>/dev/null | grep 'returns json (script)' | grep -o 'tagger .*' || echo none; }
+settings() {  # settings <languages> <tagger line>
+  config "$2"
+  { echo "transcription: { languages: [$1] }"; grep -v '^languages' "$WORK/config/run.yaml"; } > "$WORK/config/config.yaml"
+}
+settings "en, fr" ""
+check "the script declares built-in, one per language" "$(needs)" "tagger built-in (script) — not downloaded yet: en fr"
+settings "en, de" "tagger: built-in"
+check "only for the languages in the config" "$(needs)" "tagger built-in (config) — not downloaded yet: en"
+settings "en" "tagger: false"
+check "tagger: false turns it off" "$(needs)" "none"
 exit $failed

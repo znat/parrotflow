@@ -967,6 +967,8 @@ struct Config: Decodable, Equatable {
         var declared = Transform.Needs()
         /// `tagger:`, a folder, or `DisfluencyTaggers.directory` for `built-in`.
         var tagger: URL?
+        /// `tagger: false`, which turns off the one the script declares.
+        var taggerOff = false
         var body: Transform.Body?
         var folder: TransformFolder?
         var timeout: Double?
@@ -1156,7 +1158,8 @@ struct Config: Decodable, Equatable {
                 unreadable = unreadable
                     ?? "has `readings: true`, which only a `command:` with `returns: json` can read"
             }
-            let folderWritten = try trimmed(.tagger)
+            taggerOff = (try? c.decode(Bool.self, forKey: .tagger)) == false
+            let folderWritten = taggerOff ? "" : try trimmed(.tagger)
             if !folderWritten.isEmpty {
                 let builtIn = folderWritten == "built-in"
                 tagger = builtIn ? DisfluencyTaggers.directory
@@ -1165,7 +1168,7 @@ struct Config: Decodable, Equatable {
                     unreadable = unreadable
                         ?? "has `tagger:`, which only a `command:` with `returns: json` can read"
                 } else if !builtIn, !folderWritten.hasPrefix("/"), !folderWritten.hasPrefix("~") {
-                    unreadable = unreadable ?? "has a `tagger:` that is neither `built-in` nor a full path"
+                    unreadable = unreadable ?? "has a `tagger:` that is not `built-in`, `false` or a full path"
                 }
             }
             if written.runner == .python, !json {
@@ -1302,7 +1305,7 @@ struct Config: Decodable, Equatable {
                 name: entry.name, description: entry.description,
                 display: entry.display,
                 folder: entry.folder, timeout: entry.timeout,
-                confirm: entry.confirm, written: entry.written, declared: entry.declared, tagger: entry.tagger,
+                confirm: entry.confirm, written: entry.written, declared: entry.declared, writtenTagger: entry.tagger, taggerOff: entry.taggerOff,
                 offer: entry.offer, offerKey: entry.offerKey, done: entry.done,
                 failed: entry.failed,
                 say: entry.say,
@@ -1393,9 +1396,15 @@ struct Config: Decodable, Equatable {
         /// Qwen's readings of each sentence boundary in the envelope. Only on
         /// a `returns: json` command.
         var readings: Bool { written.readings ?? (returnsJSON ? declared.readings : nil) ?? false }
+        /// The config's `tagger:`, and whether it said `false`.
+        var writtenTagger: URL?
+        var taggerOff = false
         /// A folder holding a word tagger, whose cuts go in the envelope as
-        /// `removals`. Nil, the default, loads nothing. See `WordTagger`.
-        var tagger: URL?
+        /// `removals`. Nil loads nothing. See `WordTagger`.
+        var tagger: URL? {
+            guard returnsJSON, !taggerOff else { return nil }
+            return writtenTagger ?? (declared.tagger == true ? DisfluencyTaggers.directory : nil)
+        }
         /// `python`: the warm worker runs the script's `run(envelope)`. See
         /// `PythonRunner`. Only on a `returns: json` command.
         var runner: Needs.Runner {

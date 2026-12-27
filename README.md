@@ -23,7 +23,7 @@ https://github.com/user-attachments/assets/bfdeb558-cd49-4a70-8605-a5ede1bd8f00
 
 ## Install
 
-ParrotFlow needs Apple silicon and macOS 15+. It uses about 2 GB of disk and 1 GB of memory.
+ParrotFlow needs Apple silicon and macOS 15+. It uses about 3 GB of disk and 1 GB of memory.
 
 ```sh
 brew install znat/tap/parrotflow

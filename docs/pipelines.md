@@ -716,7 +716,8 @@ can declare them itself, on a comment line in its first ten lines:
 # parrotflow: {returns: json, parse: vectors}
 ```
 
-Every built-in script does, so the shipped config writes none of the three. A
+Every built-in script does, so the shipped config writes none of them. `tagger: built-in`
+can be declared the same way. A
 key written in the config entry wins over the script's line, and with neither
 the defaults apply. `--check-config` prints each value and where it came from.
 See [authoring.md](authoring.md#declare-it-in-the-script).
@@ -788,7 +789,9 @@ A `returns: json` command can be handed the words a model says to cut:
     tagger: built-in
 ```
 
-It is off until you write it. `built-in` fetches
+`disfluency.py` declares this itself, so it is on with nothing written. Write
+`tagger: false` in the config entry to go back to the script's rules. `built-in`
+fetches
 [ParrotFlow's own taggers](https://huggingface.co/znaat/parrotflow-disfluency-coreml),
 245 MB each, one for English and one for French. Only those in `transcription.languages`
 are fetched. French checks its cuts with Qwen3 1.7B. A dictation never waits for
@@ -799,6 +802,10 @@ Against those rules, on dictations of one person: in English the tagger alone wa
 right 48 times in 900 and the rules alone 20 times. In French, 20 times in 500
 against 0, with 12 more nobody judged. The French one missed the bar set for it
 on an earlier test. The model card says how.
+
+It misses some things the rules catch: an empty "like" or "you know", and one
+letter said before its word, "t teammates". On the script's own `cases.yaml`,
+written for the rules, it gets 90 of 115 and the rules 111.
 
 The value can also be a full path to a folder on this Mac, such as
 `~/Library/Application Support/ParrotFlow/taggers/mine`. It holds three files:

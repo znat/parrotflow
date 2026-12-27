@@ -10,6 +10,9 @@ extension Config.Transform {
         var parse: Parse?
         var readings: Bool?
         var runner: Runner?
+        /// A script can only declare `built-in`. A config entry can also name a
+        /// folder: see `Transform.tagger`.
+        var tagger: Bool?
 
         enum Parse: Int, Comparable {
             case off, tree, vectors
@@ -27,7 +30,7 @@ extension Config.Transform {
             let why: String
         }
 
-        static let keys = ["returns", "parse", "readings", "runner"]
+        static let keys = ["returns", "parse", "readings", "runner", "tagger"]
 
         /// Each key written here, as the config spells its value.
         var spelled: [String: String] {
@@ -76,7 +79,7 @@ extension Config.Transform {
                 throw Refused(why: "is not a mapping like `{returns: json, parse: true}`")
             }
             if let unknown = mapping.keys.compactMap(\.string).first(where: { !keys.contains($0) }) {
-                throw Refused(why: "names `\(unknown)`, which is not returns, parse, readings or runner")
+                throw Refused(why: "names `\(unknown)`, which is not returns, parse, readings, runner or tagger")
             }
             let needs = try YAMLDecoder().decode(Needs.self, from: node)
             if needs.returnsJSON != true, (needs.parse ?? .off) != .off || needs.readings == true {
@@ -85,6 +88,12 @@ extension Config.Transform {
             if needs.returnsJSON != true, needs.runner == .python {
                 throw Refused(why: "asks for `runner: python` without `returns: json`")
             }
+            if needs.tagger == false {
+                throw Refused(why: "has a `tagger:` that is not built-in")
+            }
+            if needs.returnsJSON != true, needs.tagger == true {
+                throw Refused(why: "asks for `tagger: built-in` without `returns: json`")
+            }
             return needs
         }
     }
@@ -92,7 +101,7 @@ extension Config.Transform {
 
 extension Config.Transform.Needs: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case returns, parse, readings, runner
+        case returns, parse, readings, runner, tagger
     }
 
     init(from decoder: Decoder) throws {
@@ -129,5 +138,7 @@ extension Config.Transform.Needs: Decodable {
             }
             runner = value
         }
+        // A config entry can also hold a folder or `false`, which `Config` reads.
+        if let (_, word) = written(.tagger) { tagger = word == "built-in" }
     }
 }

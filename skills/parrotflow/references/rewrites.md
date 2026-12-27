@@ -260,8 +260,10 @@ In the default config: `fillers`, `fillers_fr`, `model_names`, `dates_en`,
 - `slack_mentions`: the user fills `ROSTER` in
   `transforms/slack_mentions/slack_mentions.py`. Not in the pipeline on purpose:
   naming someone is not always a request to ping them. See below.
-- `disfluency`: four rules for repeats and false starts, and a fifth for "you
-  know" that needs a parser. The app installs the parser itself.
+- `disfluency`: in English and French, a small model picks the words to cut. The
+  app downloads it, 245 MB per language. In other languages, or with
+  `tagger: false` on its entry: four rules for repeats and false starts, and a
+  fifth for "you know" that needs a parser. The app installs the parser itself.
 - `join` (a script in `built-in/join/join.py`): fits the
   start and end of a clip to the text around the cursor. Needs the `input`
   stage above it. See `context.md`.

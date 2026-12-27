@@ -501,14 +501,17 @@ enum CheckConfigCommand {
             keys.append("runner \(transform.runner.rawValue) (\(from(written.runner != nil)))")
         }
         if let tagger = transform.tagger {
-            for folder in config.taggers(in: tagger) {
-                if let language = DisfluencyTaggers.language(of: folder) {
-                    keys.append("tagger built-in/\(language)"
-                        + (DisfluencyTaggers.isCached(language) ? "" : " — not downloaded yet"))
-                    continue
+            let folders = config.taggers(in: tagger)
+            if DisfluencyTaggers.isBuiltIn(tagger) {
+                let missing = folders.compactMap(DisfluencyTaggers.language(of:)).filter { !DisfluencyTaggers.isCached($0) }
+                keys.append("tagger built-in (\(from(transform.writtenTagger != nil)))"
+                    + (missing.isEmpty ? "" : " — not downloaded yet: \(missing.joined(separator: " "))"))
+            } else {
+                for folder in folders {
+                    let file = folder.appendingPathComponent("tagger.json").path
+                    let found = FileManager.default.fileExists(atPath: file)
+                    keys.append("tagger \(folder.path)\(found ? "" : " — NOT FOUND, the script runs without it")")
                 }
-                let found = FileManager.default.fileExists(atPath: folder.appendingPathComponent("tagger.json").path)
-                keys.append("tagger \(folder.path)\(found ? "" : " — NOT FOUND, the script runs without it")")
             }
         }
         return keys.isEmpty ? nil : keys.joined(separator: ", ")
