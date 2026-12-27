@@ -1775,7 +1775,7 @@ enum PanelsCommand {
                 // Staggered, the way they really arrive: they start together
                 // and the smallest lands first.
                 for (index, id) in coming.enumerated() {
-                    let share = Double(percent) * (1.0 - Double(index) * 0.11)
+                    let share = Double(percent) * (1.0 - Double(index) * 0.07)
                     if share >= 100 {
                         // Downloaded is not loaded. Every one of them spends a
                         // moment here, which is the state this panel was built
