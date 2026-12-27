@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Try ParrotFlow: hold the key and talk</title>
+<meta name="description" content="Dictate in English or French, the way the Mac app does it. Hold the key, talk, let go. Clean text lands at the caret.">
+<link rel="icon" href="voice-mark.svg">
+<link rel="stylesheet" href="demo.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="nav"><a class="brand" href="https://parrotflow.io"><img src="voice-mark.svg" width="22" height="22" alt="">ParrotFlow</a><a class="btn ghost" href="https://parrotflow.io/#install">Install for Mac</a></header>
+<main>
+  <h1>Hold. Talk. <em>Let go.</em></h1>
+  <p class="lede">Your words land at the caret, already cleaned up. English and French.</p>
+
+  <form id="gate" hidden>
+    <label for="code">This demo is private. Paste its code to turn it on.</label>
+    <div><input id="code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="wrong"><button class="btn" type="submit">Turn on</button></div>
+    <p id="wrong" role="alert"></p>
+  </form>
+
+  <section class="window" aria-label="Message">
+    <div class="bar"><label for="text">New message</label><button id="clear" type="button">Clear</button></div>
+    <textarea id="text" rows="5" spellcheck="false" placeholder="Your dictation lands here."></textarea>
+    <div class="dock">
+      <button id="pill" type="button" data-state="idle" aria-describedby="how"><span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="say">Hold to talk</span><kbd>Space</kbd></button>
+      <p id="status" role="status"></p>
+    </div>
+  </section>
+  <p id="how" class="hint">Hold the pill and talk, or tap it once to start and once to stop. On a keyboard, hold Space.</p>
+
+  <section id="last" hidden aria-label="Last dictation">
+    <h2>What changed</h2>
+    <p id="diff"></p>
+    <p id="meta"></p>
+  </section>
+
+  <section aria-label="Things to say">
+    <h2>Try saying</h2>
+    <ul class="lines">
+      <li>“Let’s meet Tuesday, no sorry, Wednesday at five thirty p.m.”</li>
+      <li>“Um, the new plan costs forty-nine dollars and we launch on March third.”</li>
+      <li lang="fr">« Euh, le billet coûte vingt-cinq euros et il faut il faut réserver avant le trois mars. »</li>
+    </ul>
+  </section>
+  <p class="note">This page sends your voice to our server, which turns it into text. We keep no recording and no text. The Mac app does the same work on your Mac, and nothing leaves it. It also learns the names you use and reads the words on your screen, which this page cannot do.</p>
+</main>
+</body>
+</html>
