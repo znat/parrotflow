@@ -1137,8 +1137,13 @@ enum PanelsCommand {
         // palette change cannot make a wait or a recovery unreadable.
         func launchDownloads(_ state: ModelDownload.State) -> ModelDownloads {
             let downloads = ModelDownloads()
-            downloads.expect(Transcriber.speechDownload)
-            downloads.update(Transcriber.speechDownload.id, to: state)
+            for row in [
+                Transcriber.speechDownload, Transcriber.voiceDownload, SlotModel.download, SentenceReadings.download,
+                SentenceReadings.judgeDownload, NeuralPhonemes.soundDownload, CohereOpinion.download,
+            ] {
+                downloads.expect(row)
+                downloads.update(row.id, to: state)
+            }
             return downloads
         }
         let launchDownloading = LaunchModel(
@@ -1741,15 +1746,15 @@ enum PanelsCommand {
         // countdown or the cross takes the panel down, the downloads start
         // again.
         case "launch":
-            // All five, which is what a first install declares. Three of them
+            // All seven, which is what a first install declares. Three of them
             // are drawn — see `LaunchModel.shown` — and the panel has to be
             // right at the number it will really be handed, not at the number
             // that fits.
             let downloads = ModelDownloads()
             for row in [
                 Transcriber.speechDownload, Transcriber.voiceDownload,
-                NeuralPhonemes.soundDownload, SlotModel.download,
-                SentenceReadings.download
+                SlotModel.download, SentenceReadings.download, SentenceReadings.judgeDownload,
+                NeuralPhonemes.soundDownload, CohereOpinion.download
             ] {
                 downloads.expect(row)
             }
