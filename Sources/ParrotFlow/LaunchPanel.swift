@@ -255,7 +255,7 @@ enum LaunchMetrics {
     /// empty panel at either of those heights.
     static func height(for moment: LaunchModel.Moment) -> CGFloat {
         switch moment {
-        case .downloading: return 440
+        case .downloading: return 484
         case .ready: return 380
         case .loading, .stuck: return 280
         }
@@ -348,7 +348,7 @@ final class LaunchModel: ObservableObject {
 
     /// At most three rows, in the order the launch declared them.
     ///
-    /// A first install has five models to fetch and this is a splash, not the
+    /// A first install has seven models to fetch and this is a splash, not the
     /// setup screen's inventory. Three is what the panel is tall enough to
     /// hold, and the heading above them already carries the total. Declaration
     /// order rather than most-advanced-first, so a row never overtakes another
@@ -356,6 +356,12 @@ final class LaunchModel: ObservableObject {
     static let listLimit = 3
 
     var shown: [ModelDownload] { Array(coming.prefix(Self.listLimit)) }
+
+    /// The names of the rest, or nil when every model has a row.
+    var others: String? {
+        let rest = coming.dropFirst(Self.listLimit).map(\.name)
+        return rest.isEmpty ? nil : "Also: " + rest.joined(separator: ", ")
+    }
 
     /// "937 MB", counting only what has not landed.
     var remaining: String? {
@@ -527,6 +533,13 @@ struct LaunchView: View {
 
             ForEach(model.shown) { row in
                 LaunchRow(row: row, theme: theme)
+            }
+            if let others = model.others {
+                Text(others)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 11)
             }
 
             Text("These models improve your dictation by understanding what you meant.")
