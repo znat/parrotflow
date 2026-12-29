@@ -782,6 +782,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             for language in taggers.compactMap(DisfluencyTaggers.language(of:)) {
                 ModelDownloads.shared.expect(DisfluencyTaggers.download(language))
             }
+            if config.readsSentenceModel { ModelDownloads.shared.expect(SentenceReadings.download) }
             Task.detached(priority: .background) { await WordTaggers.shared.warm(taggers) }
         }
         if announceErrors, config.readsReadings, #available(macOS 14, *) {
