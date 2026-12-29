@@ -43,6 +43,8 @@ struct WordTagger: @unchecked Sendable {
 
     let settings: Settings
     private let model: MLModel
+    /// `MLModel.prediction` is not thread-safe, and dictations can overlap.
+    private let lock = NSLock()
     private let tokenizer: ScalarBPE
     private let bos: Int
     private let eos: Int
@@ -78,6 +80,13 @@ struct WordTagger: @unchecked Sendable {
         if DisfluencyTaggers.isBuiltIn(folder) { return DisfluencyTaggers.folder(language) }
         let own = folder.appendingPathComponent(language, isDirectory: true)
         return !language.isEmpty && holdsTagger(own) ? own : folder
+    }
+
+    /// Whether its cuts are checked by Qwen, read without loading the model.
+    static func isChecked(_ folder: URL) -> Bool {
+        if let language = DisfluencyTaggers.language(of: folder) { return DisfluencyTaggers.checked.contains(language) }
+        let file = folder.appendingPathComponent("tagger.json")
+        return (try? JSONDecoder().decode(Settings.self, from: Data(contentsOf: file)))?.check != nil
     }
 
     private static func holdsTagger(_ folder: URL) -> Bool {
@@ -170,8 +179,8 @@ struct WordTagger: @unchecked Sendable {
             input[at] = NSNumber(value: at < ids.count ? ids[at] : 0)
             mask[at] = NSNumber(value: at < ids.count ? 1 : 0)
         }
-        let output = try model.prediction(from: MLDictionaryFeatureProvider(
-            dictionary: ["input_ids": input, "attention_mask": mask]))
+        let features = try MLDictionaryFeatureProvider(dictionary: ["input_ids": input, "attention_mask": mask])
+        let output = try lock.withLock { try model.prediction(from: features) }
         guard let p = output.featureValue(for: "p")?.multiArrayValue,
               p.shape.map(\.intValue) == [1, Self.length]
         else { throw Failure.malformed("p is not [1, \(Self.length)]") }
@@ -211,7 +220,11 @@ actor WordTaggers {
     }
 
     func warm(_ folders: [URL]) {
-        for folder in folders { Task { try? await prepare(folder) } }
+        for folder in folders {
+            // The folder may have been repaired since.
+            if failed.remove(folder) != nil { loads[folder] = nil }
+            Task { try? await prepare(folder) }
+        }
     }
 
     private func ready(_ folder: URL) async -> WordTagger? {

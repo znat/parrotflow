@@ -7,6 +7,8 @@ enum DisfluencyTaggers {
 
     static let languages = ["en", "fr"]
 
+    /// Those whose `tagger.json` has a `check`, known before the download.
+    static let checked: Set = ["fr"]
     private static let repository = "znaat/parrotflow-disfluency-coreml"
     private static let revision = "3c7e3597e9066c8bd7ea5c460640179b0fd706e9"
 
@@ -58,9 +60,12 @@ enum DisfluencyTaggers {
         let files = FileManager.default
         try files.createDirectory(at: directory, withIntermediateDirectories: true)
         let handle = open(directory.appendingPathComponent("\(language).lock").path, O_CREAT | O_RDWR, 0o644)
-        guard handle >= 0 else { throw Failure.busy }
+        guard handle >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         defer { close(handle) }
-        guard flock(handle, LOCK_EX | LOCK_NB) == 0 else { throw Failure.busy }
+        guard flock(handle, LOCK_EX | LOCK_NB) == 0 else {
+            if errno == EWOULDBLOCK { throw Failure.busy }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
 
         let staging = directory.appendingPathComponent(".staging-\(language)", isDirectory: true)
         try? files.removeItem(at: staging)

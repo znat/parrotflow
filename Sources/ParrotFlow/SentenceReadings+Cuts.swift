@@ -33,16 +33,25 @@ extension SentenceReadings {
             words.isEmpty ? []
                 : context.tokenizer.encode(text: words.map { " " + $0 }.joined(), addSpecialTokens: false)
         }
-        let gone = Set(cuts.runs.joined())
-        return cuts.runs.filter { run in
-            let head = (0 ..< run.lowerBound).filter { !gone.contains($0) }.suffix(Self.cutHead)
-            let tail = (run.upperBound ..< cuts.words.count).filter { !gone.contains($0) }.prefix(Self.cutTail)
-            let prefix = context.tokenizer.encode(
-                text: lead + head.map { " " + cuts.words[$0] }.joined(), addSpecialTokens: false)
-            let after = tail.map { cuts.words[$0] }
-            let without = Self.sum(ids(after), after: prefix, model: model)
-            let with = Self.sum(ids(cuts.words[run] + after), after: prefix, model: model)
-            return without >= with + Self.cutMargin
+        func passing(_ runs: [Range<Int>]) -> [Range<Int>] {
+            let gone = Set(runs.joined())
+            return runs.filter { run in
+                let head = (0 ..< run.lowerBound).filter { !gone.contains($0) }.suffix(Self.cutHead)
+                let tail = (run.upperBound ..< cuts.words.count).filter { !gone.contains($0) }.prefix(Self.cutTail)
+                let prefix = context.tokenizer.encode(
+                    text: lead + head.map { " " + cuts.words[$0] }.joined(), addSpecialTokens: false)
+                let after = tail.map { cuts.words[$0] }
+                let without = Self.sum(ids(after), after: prefix, model: model)
+                let with = Self.sum(ids(cuts.words[run] + after), after: prefix, model: model)
+                return without >= with + Self.cutMargin
+            }
+        }
+        // A refused cut stays in the text, so the others are scored again with it.
+        var runs = cuts.runs
+        while true {
+            let kept = passing(runs)
+            if kept.count == runs.count || kept.isEmpty { return kept }
+            runs = kept
         }
     }
 

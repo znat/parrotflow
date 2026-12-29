@@ -33,7 +33,7 @@ check() {
 
 pf() {
   local dir="$1"; shift
-  PARROTFLOW_CONFIG_DIR="$dir" "$BIN" "$@" </dev/null 2>/dev/null
+  CFFIXED_USER_HOME="$WORK/home" PARROTFLOW_CONFIG_DIR="$dir" "$BIN" "$@" </dev/null 2>/dev/null
 }
 
 same_or_diff() {

@@ -1145,8 +1145,27 @@ def tagged(text: str, removals: Sequence[Removal]) -> str:
             spans[-1] = (spans[-1][0], b, "tagger")
         else:
             spans.append((a, b, "tagger"))
-    out, _ = cut_spans(text, spans)
+    out, _ = cut_spans(text, [(a, own_mark(text, spans, n), name) for n, (a, b, name) in enumerate(spans)])
+    if not text[-1:].isspace():
+        out = out.rstrip()
     return out if any(c.isalnum() for c in out) else text
+
+
+def own_mark(text: str, spans: list[tuple[int, int, str]], n: int) -> int:
+    """The end of span `n`, before its full stop when the words left in front
+    need it: "Send it, [you know.] Call Paul." and not "I think [we.] We can."
+    """
+    a, b, _ = spans[n]
+    words = text[a:b].rstrip(".?!…")
+    before = text[spans[n - 1][1] if n else 0:a].rstrip()
+    if a + len(words) == b or not words or not before or before[-1] in ".?!…":
+        return b
+    after = text[b:].split(None, 1)
+    if after:
+        first = re.sub(r"\W", "", after[0])
+        if not first[:1].isupper() or first.lower() in re.findall(r"\w+", words.lower()):
+            return b
+    return a + len(words)
 
 
 def run(payload: Envelope) -> Reply:

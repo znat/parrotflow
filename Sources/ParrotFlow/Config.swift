@@ -3778,6 +3778,7 @@ struct Config: Decodable, Equatable {
     /// warm that disagrees with the config fetches weights nothing will read.
     var readsSentenceModel: Bool {
         transcription.contextSpelling.enabled || readsReadings || judgesTerms
+            || taggers.contains(where: WordTagger.isChecked)
     }
 
     /// Whether a `vocabulary` step asks the term judge and has an adapter for
@@ -3816,13 +3817,21 @@ struct Config: Decodable, Equatable {
         Pipeline.resolved(config: self).steps.filter { $0.stage == .vocabulary }
     }
 
-    /// The word tagger folders the transforms name.
-    var taggers: [URL] { transforms.compactMap(\.tagger).flatMap(taggers(in:)) }
+    /// The word tagger folders the pipeline's transforms name. A transform run
+    /// only by voice loads its own on first use.
+    var taggers: [URL] { taggers(of: Pipeline.resolved(config: self).steps) }
+
+    func taggers(of steps: [Pipeline.Step]) -> [URL] {
+        let names = Set(steps.compactMap { $0.transform?.lowercased() })
+        return transforms.filter { names.contains($0.name.lowercased()) }
+            .compactMap(\.tagger).flatMap { taggers(in: $0) }
+    }
 
     /// Of the built-in ones, only those for a language in `languages:`.
-    func taggers(in folder: URL) -> [URL] {
+    func taggers(in folder: URL, and language: String? = nil) -> [URL] {
         guard DisfluencyTaggers.isBuiltIn(folder) else { return WordTagger.folders(in: folder) }
-        return DisfluencyTaggers.languages.filter(transcription.languages.contains).map(DisfluencyTaggers.folder)
+        return DisfluencyTaggers.languages
+            .filter { transcription.languages.contains($0) || $0 == language }.map(DisfluencyTaggers.folder)
     }
 
     /// Whether some transform or the judge memory asks for the syrinx parse,

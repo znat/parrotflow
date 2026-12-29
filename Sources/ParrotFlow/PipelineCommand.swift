@@ -201,7 +201,7 @@ enum PipelineCommand {
         // stage and a stage that changed nothing print the same text.
         if warm, #available(macOS 14, *) {
             let readsParse = config.readsParse
-            let taggers = config.taggers
+            let taggers = config.taggers(of: steps)
             let failures = Blocking.run { () async -> [String] in
                 var found: [String] = []
                 if readsParse {

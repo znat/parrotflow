@@ -26,6 +26,10 @@ CASES = [  # words in [brackets] are the tagger's cuts
     ("a cue with its commas", "Meet on Tuesday[, sorry,] Wednesday.", "Meet on Tuesday Wednesday."),
     ("two places", "I [I] think [it] that works.", "I think that works."),
     ("an accent and an emoji before the cut", "Café 👍🏽 is [is] open.", "Café 👍🏽 is open."),
+    ("a full stop the words before it need", "Send it, [you know.] Call Paul.", "Send it. Call Paul."),
+    ("a full stop at the end", "Send it to Paul [to Paul.]", "Send it to Paul."),
+    ("a full stop inside a restart", "I think [we.] we can go.", "I think we can go."),
+    ("no full stop twice", "Send it. [I mean.] Call Paul.", "Send it. Call Paul."),
     ("a cut of everything is not made", "[Never mind.]", "Never mind."),
 ]
 bad = 0
@@ -75,7 +79,7 @@ check "a path that is not full is refused" \
   "$("$BIN" --pipeline "$WORK/config/run.yaml" "Send the the note." --quiet 2>/dev/null | tail -1)" "Send the the note."
 
 # The app's own taggers, not fetched by a check.
-needs() { "$BIN" --check-config 2>/dev/null | grep 'returns json (script)' | grep -o 'tagger .*' || echo none; }
+needs() { CFFIXED_USER_HOME="$WORK/home" "$BIN" --check-config 2>/dev/null | grep 'returns json (script)' | grep -o 'tagger .*' || echo none; }
 settings() {  # settings <languages> <tagger line>
   config "$2"
   { echo "transcription: { languages: [$1] }"; grep -v '^languages' "$WORK/config/run.yaml"; } > "$WORK/config/config.yaml"
