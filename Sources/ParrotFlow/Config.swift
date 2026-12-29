@@ -965,6 +965,10 @@ struct Config: Decodable, Equatable {
         var confirm = true
         var written = Transform.Needs()
         var declared = Transform.Needs()
+        /// `tagger:`, a folder, or `DisfluencyTaggers.directory` for `built-in`.
+        var tagger: URL?
+        /// `tagger: false`, which turns off the one the script declares.
+        var taggerOff = false
         var body: Transform.Body?
         var folder: TransformFolder?
         var timeout: Double?
@@ -998,7 +1002,7 @@ struct Config: Decodable, Equatable {
 
         enum CodingKeys: String, CodingKey, CaseIterable {
             case name, description, display, confirm, prompt, content, replace, command
-            case tests, returns, offer, model, say, done, failed, parse, readings, runner
+            case tests, returns, offer, model, say, done, failed, parse, readings, runner, tagger
             case offerKey = "key"
             case timeout = "timeout_seconds"
         }
@@ -1154,6 +1158,19 @@ struct Config: Decodable, Equatable {
                 unreadable = unreadable
                     ?? "has `readings: true`, which only a `command:` with `returns: json` can read"
             }
+            taggerOff = (try? c.decode(Bool.self, forKey: .tagger)) == false
+            let folderWritten = taggerOff ? "" : try trimmed(.tagger)
+            if !folderWritten.isEmpty {
+                let builtIn = folderWritten == "built-in"
+                tagger = builtIn ? DisfluencyTaggers.directory
+                    : URL(fileURLWithPath: (folderWritten as NSString).expandingTildeInPath, isDirectory: true)
+                if !json {
+                    unreadable = unreadable
+                        ?? "has `tagger:`, which only a `command:` with `returns: json` can read"
+                } else if !builtIn, !folderWritten.hasPrefix("/"), !folderWritten.hasPrefix("~") {
+                    unreadable = unreadable ?? "has a `tagger:` that is not `built-in`, `false` or a full path"
+                }
+            }
             if written.runner == .python, !json {
                 unreadable = unreadable
                     ?? "has `runner: python`, which only a `command:` with `returns: json` can use"
@@ -1288,7 +1305,7 @@ struct Config: Decodable, Equatable {
                 name: entry.name, description: entry.description,
                 display: entry.display,
                 folder: entry.folder, timeout: entry.timeout,
-                confirm: entry.confirm, written: entry.written, declared: entry.declared,
+                confirm: entry.confirm, written: entry.written, declared: entry.declared, writtenTagger: entry.tagger, taggerOff: entry.taggerOff,
                 offer: entry.offer, offerKey: entry.offerKey, done: entry.done,
                 failed: entry.failed,
                 say: entry.say,
@@ -1379,6 +1396,15 @@ struct Config: Decodable, Equatable {
         /// Qwen's readings of each sentence boundary in the envelope. Only on
         /// a `returns: json` command.
         var readings: Bool { written.readings ?? (returnsJSON ? declared.readings : nil) ?? false }
+        /// The config's `tagger:`, and whether it said `false`.
+        var writtenTagger: URL?
+        var taggerOff = false
+        /// A folder holding a word tagger, whose cuts go in the envelope as
+        /// `removals`. Nil loads nothing. See `WordTagger`.
+        var tagger: URL? {
+            guard returnsJSON, !taggerOff else { return nil }
+            return writtenTagger ?? (declared.tagger == true ? DisfluencyTaggers.directory : nil)
+        }
         /// `python`: the warm worker runs the script's `run(envelope)`. See
         /// `PythonRunner`. Only on a `returns: json` command.
         var runner: Needs.Runner {
@@ -3752,6 +3778,7 @@ struct Config: Decodable, Equatable {
     /// warm that disagrees with the config fetches weights nothing will read.
     var readsSentenceModel: Bool {
         transcription.contextSpelling.enabled || readsReadings || judgesTerms
+            || taggers.contains(where: WordTagger.isChecked)
     }
 
     /// Whether a `vocabulary` step asks the term judge and has an adapter for
@@ -3788,6 +3815,23 @@ struct Config: Decodable, Equatable {
     /// every predicate above asks whether *any* of them wants the model.
     private var vocabularySteps: [Pipeline.Step] {
         Pipeline.resolved(config: self).steps.filter { $0.stage == .vocabulary }
+    }
+
+    /// The word tagger folders the pipeline's transforms name. A transform run
+    /// only by voice loads its own on first use.
+    var taggers: [URL] { taggers(of: Pipeline.resolved(config: self).steps) }
+
+    func taggers(of steps: [Pipeline.Step]) -> [URL] {
+        let names = Set(steps.compactMap { $0.transform?.lowercased() })
+        return transforms.filter { names.contains($0.name.lowercased()) }
+            .compactMap(\.tagger).flatMap { taggers(in: $0) }
+    }
+
+    /// Of the built-in ones, only those for a language in `languages:`.
+    func taggers(in folder: URL, and language: String? = nil) -> [URL] {
+        guard DisfluencyTaggers.isBuiltIn(folder) else { return WordTagger.folders(in: folder) }
+        return DisfluencyTaggers.languages
+            .filter { transcription.languages.contains($0) || $0 == language }.map(DisfluencyTaggers.folder)
     }
 
     /// Whether some transform or the judge memory asks for the syrinx parse,

@@ -1397,8 +1397,16 @@ struct Pipeline: Equatable, Codable {
             // for every way it can go wrong, and nil means keep the
             // transcript. Logged either way: a stage you wrote yourself is
             // exactly the one whose before and after you want on the record.
+            var removals: [WordTagger.Removal]?
+            if let folder = transform.tagger, transform.returnsJSON {
+                let language: String
+                if case .string(let value)? = scope["language"] { language = value } else {
+                    language = Pipeline.language(of: text, config: config)
+                }
+                removals = await WordTaggers.removals(in: text, language: language, folder: folder, stage: name)
+            }
             var parse: ParseField?
-            if transform.parse != .off, transform.returnsJSON, #available(macOS 14, *) {
+            if transform.parse != .off, removals == nil, transform.returnsJSON, #available(macOS 14, *) {
                 var language = ""
                 if case .string(let value)? = scope["language"] { language = value }
                 parse = await parses.field(for: text, language: language, stage: name,
@@ -1416,7 +1424,7 @@ struct Pipeline: Equatable, Codable {
                 command, on: text, in: transform.folder, seconds: transform.timeout,
                 structured: transform.returnsJSON,
                 context: transform.returnsJSON ? CommandRunner.Context(scope: scope) : nil,
-                parse: parse, readings: readings, runner: transform.runner
+                parse: parse, readings: readings, removals: removals, runner: transform.runner
             )
             guard let result = outcome else {
                 return StageResult(text: text, vars: ["ok": .bool(false)])

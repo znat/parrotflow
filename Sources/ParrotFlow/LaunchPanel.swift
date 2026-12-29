@@ -348,7 +348,7 @@ final class LaunchModel: ObservableObject {
 
     /// At most three rows, in the order the launch declared them.
     ///
-    /// A first install has seven models to fetch and this is a splash, not the
+    /// A first install has nine models to fetch and this is a splash, not the
     /// setup screen's inventory. Three is what the panel is tall enough to
     /// hold, and the heading above them already carries the total. Declaration
     /// order rather than most-advanced-first, so a row never overtakes another

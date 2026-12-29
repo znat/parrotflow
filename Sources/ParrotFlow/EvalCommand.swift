@@ -276,6 +276,12 @@ enum EvalCommand {
             if transform.parse != .off, #available(macOS 14, *) {
                 _ = try? await SyrinxParser.shared.prepare()
             }
+            for folder in transform.tagger.map({ config.taggers(in: $0, and: language) }) ?? [] {
+                if let tagger = try? await WordTaggers.shared.prepare(folder),
+                   tagger.settings.check != nil, #available(macOS 14, *) {
+                    try? await SentenceReadings.shared.prepare()
+                }
+            }
             if transform.readings, #available(macOS 14, *) {
                 try? await SentenceReadings.shared.prepare()
             }

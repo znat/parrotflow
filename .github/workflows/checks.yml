@@ -156,6 +156,11 @@ jobs:
       - name: Disfluency
         run: built-in/transforms/disfluency/score.py
 
+      # What disfluency.py does with the cuts of a `tagger:`, and that a folder
+      # with no tagger leaves its rules running.
+      - name: Tagger
+        run: scripts/check-tagger.sh
+
       # Sentence boundaries. The cases read the parse and Qwen's readings
       # recorded in envelopes.json beside them.
       - name: Sentence repair

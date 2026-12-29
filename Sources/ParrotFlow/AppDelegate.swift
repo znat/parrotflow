@@ -777,6 +777,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if announceErrors, config.readsParse, #available(macOS 14, *) {
             Task.detached(priority: .background) { await SyrinxParser.shared.warm() }
         }
+        if announceErrors {
+            let taggers = config.taggers
+            for language in taggers.compactMap(DisfluencyTaggers.language(of:)) {
+                ModelDownloads.shared.expect(DisfluencyTaggers.download(language))
+            }
+            if config.readsSentenceModel { ModelDownloads.shared.expect(SentenceReadings.download) }
+            Task.detached(priority: .background) { await WordTaggers.shared.warm(taggers) }
+        }
         if announceErrors, config.readsReadings, #available(macOS 14, *) {
             Task.detached(priority: .background) { await SentenceReadings.shared.warm() }
         }
@@ -2598,6 +2606,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if #available(macOS 14, *), config.downloadsJudge {
             downloads.expect(SentenceReadings.judgeDownload)
         }
+        for language in config.taggers.compactMap(DisfluencyTaggers.language(of:)) {
+            downloads.expect(DisfluencyTaggers.download(language))
+        }
         downloads.expect(NeuralPhonemes.soundDownload)
         if #available(macOS 14, *) {
             downloads.expect(CohereOpinion.download)
@@ -2633,6 +2644,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The rest together, once speech is in. None of them blocks a
             // dictation: the stages that read them stand aside until they are
             // in memory.
+            let taggers = config.taggers
+            Task.detached(priority: .background) { await WordTaggers.shared.warm(taggers) }
             if #available(macOS 14, *), config.readsParse {
                 Task.detached(priority: .background) { await SyrinxParser.shared.warm() }
             }
@@ -2691,6 +2704,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 NeuralPhonemes.discardCache()
             }
             if damaged.contains(SlotModel.download.id) { SlotModel.discardCache() }
+            for language in DisfluencyTaggers.languages
+            where damaged.contains(DisfluencyTaggers.download(language).id) {
+                DisfluencyTaggers.discardCache(language)
+            }
             if damaged.contains(SentenceReadings.download.id) { SentenceReadings.discardCache() }
         }
         ModelDownloads.shared.retrying()

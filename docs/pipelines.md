@@ -716,7 +716,8 @@ can declare them itself, on a comment line in its first ten lines:
 # parrotflow: {returns: json, parse: vectors}
 ```
 
-Every built-in script does, so the shipped config writes none of the three. A
+Every built-in script does, so the shipped config writes none of them. `tagger: built-in`
+can be declared the same way. A
 key written in the config entry wins over the script's line, and with neither
 the defaults apply. `--check-config` prints each value and where it came from.
 See [authoring.md](authoring.md#declare-it-in-the-script).
@@ -776,6 +777,63 @@ model: it is fetched in the background when a transform asks for it, and
 until it is in memory the field says it is missing. On any other body
 the key is refused, and so is a value that is not a boolean; `--check-config`
 names the transform.
+
+#### `tagger:`
+
+A `returns: json` command can be handed the words a model says to cut:
+
+```yaml
+  - name: disfluency
+    description: delete hesitations, repeats and false starts
+    command: built-in/disfluency/disfluency.py
+    tagger: built-in
+```
+
+`disfluency.py` declares this itself, so it is on with nothing written. Write
+`tagger: false` in the config entry to go back to the script's rules. `built-in`
+fetches
+[ParrotFlow's own taggers](https://huggingface.co/znaat/parrotflow-disfluency-coreml),
+245 MB each, one for English and one for French. Only those in `transcription.languages`
+are fetched. French checks its cuts with Qwen3 1.7B. A dictation never waits for
+the download. Until it is done, and in other languages, the script's own rules
+run.
+
+Against those rules, on dictations of one person: in English the tagger alone was
+right 48 times in 900 and the rules alone 20 times. In French, 20 times in 500
+against 0, with 12 more nobody judged. The French one missed the bar set for it
+on an earlier test. The model card says how.
+
+It misses some things the rules catch: an empty "like" or "you know", and one
+letter said before its word, "t teammates". On the script's own `cases.yaml`,
+written for the rules, it gets 90 of 115 and the rules 111.
+
+The value can also be a full path to a folder on this Mac, such as
+`~/Library/Application Support/ParrotFlow/taggers/mine`. It holds three files:
+
+| File | Holds |
+|---|---|
+| `tagger.mlmodelc` | A Core ML model. `input_ids` and `attention_mask`, `[1, 256]` int32, in; `p`, `[1, 256]` float32, out: the chance that each subword's word goes |
+| `tokenizer.json` | A tokenizer of the same kind as the syrinx parser's |
+| `tagger.json` | `threshold`, `languages`, and `words`, the most words per call. Two more are optional: `start` and `check` |
+
+With `start`, neighbours over `threshold` are cut together, and only if one of
+them reaches `start`. With `check`, Qwen3 1.7B reads each cut. The cut is made
+only when the text is clearly likelier without those words. The value is what
+Qwen reads before the text, such as `"Texte :"`. It is the model the sentence
+readings use, so it is fetched if it is not on this Mac.
+
+For one tagger per language, put a folder named by the language code inside this
+one, such as `mine/fr`, with its own three files. It answers for that language.
+
+The envelope then carries `removals`: `at` and `len` of each word to cut, in code
+points of `text`. An empty list means nothing to cut. `disfluency.py` makes those
+cuts **in place of** its own rules and its tree cutter, and the parse is not run.
+
+The field is absent when the language is not in `languages`, the folder does not
+load, or it has not loaded within 2 seconds. It is also absent when there is a
+cut to check and Qwen is not in memory yet. `disfluency.py` then runs its own
+rules, as without the key. The log says why. `--check-config` prints the folder
+and says when it is not there.
 
 ### `join`, which fits a clip to the box it lands in
 

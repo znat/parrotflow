@@ -139,9 +139,12 @@ enum CommandRunner {
         let parse: ParseField?
         /// Only for a transform that declared `readings: true`. See `ReadingsField`.
         let readings: ReadingsField?
+        /// Only for a transform with a `tagger:` that answered. Empty is an
+        /// answer: nothing to cut. See `WordTagger`.
+        let removals: [WordTagger.Removal]?
 
         enum CodingKeys: String, CodingKey, CaseIterable {
-            case text, ctx, tokens, trace, aligned, parse, readings
+            case text, ctx, tokens, trace, aligned, parse, readings, removals
         }
     }
 
@@ -193,11 +196,12 @@ enum CommandRunner {
     static func run(
         _ command: String, on text: String, in folder: TransformFolder?,
         seconds: TimeInterval?, structured: Bool, context: Context?, parse: ParseField? = nil,
-        readings: ReadingsField? = nil, runner: Config.Transform.Needs.Runner = .process
+        readings: ReadingsField? = nil, removals: [WordTagger.Removal]? = nil,
+        runner: Config.Transform.Needs.Runner = .process
     ) -> Output? {
         try? attempt(
             command, on: text, in: folder, seconds: seconds, structured: structured,
-            context: context, parse: parse, readings: readings, runner: runner
+            context: context, parse: parse, readings: readings, removals: removals, runner: runner
         ).get()
     }
 
@@ -213,7 +217,8 @@ enum CommandRunner {
     static func attempt(
         _ command: String, on text: String, in folder: TransformFolder?,
         seconds: TimeInterval?, structured: Bool, context: Context?, parse: ParseField? = nil,
-        readings: ReadingsField? = nil, runner: Config.Transform.Needs.Runner = .process
+        readings: ReadingsField? = nil, removals: [WordTagger.Removal]? = nil,
+        runner: Config.Transform.Needs.Runner = .process
     ) -> Result<Output, Failure> {
         let timeout = seconds ?? Self.timeout
         let folder = folder ?? TransformFolder(configDirectory: ConfigStore.directory, name: "")
@@ -223,7 +228,7 @@ enum CommandRunner {
         }
         let payload = payload(
             for: command, text: text, structured: structured, context: context, parse: parse,
-            readings: readings)
+            readings: readings, removals: removals)
         let environment = environment(structured: structured)
         if runner == .python, structured,
            case .answered(let answer) = PythonRunner.shared.run(
@@ -357,7 +362,7 @@ enum CommandRunner {
     /// outcome than this returning nil for a reason nobody can see.
     private static func payload(
         for command: String, text: String, structured: Bool, context: Context?,
-        parse: ParseField?, readings: ReadingsField?
+        parse: ParseField?, readings: ReadingsField?, removals: [WordTagger.Removal]?
     ) -> Data {
         guard structured, let context else { return Data(text.utf8) }
         // The language the pipeline settled on, not one detected again
@@ -372,7 +377,7 @@ enum CommandRunner {
             tokens: Tagger.tokens(in: text, language: language),
             trace: snapshot,
             aligned: snapshot?.decodedText == text,
-            parse: parse, readings: readings)
+            parse: parse, readings: readings, removals: removals)
         guard let encoded = try? JSONEncoder().encode(envelope) else {
             Log.write("command: \"\(command)\" could not be given its context; sent bare text")
             return Data(text.utf8)
@@ -653,6 +658,7 @@ extension CommandRunner.Envelope: EnvelopeDescribed {
         case .aligned: return .required(.boolean)
         case .parse: return .optional(.type(ParseField.self))
         case .readings: return .optional(.type(ReadingsField.self))
+        case .removals: return .optional(.array(.type(WordTagger.Removal.self)))
         }
     }
 }

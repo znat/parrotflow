@@ -241,7 +241,7 @@ enum CheckConfigCommand {
                     toLength: max(width, 1), withPad: " ", startingAt: 0
                 )
                 emit("      \(name)  \(kind(of: transform))  \(bodyPath(transform))")
-                if let needs = envelope(of: transform) {
+                if let needs = envelope(of: transform, config) {
                     emit("      \(String(repeating: " ", count: max(width, 1)))  \(needs)")
                 }
             }
@@ -480,7 +480,7 @@ enum CheckConfigCommand {
     /// What a `command:` is handed besides the text, each key with where it
     /// came from: `returns json (script), parse vectors (config)`. Keys
     /// neither place wrote are left out.
-    private static func envelope(of transform: Config.Transform) -> String? {
+    private static func envelope(of transform: Config.Transform, _ config: Config) -> String? {
         guard case .command = transform.body else { return nil }
         let written = transform.written
         let declared = transform.declared
@@ -499,6 +499,20 @@ enum CheckConfigCommand {
         }
         if written.runner != nil || (json && declared.runner != nil) {
             keys.append("runner \(transform.runner.rawValue) (\(from(written.runner != nil)))")
+        }
+        if let tagger = transform.tagger {
+            let folders = config.taggers(in: tagger)
+            if DisfluencyTaggers.isBuiltIn(tagger) {
+                let missing = folders.compactMap(DisfluencyTaggers.language(of:)).filter { !DisfluencyTaggers.isCached($0) }
+                keys.append("tagger built-in (\(from(transform.writtenTagger != nil)))"
+                    + (missing.isEmpty ? "" : " — not downloaded yet: \(missing.joined(separator: " "))"))
+            } else {
+                for folder in folders {
+                    let file = folder.appendingPathComponent("tagger.json").path
+                    let found = FileManager.default.fileExists(atPath: file)
+                    keys.append("tagger \(folder.path)\(found ? "" : " — NOT FOUND, the script runs without it")")
+                }
+            }
         }
         return keys.isEmpty ? nil : keys.joined(separator: ", ")
     }
