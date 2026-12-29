@@ -1140,6 +1140,7 @@ enum PanelsCommand {
             for row in [
                 Transcriber.speechDownload, Transcriber.voiceDownload, SlotModel.download, SentenceReadings.download,
                 SentenceReadings.judgeDownload, NeuralPhonemes.soundDownload, CohereOpinion.download,
+                DisfluencyTaggers.download("en"), DisfluencyTaggers.download("fr"),
             ] {
                 downloads.expect(row)
                 downloads.update(row.id, to: state)
@@ -1746,7 +1747,7 @@ enum PanelsCommand {
         // countdown or the cross takes the panel down, the downloads start
         // again.
         case "launch":
-            // All seven, which is what a first install declares. Three of them
+            // All nine, which is what a first install declares. Three of them
             // are drawn — see `LaunchModel.shown` — and the panel has to be
             // right at the number it will really be handed, not at the number
             // that fits.
@@ -1754,7 +1755,8 @@ enum PanelsCommand {
             for row in [
                 Transcriber.speechDownload, Transcriber.voiceDownload,
                 SlotModel.download, SentenceReadings.download, SentenceReadings.judgeDownload,
-                NeuralPhonemes.soundDownload, CohereOpinion.download
+                NeuralPhonemes.soundDownload, CohereOpinion.download,
+                DisfluencyTaggers.download("en"), DisfluencyTaggers.download("fr"),
             ] {
                 downloads.expect(row)
             }
