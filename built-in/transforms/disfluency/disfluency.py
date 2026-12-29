@@ -1158,7 +1158,7 @@ def own_mark(text: str, spans: list[tuple[int, int, str]], n: int) -> int:
     a, b, _ = spans[n]
     words = text[a:b].rstrip(".?!…")
     before = text[spans[n - 1][1] if n else 0:a].rstrip()
-    if a + len(words) == b or not words or not before or before[-1] in ".?!…":
+    if a + len(words) == b or not words or not before or before[-1] in ".?!…:;":
         return b
     after = text[b:].split(None, 1)
     if after:

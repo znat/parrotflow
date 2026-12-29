@@ -30,6 +30,7 @@ CASES = [  # words in [brackets] are the tagger's cuts
     ("a full stop at the end", "Send it to Paul [to Paul.]", "Send it to Paul."),
     ("a full stop inside a restart", "I think [we.] we can go.", "I think we can go."),
     ("no full stop twice", "Send it. [I mean.] Call Paul.", "Send it. Call Paul."),
+    ("no full stop after a colon", "Send it: [you know.] Call Paul.", "Send it: Call Paul."),
     ("a cut of everything is not made", "[Never mind.]", "Never mind."),
 ]
 bad = 0
