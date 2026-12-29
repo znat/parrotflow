@@ -55,6 +55,7 @@ actor CohereOpinion {
                 let started = Date()
                 // Files on disk load with no network: listing them on Hugging Face
                 // each launch ran into HTTP 429 after ~250 launches.
+                if FileManager.default.fileExists(atPath: directory.path) { ModelDownloads.report(row.id, .loading) }
                 let loaded: CoherePipeline.LoadedModels
                 // A cache without the alignment files loads, but with no word
                 // timings, and the fusion needs them.
