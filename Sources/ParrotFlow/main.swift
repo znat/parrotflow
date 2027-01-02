@@ -997,6 +997,10 @@ if let index = arguments.firstIndex(of: "--prune-retired") {
     }
     if let at = arguments.firstIndex(of: "--languages"), arguments.indices.contains(at + 1) {
         let kept = arguments[at + 1].split(separator: ",").map(String.init)
+        guard !kept.isEmpty, kept.allSatisfy(DictationLanguage.supported.contains) else {
+            print("✗ --languages takes a list of \(DictationLanguage.supported.joined(separator: ", "))")
+            exit(2)
+        }
         let removed = DisfluencyTaggers.prune(keeping: kept, in: folder)
         print("disfluency models removed: \(removed.isEmpty ? "none" : removed.joined(separator: " "))")
     }

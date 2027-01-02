@@ -100,6 +100,8 @@ mkdir -p "$T/en" "$T/fr"
 check "both languages: nothing is removed" "$(prune en,fr) / $(left)" "disfluency models removed: none / en fr "
 check "a language taken out loses its model" "$(prune en) / $(left)" "disfluency models removed: fr / en "
 mkdir -p "$T/fr"
+prune --sentence-model-loaded >/dev/null || true
+check "an option is not a language" "$(left)" "en fr "
 python3 -c '
 import fcntl, sys, time
 f = open(sys.argv[1], "w"); fcntl.flock(f, fcntl.LOCK_EX); open(sys.argv[2], "w").close(); time.sleep(20)

@@ -364,8 +364,9 @@ final class PermissionsWindowController {
     /// Re-runs the fetches, for the button a blocking failure puts in the foot.
     /// Set by `AppDelegate`; the window neither owns nor starts a download.
     var onRetryDownloads: (() -> Void)?
-    /// The languages ticked on the first screen, in order.
-    var onLanguages: (([String]) -> Void)?
+    /// The languages ticked on the first screen, in order. False when they
+    /// could not be saved, which keeps the screen up.
+    var onLanguages: (([String]) -> Bool)?
 
     /// The setup window has closed on the end of an install. Nothing is left
     /// on screen at that point and there is no dock icon, so this is where the
@@ -523,8 +524,7 @@ final class PermissionsWindowController {
         let view = PermissionsView(
             onLanguages: { [weak self] in
                 guard let self else { return }
-                self.onLanguages?(self.model.languages)
-                self.model.advance()
+                if self.onLanguages?(self.model.languages) ?? true { self.model.advance() }
             },
             onAsk: { [weak self] step in self?.ask(step) },
             onDecline: { [weak self] in self?.decline() },

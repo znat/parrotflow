@@ -699,12 +699,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // arrive. The window reports the fetches; it does not own them.
         permissions.onRetryDownloads = { [weak self] in self?.retryDownloads() }
         permissions.onLanguages = { [weak self] languages in
-            guard let self, languages != self.config.transcription.languages else { return }
+            guard let self, languages != self.config.transcription.languages else { return true }
             do {
                 try ConfigEdit.apply([.set(["transcription", "languages"], ConfigEdit.flowList(languages))])
+                return true
             } catch {
                 Log.write("setup: could not save the languages — \(error.localizedDescription)")
                 self.flash("Could not save the languages in config.yaml", tone: .failure)
+                return false
             }
         }
         // The install has just closed its window. Nothing is left on screen and

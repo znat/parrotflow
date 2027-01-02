@@ -83,6 +83,11 @@ release. `/Applications` not writable → rerun with
 `PARROTFLOW_DEST=~/Applications`, and use that path instead of `/Applications`
 in every command below.
 
+**Languages.** The setup window opens on this screen. English is ticked. Tick
+French too if they dictate in it, or tick French and untick English. It writes
+`transcription.languages`, and only the models for those languages are fetched.
+*Continue* moves on to the permissions.
+
 **Microphone.** The app asks at first launch; the window may already be open.
 
 > macOS is asking if ParrotFlow can use your microphone. Please say yes.
@@ -133,10 +138,6 @@ grep "launched —" ~/Library/Logs/ParrotFlow.log | tail -1
 
 Want `accessibility=Granted`. `NotGranted` means the switch is off or they
 ticked a different app.
-
-**Languages.** The setup window opens on this screen. English is ticked. Tick
-French too if they dictate in it, or tick French and untick English. It writes
-`transcription.languages`, and only the models for those languages are fetched.
 
 **After the permissions.** The setup window lists the models it is fetching —
 about 2.6 GB for English, 2.9 GB for English and French, started at launch —
