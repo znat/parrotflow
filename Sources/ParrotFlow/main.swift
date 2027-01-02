@@ -986,7 +986,7 @@ if let index = arguments.firstIndex(of: "--word-vector") {
 // adds what the app prunes once the 1.7B has loaded.
 if let index = arguments.firstIndex(of: "--prune-retired") {
     guard arguments.indices.contains(index + 1) else {
-        print("usage: ParrotFlow --prune-retired <support directory> [--sentence-model-loaded]")
+        print("usage: ParrotFlow --prune-retired <support directory> [--sentence-model-loaded] [--languages en,fr]")
         exit(2)
     }
     let folder = URL(fileURLWithPath: arguments[index + 1], isDirectory: true)
@@ -994,6 +994,11 @@ if let index = arguments.firstIndex(of: "--prune-retired") {
     if arguments.contains("--sentence-model-loaded") { caches.append(.qwenBase06) }
     for cache in caches {
         print(RetiredModels.prune(cache, in: folder) ?? "models: no \(cache.name)")
+    }
+    if let at = arguments.firstIndex(of: "--languages"), arguments.indices.contains(at + 1) {
+        let kept = arguments[at + 1].split(separator: ",").map(String.init)
+        let removed = DisfluencyTaggers.prune(keeping: kept, in: folder)
+        print("disfluency models removed: \(removed.isEmpty ? "none" : removed.joined(separator: " "))")
     }
     Log.flush()
     exit(0)
@@ -1166,7 +1171,7 @@ if let index = arguments.firstIndex(of: "--phonemes") {
 
 if let index = arguments.firstIndex(of: "--panels") {
     guard arguments.indices.contains(index + 1) else {
-        print("usage: ParrotFlow --panels <notice|caution|failure|speaking|paused|alert|thinking|offer|confidence|learn|learn-long|selector|selector-long|selector-two|vocabulary|punctuation|rule|dictation|preview|microphone|keyboard|pill|update|models|setup|launch|sequence|tutorial|names|slack|hack|downloads|ready> [seconds]")
+        print("usage: ParrotFlow --panels <notice|caution|failure|speaking|paused|alert|thinking|offer|confidence|learn|learn-long|selector|selector-long|selector-two|vocabulary|punctuation|rule|dictation|preview|microphone|keyboard|pill|update|languages|models|setup|launch|sequence|tutorial|names|slack|hack|downloads|ready> [seconds]")
         exit(2)
     }
     let seconds = arguments.indices.contains(index + 2) ? Double(arguments[index + 2]) : nil

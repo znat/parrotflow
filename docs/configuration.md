@@ -112,7 +112,7 @@ audio:
 transcription:
   insert_mode: paste    # or clipboard
   activation_phrases: [hey parrot]
-  languages: [en]       # en and fr are the supported values; the example file ships [en, fr]
+  languages: [en]       # en and fr are the supported values
   rewrite_line: true
   vocabulary: {enabled: true}   # a fixed pass, not a step — see pipelines.md
   pipeline: …           # see pipelines.md

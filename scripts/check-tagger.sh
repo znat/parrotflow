@@ -91,4 +91,21 @@ settings "en, de" "tagger: built-in"
 check "only for the languages in the config" "$(needs)" "tagger built-in (config) — not downloaded yet: en"
 settings "en" "tagger: false"
 check "tagger: false turns it off" "$(needs)" "none"
+
+# The launch prune, on a support folder of its own.
+T="$WORK/support/models/parrotflow-disfluency"
+left() { for l in en fr; do [ -d "$T/$l" ] && printf '%s ' "$l"; done; true; }
+prune() { "$BIN" --prune-retired "$WORK/support" --languages "$1" 2>/dev/null | tail -1; }
+mkdir -p "$T/en" "$T/fr"
+check "both languages: nothing is removed" "$(prune en,fr) / $(left)" "disfluency models removed: none / en fr "
+check "a language taken out loses its model" "$(prune en) / $(left)" "disfluency models removed: fr / en "
+mkdir -p "$T/fr"
+python3 -c '
+import fcntl, sys, time
+f = open(sys.argv[1], "w"); fcntl.flock(f, fcntl.LOCK_EX); open(sys.argv[2], "w").close(); time.sleep(20)
+' "$T/fr.lock" "$WORK/held" &
+holder=$!
+for _ in $(seq 1 50); do [ -e "$WORK/held" ] && break; sleep 0.1; done
+check "a model being fetched is left" "$(prune en) / $(left)" "disfluency models removed: none / en fr "
+kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null || true
 exit $failed

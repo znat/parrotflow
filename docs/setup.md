@@ -134,8 +134,13 @@ grep "launched —" ~/Library/Logs/ParrotFlow.log | tail -1
 Want `accessibility=Granted`. `NotGranted` means the switch is off or they
 ticked a different app.
 
+**Languages.** The setup window opens on this screen. English is ticked. Tick
+French too if they dictate in it, or tick French and untick English. It writes
+`transcription.languages`, and only the models for those languages are fetched.
+
 **After the permissions.** The setup window lists the models it is fetching —
-about 2.9 GB, started at launch — with what each one costs. *Download* moves on;
+about 2.6 GB for English, 2.9 GB for English and French, started at launch —
+with what each one costs. *Download* moves on;
 the fetches started at launch and carry on behind it.
 
 **eSpeak NG.** Then the one thing the app cannot fetch for you. It helps
@@ -233,7 +238,7 @@ this on English.
 
 ```yaml
 transcription:
-  languages: [en, fr]     # most used first; one entry skips detection entirely
+  languages: [en]         # [en, fr] for both, most used first; one entry skips detection
 ```
 
 **Then write the filler words for those languages.** Do not skip this because

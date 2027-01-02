@@ -63,7 +63,7 @@ logging:
 transcription:
   # Languages you dictate in, most spoken first. Supported: en, fr. One
   # entry turns off language detection.
-  languages: [en, fr]
+  languages: [en]
 
   # Matches vocabulary.yaml renderings and settles each match against the
   # sentence it stands in. No model.

@@ -794,7 +794,8 @@ A `returns: json` command can be handed the words a model says to cut:
 fetches
 [ParrotFlow's own taggers](https://huggingface.co/znaat/parrotflow-disfluency-coreml),
 245 MB each, one for English and one for French. Only those in `transcription.languages`
-are fetched. French checks its cuts with Qwen3 1.7B. A dictation never waits for
+are fetched, and the next launch deletes the model of a language taken out of it.
+`tagger: false` deletes nothing. French checks its cuts with Qwen3 1.7B. A dictation never waits for
 the download. Until it is done, and in other languages, the script's own rules
 run.
 

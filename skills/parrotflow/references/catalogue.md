@@ -11,7 +11,7 @@ in the last column.
 | Hotkey | The key held (or tapped) to dictate | `hotkey.key`, `hotkey.mode` | none | right ⌘, hold to talk | "Use F5 and toggle" | settings |
 | Tap gestures | Tap brings the pill back; tap, wait for the panel, then hold to speak an edit | `hotkey.press_delay_seconds` | none | 0.18 s, bare modifiers only | "How do I edit what I just said?" | settings |
 | Microphone | Which mic records, best first | `audio.microphones` | none | the system input | "Always use my desk mic" | settings |
-| Languages | Which languages it detects between | `transcription.languages` | none | `[en, fr]` | "I only speak English" | settings |
+| Languages | Which languages it detects between | `transcription.languages` | none | `[en]` | "I also dictate in French" | settings |
 | Where text goes | Paste into the app, or copy only | `transcription.insert_mode` | none | paste | "Just put it on my clipboard" | settings |
 | Second decode | Recovers words a decode skipped | `audio.second_opinion` | ~100 ms | on | "Make it a bit faster" | settings |
 | Cancel | ⎋ while recording stops it, nothing written | — | none | on | "I said the wrong thing" | settings |

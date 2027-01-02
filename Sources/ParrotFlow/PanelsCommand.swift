@@ -1178,6 +1178,10 @@ enum PanelsCommand {
             // between them and it is the part worth being able to see: setting
             // up says "Cancel installation", revisiting says "Not now".
             (AnyView(PermissionsView()
+                .environmentObject(PermissionsModel.showingLanguages())
+                .environmentObject(ModelDownloads())),
+             NSSize(width: PermissionMetrics.width, height: PermissionMetrics.height), .dark, false),
+            (AnyView(PermissionsView()
                 .environmentObject(PermissionsModel.showing(.microphone))
                 .environmentObject(ModelDownloads())),
              NSSize(width: PermissionMetrics.width, height: PermissionMetrics.height), .light, false),
@@ -1698,6 +1702,14 @@ enum PanelsCommand {
                     under: item.button, hotkey: Tutorial.hotkey
                 )
             }
+        case "languages":
+            let model = PermissionsModel.showingLanguages()
+            let pane = AnyView(
+                PermissionsView().environmentObject(model).environmentObject(model.downloads)
+            )
+            setupWindow = window(
+                for: pane, size: NSSize(width: PermissionMetrics.width, height: PermissionMetrics.height)
+            )
         case "models":
             let listing = sampleDownloads(speech: .waiting)
             let pane = AnyView(
@@ -1747,7 +1759,7 @@ enum PanelsCommand {
         // countdown or the cross takes the panel down, the downloads start
         // again.
         case "launch":
-            // All nine, which is what a first install declares. Three of them
+            // All nine, the most an install declares. Three of them
             // are drawn — see `LaunchModel.shown` — and the panel has to be
             // right at the number it will really be handed, not at the number
             // that fits.

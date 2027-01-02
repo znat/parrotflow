@@ -50,7 +50,11 @@ accented characters. Supported combinations and timing controls are in the
 ## Languages
 
 Set the languages you actually dictate in under `transcription.languages`.
-English and French have the documented cleanup and formatting support.
+English and French have the documented cleanup and formatting support. A new
+install has English alone; setup asks, and Settings changes it later.
+
+Each language has its own disfluency model, about 245 MB. Adding a language
+downloads its model. Removing one deletes its model at the next launch.
 
 ```yaml
 transcription:
