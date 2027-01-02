@@ -106,7 +106,7 @@ if [ "$INSTALL" -eq 1 ]; then
     echo
     make --no-print-directory install VARIANT="$VARIANT"
     echo
-    echo "==> The setup window is open. Nine models are downloading, about 2.9 GB."
+    echo "==> The setup window is open. Eight models are downloading, about 2.6 GB (nine and 2.9 GB with French)."
     echo "    Watch them:  make logs VARIANT=$VARIANT"
     echo "    Stuck microphone dialog:  killall UserNotificationCenter"
 fi

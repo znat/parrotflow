@@ -1319,7 +1319,7 @@ $PF --tour-film out names,slack,hack:2 15 3  # the tour as numbered PNGs, for a 
 `--panels` takes `pill`, `notice`, `caution`, `failure`, `speaking`, `paused`,
 `thinking`, `offer`, `confidence`, `learn`, `learn-long`, `selector`, `selector-long`,
 `selector-two`, `vocabulary`, `punctuation`, `rule`, `dictation`, `preview`,
-`microphone`, `keyboard`, `update`, `models`, `setup`, `launch`, `sequence`,
+`microphone`, `keyboard`, `update`, `languages`, `models`, `setup`, `launch`, `sequence`,
 `tutorial`, `names`, `slack`, `hack`, `downloads` or `ready`.
 `--panel-sheet` draws all of
 them at once, which is where drift between them shows up.

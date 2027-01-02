@@ -99,12 +99,17 @@ check "codex: false: claude alone" "$(agents_line voice-flow)" "claude ~/.claude
 check "codex alone: claude in its default folder" "$(agents_line voice-codex)" "claude ~/.claude; codex ~/codex-home"
 check "no voice: section: off" "$(agents_line current)" "off — voice.enabled is false"
 check "a voice: without enabled: stays on" "$(agents_line voice-unindented)" "claude ~/.claude, ~/.claude-work"
+# Those examples had both languages, and an upgrade keeps them.
+shipped="$WORK/shipped.yaml"
+sed 's/^  languages: \[en\]$/  languages: [en, fr]/' "$ROOT/built-in/config.example.yaml" > "$shipped"
+check "a new install dictates in English alone" \
+  "$(grep -c '^  languages: \[en\]$' "$ROOT/built-in/config.example.yaml")" "1"
 check "the old example upgrades to the shipped one" \
-  "$(cmp -s "$WORK/example-v3/config.yaml" "$ROOT/built-in/config.example.yaml" && echo same)" "same"
+  "$(cmp -s "$WORK/example-v3/config.yaml" "$shipped" && echo same)" "same"
 check "the version 4 example upgrades to the shipped one" \
-  "$(cmp -s "$WORK/example-v4/config.yaml" "$ROOT/built-in/config.example.yaml" && echo same)" "same"
+  "$(cmp -s "$WORK/example-v4/config.yaml" "$shipped" && echo same)" "same"
 check "the version 6 example upgrades to the shipped one" \
-  "$(cmp -s "$WORK/example-v6/config.yaml" "$ROOT/built-in/config.example.yaml" && echo same)" "same"
+  "$(cmp -s "$WORK/example-v6/config.yaml" "$shipped" && echo same)" "same"
 
 dir="$WORK/told-voice"
 mkdir -p "$dir"
@@ -164,8 +169,9 @@ needs() {
   pf "$1" --check-config | grep -A1 "^      $2 " | sed -n '2s/^ *//p'
 }
 for old in example example-v0 example-v1; do
+  taggers="en fr"; [ "$old" = example ] && taggers="en"
   check "$old: disfluency gets the vectors its script declares" \
-    "$(needs "$WORK/$old" disfluency)" "returns json (script), parse vectors (script), runner python (script), tagger built-in (script) — not downloaded yet: en fr"
+    "$(needs "$WORK/$old" disfluency)" "returns json (script), parse vectors (script), runner python (script), tagger built-in (script) — not downloaded yet: $taggers"
   check "$old: sentence_repair gets what its script declares" \
     "$(needs "$WORK/$old" sentence_repair)" \
     "returns json (script), parse true (script), readings true (script), runner python (script)"

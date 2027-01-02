@@ -81,10 +81,12 @@ enum PermissionStep: CaseIterable {
     }
 }
 
-/// A screen in the walk. The permissions are asked for one at a time, then the
+/// A screen in the walk. The languages are asked for, then the permissions one at a time, then the
 /// models this launch is fetching are listed, then eSpeak NG is asked for, then
 /// the tour plays while the models come down, and the walk ends on Ready.
 enum SetupStep: Equatable {
+    /// What they dictate in. First, so the models fetched are for those.
+    case languages
     case permission(PermissionStep)
     case models
     /// eSpeak NG, the one thing the app cannot fetch. Before the tour, so the
@@ -114,6 +116,14 @@ final class PermissionsModel: ObservableObject {
     /// "Not now" was pressed, this launch or an earlier one. Leaving without
     /// eSpeak NG should be a decision, and a decision is only asked for once.
     @Published var espeakDeclined: Bool = EspeakInstall.declined
+
+    /// What the languages screen has ticked, first ticked first. Never empty.
+    @Published private(set) var languages = ["en"]
+
+    func toggle(language: String) {
+        guard languages.contains(language) else { return languages.append(language) }
+        if languages.count > 1 { languages.removeAll { $0 == language } }
+    }
 
     /// Every model this launch is fetching. Held so `begin` can tell whether
     /// there is a Downloads step at all; the panes observe the same object as
@@ -164,8 +174,9 @@ final class PermissionsModel: ObservableObject {
     /// The setup screen is always the last step, and it is where the walk ends.
     /// It reports the fetches that started at launch rather than starting them,
     /// so there is nothing to wait for on it and nothing after it.
-    func begin(context: PermissionsContext) {
+    func begin(context: PermissionsContext, languages: [String] = ["en"]) {
         self.context = context
+        self.languages = languages
         refresh()
         espeak = Phonemes.locate() == nil ? .missing : .found
         espeakDeclined = EspeakInstall.declined
@@ -179,6 +190,7 @@ final class PermissionsModel: ObservableObject {
         // The tour belongs to installation, not to whether a download list
         // happens to be populated. Cached models must not skip onboarding.
         if context == .installing {
+            steps.insert(.languages, at: 0)
             if !downloads.rows.isEmpty { steps.append(.models) }
             if espeak != .found { steps.append(.espeak) }
             steps.append(.tour)
@@ -265,7 +277,7 @@ final class PermissionsModel: ObservableObject {
         let model = PermissionsModel()
         model.context = context
         model.steps = walk
-        model.index = PermissionStep.allCases.firstIndex(of: step) ?? 0
+        model.index = walk.firstIndex(of: .permission(step)) ?? 0
         model.asked = asked
         return model
     }
@@ -276,13 +288,21 @@ final class PermissionsModel: ObservableObject {
         model.micStatus = .granted
         model.axStatus = .granted
         model.steps = walk
-        model.index = PermissionStep.allCases.count
+        model.index = walk.firstIndex(of: .models) ?? 0
+        return model
+    }
+
+    /// Parked on the languages screen, for `--panel-sheet` and `--panels languages`.
+    static func showingLanguages(_ languages: [String] = ["en"]) -> PermissionsModel {
+        let model = PermissionsModel(downloads: ModelDownloads())
+        model.languages = languages
+        model.steps = walk
         return model
     }
 
     /// Every screen of a first run, which is what the sheet draws against.
     private static var walk: [SetupStep] {
-        PermissionStep.allCases.map(SetupStep.permission) + [.models, .espeak, .tour, .setup]
+        [.languages] + PermissionStep.allCases.map(SetupStep.permission) + [.models, .espeak, .tour, .setup]
     }
 
     /// Parked on the tour, `at` seconds into it, for `--tutorial-sheet walk`.
@@ -344,6 +364,9 @@ final class PermissionsWindowController {
     /// Re-runs the fetches, for the button a blocking failure puts in the foot.
     /// Set by `AppDelegate`; the window neither owns nor starts a download.
     var onRetryDownloads: (() -> Void)?
+    /// The languages ticked on the first screen, in order. False when they
+    /// could not be saved, which keeps the screen up.
+    var onLanguages: (([String]) -> Bool)?
 
     /// The setup window has closed on the end of an install. Nothing is left
     /// on screen at that point and there is no dock icon, so this is where the
@@ -393,8 +416,8 @@ final class PermissionsWindowController {
         }
     }
 
-    func show(_ context: PermissionsContext = .revisiting) {
-        model.begin(context: context)
+    func show(_ context: PermissionsContext = .revisiting, languages: [String] = ["en"]) {
+        model.begin(context: context, languages: languages)
 
         if window == nil { build() }
         NSApp.activate(ignoringOtherApps: true)
@@ -499,6 +522,10 @@ final class PermissionsWindowController {
 
     private func build() {
         let view = PermissionsView(
+            onLanguages: { [weak self] in
+                guard let self else { return }
+                if self.onLanguages?(self.model.languages) ?? true { self.model.advance() }
+            },
             onAsk: { [weak self] step in self?.ask(step) },
             onDecline: { [weak self] in self?.decline() },
             onDismiss: { [weak self] in self?.window?.close() },
@@ -709,7 +736,7 @@ enum PermissionMetrics {
 
     static func width(for step: SetupStep) -> CGFloat {
         switch step {
-        case .permission: return width
+        case .languages, .permission: return width
         // The native tour has its own stable, side-by-side window width.
         case .tour: return NativeOnboardingView.width
         case .models, .espeak, .setup: return setupWidth
@@ -720,7 +747,7 @@ enum PermissionMetrics {
     /// carries its own, because it is played on its own as well.
     static func padding(for step: SetupStep) -> CGFloat {
         switch step {
-        case .permission: return 28
+        case .languages, .permission: return 28
         case .tour: return 0
         case .models, .espeak, .setup: return SetupMetrics.at(28)
         }
@@ -736,7 +763,7 @@ enum PermissionMetrics {
 
     static func height(for step: SetupStep) -> CGFloat? {
         switch step {
-        case .permission: return height
+        case .languages, .permission: return height
         case .tour: return NativeOnboardingView.height
         case .models, .espeak, .setup: return nil
         }
@@ -755,6 +782,7 @@ struct PermissionsView: View {
 
     private var theme: ContextTheme { .init(scheme: .dark, primaryHex: primary) }
 
+    var onLanguages: () -> Void = {}
     var onAsk: (PermissionStep) -> Void = { _ in }
     var onDecline: () -> Void = {}
     var onDismiss: () -> Void = {}
@@ -767,8 +795,10 @@ struct PermissionsView: View {
     /// The header belongs to whichever screen is under it, so it is drawn on
     /// that screen's scale.
     private func header(_ points: CGFloat) -> CGFloat {
-        if case .permission = model.current { return points }
-        return SetupMetrics.at(points)
+        switch model.current {
+        case .languages, .permission: return points
+        case .models, .espeak, .tour, .setup: return SetupMetrics.at(points)
+        }
     }
 
     var body: some View {
@@ -809,6 +839,8 @@ struct PermissionsView: View {
             .font(.system(size: header(11), weight: .medium))
 
             switch model.current {
+            case .languages:
+                LanguagesPane(onNext: onLanguages)
             case .permission(let step):
                 StepPane(
                     step: step,
@@ -857,6 +889,71 @@ struct PermissionsView: View {
         // The setup flow has an intentional appearance, including its static
         // panels. The native window supplies the same appearance at runtime.
         .environment(\.colorScheme, .dark)
+    }
+}
+
+/// Which languages to listen for, and so which models to fetch.
+private struct LanguagesPane: View {
+    let onNext: () -> Void
+
+    @EnvironmentObject private var model: PermissionsModel
+    @Environment(\.contextPrimaryColor) private var primary
+
+    private var theme: ContextTheme { .init(scheme: .dark, primaryHex: primary) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Languages")
+                .font(.system(size: 19, weight: .semibold, design: .rounded))
+                .padding(.top, 20)
+                .padding(.bottom, 7)
+
+            Text("Tick the languages you dictate in. You can change them later in Settings.")
+                .font(.system(size: 14))
+                .fixedSize(horizontal: false, vertical: true)
+                .lineSpacing(2)
+                .padding(.bottom, 18)
+
+            VStack(spacing: 8) {
+                ForEach(DictationLanguage.supported, id: \.self, content: row)
+            }
+
+            Spacer(minLength: 16)
+
+            HStack {
+                Spacer()
+                Button("Continue", action: onNext)
+                    .buttonStyle(ContextButtonStyle(role: .primary))
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+
+    private func row(_ code: String) -> some View {
+        let ticked = model.languages.contains(code)
+        return Button { model.toggle(language: code) } label: {
+            HStack(spacing: 10) {
+                Image(systemName: ticked ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 16))
+                    .foregroundStyle(ticked ? theme.accent : theme.muted)
+                Text(TranscriptionPage.name(code))
+                    .font(.system(size: 14, weight: .medium))
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 42)
+            .background {
+                RoundedRectangle(cornerRadius: ContextRadius.control, style: .continuous)
+                    .fill(theme.controlFill)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: ContextRadius.control, style: .continuous)
+                    .strokeBorder(ticked ? theme.accent : theme.controlEdge)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(ticked ? .isSelected : [])
     }
 }
 

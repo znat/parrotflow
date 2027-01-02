@@ -584,6 +584,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // is not taken for an edit.
         let upgraded = ConfigMigration.atLaunch()
         loadConfig(announceErrors: false)
+        // A config that did not load says nothing about the languages.
+        if configLoadError == nil {
+            let languages = config.transcription.languages
+            Task.detached(priority: .background) { DisfluencyTaggers.prune(keeping: languages) }
+        }
         PythonRunner.shared.start(preloading: PythonRunner.scripts(in: config))
         if let upgraded { flash(upgraded.message, tone: upgraded.failed ? .caution : .plain) }
         watchConfig()
@@ -693,6 +698,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The one button the setup screen offers for a download that did not
         // arrive. The window reports the fetches; it does not own them.
         permissions.onRetryDownloads = { [weak self] in self?.retryDownloads() }
+        permissions.onLanguages = { [weak self] languages in
+            guard let self, languages != self.config.transcription.languages else { return true }
+            do {
+                try ConfigEdit.apply([.set(["transcription", "languages"], ConfigEdit.flowList(languages))])
+                return true
+            } catch {
+                Log.write("setup: could not save the languages — \(error.localizedDescription)")
+                self.flash("Could not save the languages in config.yaml", tone: .failure)
+                return false
+            }
+        }
         // The install has just closed its window. Nothing is left on screen and
         // there is no dock icon, so the app says where it went. Once ever.
         permissions.onInstalled = { [weak self] in
@@ -742,7 +758,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // installation that finished is a threat about something that already
         // happened — same reasoning as the hotkey path below.
         if Permissions.microphone != .granted || Permissions.accessibility != .granted {
-            permissions.show(Permissions.microphone == .notDetermined ? .installing : .revisiting)
+            permissions.show(
+                Permissions.microphone == .notDetermined ? .installing : .revisiting,
+                languages: config.transcription.languages
+            )
         }
     }
 
@@ -773,34 +792,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configLoadError = nil
         applyConfig()
         settingsWindow?.model.update(config)
+        // While the launch still fetches speech, the rows change and nothing
+        // starts: `warmModels` reads the config again once speech is in.
+        let fetches = announceErrors && !speechPending
         // A reload that adds `parse: true`. At launch `warmModels` does it, after speech.
-        if announceErrors, config.readsParse, #available(macOS 14, *) {
+        if fetches, config.readsParse, #available(macOS 14, *) {
             Task.detached(priority: .background) { await SyrinxParser.shared.warm() }
         }
         if announceErrors {
             let taggers = config.taggers
-            for language in taggers.compactMap(DisfluencyTaggers.language(of:)) {
-                ModelDownloads.shared.expect(DisfluencyTaggers.download(language))
-            }
+            expectTaggers(taggers)
             if config.readsSentenceModel { ModelDownloads.shared.expect(SentenceReadings.download) }
-            Task.detached(priority: .background) { await WordTaggers.shared.warm(taggers) }
+            if fetches { Task.detached(priority: .background) { await WordTaggers.shared.warm(taggers) } }
         }
-        if announceErrors, config.readsReadings, #available(macOS 14, *) {
+        if fetches, config.readsReadings, #available(macOS 14, *) {
             Task.detached(priority: .background) { await SentenceReadings.shared.warm() }
         }
         if announceErrors, config.transcription.enabled, #available(macOS 14, *) {
             ModelDownloads.shared.expect(CohereOpinion.download)
-            Task.detached(priority: .background) { await CohereOpinion.shared.warm() }
+            if fetches { Task.detached(priority: .background) { await CohereOpinion.shared.warm() } }
         }
         if announceErrors, config.judgesTerms, #available(macOS 14, *) {
             if config.downloadsJudge { ModelDownloads.shared.expect(SentenceReadings.judgeDownload) }
             let local = config.judgeAdapter
-            Task.detached(priority: .background) { await SentenceReadings.shared.warmJudge(from: local) }
+            if fetches {
+                Task.detached(priority: .background) { await SentenceReadings.shared.warmJudge(from: local) }
+            }
         }
         // After the load, not with the other watchers: a transform can be
         // renamed, removed or pointed at a different file, so which files are
         // worth watching is only known once the config has been read.
         watchTransformFiles()
+    }
+
+    /// One row per built-in tagger the config reads. A language taken out
+    /// before its model came is switched off rather than left waiting.
+    private func expectTaggers(_ taggers: [URL]) {
+        let wanted = taggers.compactMap(DisfluencyTaggers.language(of:))
+        let downloads = ModelDownloads.shared
+        for language in DisfluencyTaggers.languages {
+            let row = DisfluencyTaggers.download(language)
+            if wanted.contains(language) {
+                downloads.expect(row)
+            } else if downloads.rows.contains(where: { $0.id == row.id }) {
+                downloads.expect(row, off: ModelDownload.gateOff)
+            }
+        }
     }
 
     /// Holds a live-reload failure for `configReloadGraceSeconds` before saying
@@ -2579,8 +2616,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// How long a launch is given to turn out to have nothing to say.
     private static let launchPanelGraceSeconds: TimeInterval = 0.8
 
+    /// The launch's speech model is still coming. Main thread only.
+    private var speechPending = false
+
     private func warmModels() {
         guard config.transcription.enabled else { return }
+        speechPending = true
         let transcriber = transcriber
         let config = config
 
@@ -2606,15 +2647,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if #available(macOS 14, *), config.downloadsJudge {
             downloads.expect(SentenceReadings.judgeDownload)
         }
-        for language in config.taggers.compactMap(DisfluencyTaggers.language(of:)) {
-            downloads.expect(DisfluencyTaggers.download(language))
-        }
+        expectTaggers(config.taggers)
         downloads.expect(NeuralPhonemes.soundDownload)
         if #available(macOS 14, *) {
             downloads.expect(CohereOpinion.download)
         }
 
-        Task.detached(priority: .background) {
+        Task.detached(priority: .background) { [weak self] in
             // Speech first, on its own. Nothing can be transcribed until it
             // lands, and it is the only one somebody is waiting for. Started
             // together, four fetches share the connection and the one that
@@ -2638,7 +2677,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // has its own retry on the dictation that first needs it.
                 Log.write("transcriber: warm-up failed — \(error.localizedDescription);"
                     + " the other models are left for first use")
+                await MainActor.run { self?.speechPending = false }
                 return
+            }
+            // The languages may have been picked while speech came down.
+            let config = await MainActor.run {
+                self?.speechPending = false
+                return self?.config ?? config
             }
 
             // The rest together, once speech is in. None of them blocks a
